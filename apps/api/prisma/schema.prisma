@@ -102,4 +102,5 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([entityType, entityId])
+  @@index([actorUserId, action, createdAt])
 }

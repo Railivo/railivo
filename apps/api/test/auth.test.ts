@@ -75,6 +75,25 @@ describe('POST /auth/login', () => {
     expect((await login()).status).toBe(401);
   });
 
+  it('locks an account for 15 minutes after 10 wrong passwords, even with the right one', async () => {
+    await createUser(prisma, tenantId);
+    for (let i = 0; i < 10; i++) {
+      expect((await login('admin@example.com', 'wrong-password')).status).toBe(401);
+    }
+
+    const res = await login();
+    expect(res.status).toBe(429);
+    expect(res.body.message).toBe('Too many failed attempts. Try again in 15 minutes.');
+  });
+
+  it('forgets earlier failures after a successful login', async () => {
+    await createUser(prisma, tenantId);
+    for (let i = 0; i < 9; i++) await login('admin@example.com', 'wrong-password');
+    expect((await login()).status).toBe(200);
+    for (let i = 0; i < 9; i++) await login('admin@example.com', 'wrong-password');
+    expect((await login()).status).toBe(200);
+  });
+
   it('rejects malformed input', async () => {
     const res = await login('not-an-email');
     expect(res.status).toBe(400);

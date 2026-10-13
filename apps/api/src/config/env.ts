@@ -14,6 +14,8 @@ const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  /** Shared with the web server so it can forward the visitor's IP (see common/client-ip.ts). */
+  PROXY_SHARED_SECRET: z.string().min(32).optional(),
   /** Number of proxies in front of the API (0 locally, usually 1 when hosted). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });

@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminController } from './admin/admin.controller';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
 import { ENV, Env } from './config/env';
 import { EnvModule } from './config/env.module';
 import { HealthController } from './health/health.controller';
@@ -24,6 +25,6 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
   ],
   controllers: [HealthController, AdminController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
 })
 export class AppModule {}

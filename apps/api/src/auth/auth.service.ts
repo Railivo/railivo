@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { AuthUser, LoginInput, LoginResponse } from '@railivo/shared';
 import { AuditService } from '../audit/audit.service';
@@ -15,6 +15,10 @@ import { verifyPassword } from './password';
 
 /** A replaced refresh token used again within this window is treated as a harmless race, not theft. */
 const ROTATION_GRACE_MS = 10_000;
+
+/** Per-account guard against password guessing, independent of the attacker's IP. */
+const MAX_FAILED_LOGINS = 10;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -47,6 +51,13 @@ export class AuthService {
             where: { tenantId_email: { tenantId: tenant.id, email: input.email } },
           })
         : null;
+
+    if (user && (await this.recentFailedLogins(user.id)) >= MAX_FAILED_LOGINS) {
+      throw new HttpException(
+        'Too many failed attempts. Try again in 15 minutes.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
 
     const passwordOk = await verifyPassword(user?.passwordHash ?? null, input.password);
 
@@ -142,6 +153,23 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.isActive) throw new UnauthorizedException();
     return toAuthUser(user);
+  }
+
+  /** Failed logins since the later of the lockout window start and the last successful login. */
+  private async recentFailedLogins(userId: string): Promise<number> {
+    const windowStart = new Date(Date.now() - LOCKOUT_WINDOW_MS);
+    const lastLogin = await this.prisma.auditLog.findFirst({
+      where: { actorUserId: userId, action: 'auth.login', createdAt: { gte: windowStart } },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    return this.prisma.auditLog.count({
+      where: {
+        actorUserId: userId,
+        action: 'auth.login_failed',
+        createdAt: { gte: lastLogin?.createdAt ?? windowStart },
+      },
+    });
   }
 
   private async startSession(user: User, meta: RequestMeta) {
