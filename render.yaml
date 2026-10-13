@@ -1,0 +1,71 @@
+# Render blueprint for Railivo STAGING (docs/decisions/0004-staging-hosting.md).
+# Every merge to main deploys here automatically.
+# Values marked `sync: false` are entered once in the Render dashboard; secrets never live in git.
+
+services:
+  - type: web
+    name: railivo-api
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    healthCheckPath: /health
+    buildCommand: >-
+      npx -y pnpm@12.11.2 install --frozen-lockfile --prod=false &&
+      npx -y pnpm@12.11.2 turbo run build --filter=@railivo/api
+    # Apply pending migrations and make sure the first admin exists, then start.
+    startCommand: >-
+      npx -y pnpm@12.11.2 --filter @railivo/api db:deploy &&
+      npx -y pnpm@12.11.2 --filter @railivo/api db:seed &&
+      node apps/api/dist/main.js
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PROXY_SHARED_SECRET
+        generateValue: true
+      - key: SEED_TENANT_SLUG
+        value: railivo
+      - key: SEED_TENANT_NAME
+        value: Railivo
+      - key: SEED_ADMIN_NAME
+        value: Railivo HQ
+      - key: SEED_ADMIN_EMAIL
+        value: hq@railivo.com
+      - key: SEED_ADMIN_PASSWORD
+        generateValue: true
+
+  - type: web
+    name: railivo-web
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: >-
+      npx -y pnpm@12.11.2 install --frozen-lockfile --prod=false &&
+      npx -y pnpm@12.11.2 turbo run build --filter=@railivo/web
+    startCommand: npx -y pnpm@12.11.2 --filter @railivo/web start
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: TENANT_SLUG
+        value: railivo
+      # The API's public address, e.g. https://railivo-api.onrender.com
+      - key: API_URL
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        fromService:
+          type: web
+          name: railivo-api
+          envVarKey: PROXY_SHARED_SECRET

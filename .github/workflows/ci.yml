@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: railivo
+          POSTGRES_PASSWORD: railivo
+          POSTGRES_DB: railivo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U railivo -d railivo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://railivo:railivo@localhost:5432/railivo
+      TEST_DATABASE_URL: postgresql://railivo:railivo@localhost:5432/railivo_test
+      # CI-only value; real environments get their own secret.
+      JWT_SECRET: ci-only-jwt-secret-never-used-outside-ci-0123456789
+      NEXT_TELEMETRY_DISABLED: 1
+      TURBO_TELEMETRY_DISABLED: 1
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci .
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

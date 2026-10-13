@@ -1,0 +1,44 @@
+/**
+ * Every kind of person who uses Railivo (docs/PLAN.md section 4).
+ * A user can hold more than one role, e.g. an agent who is also a leaseholder.
+ */
+export const ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'OPS',
+  'CUSTOMER',
+  'BUSINESS_USER',
+  'DRIVER',
+  'WAREHOUSE_STAFF',
+  'AGENT',
+  'LEASEHOLDER',
+] as const;
+
+export type Role = (typeof ROLES)[number];
+
+/** Roles allowed into the web admin and ops panel. */
+export const ADMIN_PANEL_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN', 'OPS'];
+
+/** Roles that use the Railivo Partner app. */
+export const PARTNER_APP_ROLES: readonly Role[] = [
+  'DRIVER',
+  'WAREHOUSE_STAFF',
+  'AGENT',
+  'LEASEHOLDER',
+];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  SUPER_ADMIN: 'Super admin',
+  ADMIN: 'Admin',
+  OPS: 'Operations',
+  CUSTOMER: 'Customer',
+  BUSINESS_USER: 'Business client',
+  DRIVER: 'Pickup driver',
+  WAREHOUSE_STAFF: 'Warehouse staff',
+  AGENT: 'Agent',
+  LEASEHOLDER: 'Leaseholder',
+};
+
+export function hasAnyRole(userRoles: readonly Role[], allowed: readonly Role[]): boolean {
+  return userRoles.some((role) => allowed.includes(role));
+}

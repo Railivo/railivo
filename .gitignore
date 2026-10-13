@@ -7,6 +7,15 @@ build/
 .next/
 .expo/
 .turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated code (recreated by `pnpm generate`)
+**/src/generated/
+
+# Local database files
+.data/
 
 # Environment and secrets
 .env

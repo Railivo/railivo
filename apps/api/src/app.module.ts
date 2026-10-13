@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AdminController } from './admin/admin.controller';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
+import { ENV, Env } from './config/env';
+import { EnvModule } from './config/env.module';
+import { HealthController } from './health/health.controller';
+import { PrismaModule } from './prisma/prisma.module';
+
+@Module({
+  imports: [
+    EnvModule,
+    ThrottlerModule.forRootAsync({
+      inject: [ENV],
+      useFactory: (env: Env) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        skipIf: () => env.NODE_ENV === 'test',
+      }),
+    }),
+    PrismaModule,
+    AuditModule,
+    AuthModule,
+  ],
+  controllers: [HealthController, AdminController],
+  providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
+})
+export class AppModule {}
