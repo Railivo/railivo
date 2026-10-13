@@ -141,17 +141,20 @@ One repository (monorepo). TypeScript everywhere.
 railivo/
 ├─ apps/
 │  ├─ api/        NestJS backend: all business rules and the only thing that touches the database
+│  │              (database schema and migrations in apps/api/prisma)
 │  ├─ web/        Next.js: public website, customer and business portal, admin and ops panel
-│  ├─ mobile/     Expo (React Native): Railivo customer app, Android + iOS
-│  └─ partner/    Expo (React Native): Railivo Partner app (driver, warehouse, agent, leaseholder)
+│  ├─ mobile/     Expo (React Native): Railivo customer app, Android + iOS        (from M6)
+│  └─ partner/    Expo (React Native): Railivo Partner app (driver, warehouse, agent, leaseholder) (from M3)
 ├─ packages/
-│  ├─ db/         PostgreSQL schema and migrations (Prisma)
 │  ├─ shared/     Types, validation, shipment statuses, pricing calculator: used by every app
-│  ├─ api-client/ Typed client the apps use to call the API
-│  └─ ui/         Shared design tokens (colours, type, spacing)
+│  ├─ api-client/ Typed client the apps use to call the API                        (from M2)
+│  └─ ui/         Shared design tokens (colours, type, spacing)                     (from M3)
+├─ tools/dev-db/  Local PostgreSQL for development
 ├─ docs/          This plan, workflows, decisions
 └─ CLAUDE.md      Conventions every build session follows
 ```
+
+Folders marked "from Mx" are created when that milestone starts. See `docs/decisions/0001-stack-and-structure.md`.
 
 **Key building blocks** (final choices recorded in `docs/decisions/` during Milestone 0):
 

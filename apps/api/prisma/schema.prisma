@@ -1,0 +1,105 @@
+// Railivo database schema.
+// Every business record carries a tenantId (docs/PLAN.md section 3: multi-tenant from day one).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  OPS
+  CUSTOMER
+  BUSINESS_USER
+  DRIVER
+  WAREHOUSE_STAFF
+  AGENT
+  LEASEHOLDER
+}
+
+/// Railivo itself, or (later) a white-label partner running Railivo under their own brand.
+model Tenant {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  slug      String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  auditLogs AuditLog[]
+}
+
+model User {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @db.Uuid
+  name         String
+  /// Stored lowercase.
+  email        String?
+  /// E.164 format, e.g. +919876543210.
+  phone        String?
+  passwordHash String?
+  roles        Role[]
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  sessions  Session[]
+  auditLogs AuditLog[]
+
+  @@unique([tenantId, email])
+  @@unique([tenantId, phone])
+}
+
+enum SessionEndReason {
+  /// Replaced by a new session when the refresh token was used (normal).
+  ROTATED
+  LOGOUT
+  /// A replaced refresh token was used again, so it was probably stolen.
+  REUSE_DETECTED
+}
+
+/// One logged-in device. Holds a hash of the refresh token, never the token itself.
+/// Each refresh ends this session and starts a new one (token rotation).
+model Session {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  userId        String            @db.Uuid
+  tokenHash     String            @unique
+  userAgent     String?
+  ip            String?
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason SessionEndReason?
+  createdAt     DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Who did what, when. Never updated or deleted.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String
+  entityType  String?
+  entityId    String?
+  ip          String?
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  actor  User?  @relation(fields: [actorUserId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([entityType, entityId])
+}

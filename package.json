@@ -1,0 +1,26 @@
+{
+  "name": "railivo",
+  "private": true,
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "db:start": "pnpm --filter @railivo/dev-db start",
+    "db:migrate": "pnpm --filter @railivo/api db:migrate",
+    "db:seed": "pnpm --filter @railivo/api db:seed"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.15",
+    "@types/node": "^24.19.2",
+    "turbo": "^2.11.7",
+    "typescript": "6.0.3",
+    "vitest": "^5.0.4"
+  }
+}
