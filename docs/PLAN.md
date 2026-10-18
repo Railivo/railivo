@@ -103,11 +103,11 @@ Both **ops and agents** update statuses. Agents log in with their own account an
 
 ### 5.6 Last mile: delivery
 1. Delivery to the receiver's door by an assigned driver, or **self-collection** from the destination agent at the station. This is chosen at booking.
-2. **Delivery is confirmed with an OTP** sent to the consignee when the parcel is ready (section 5.9). If the OTP can't be used, ops or the agent can confirm without it, giving a reason; this is audited.
-3. **Proof of delivery is optional** and can be required per station: receiver name and mobile, and later a photo or signature.
+2. **Delivery is confirmed with an OTP** sent to the consignee when the parcel is ready (section 5.9). If the OTP can't be used, **only ops or an admin** can confirm the delivery without it, after speaking to both the agent and the customer, and must note that; this is audited. Agents cannot skip the OTP. Requiring the OTP is a setting, switched on once notifications are live (milestone 4); until then deliveries are confirmed by name and mobile of the receiver.
+3. **Proof of delivery is optional; each station has a setting for whether it's required**: receiver name and mobile, and later a photo or signature.
 4. **To Pay collection** is recorded at delivery:
    - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
-   - **Agent collected**: amount collected, the agent's service charge deducted, and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
+   - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
    - Each agent has a running **balance of To Pay money collected but not yet remitted**.
 5. Bilty is **delivered** and closed.
 
@@ -115,7 +115,8 @@ Both **ops and agents** update statuses. Agents log in with their own account an
 - Consignor and consignee are informed **at every step**: bilty created, loaded (with train number), arrived, out for delivery or ready for collection (with the delivery OTP), delivered.
 - Each message goes by **WhatsApp**. If the number isn't on WhatsApp or the message fails, it falls back to **SMS**, then an **automated voice call** for important steps such as the delivery OTP.
 - Messages use templates the admin can edit, in English and Hindi to start. Every message sent and its delivery status is logged on the bilty.
-- **Owner's prerequisites** (these take days to weeks, so start early): WhatsApp Business account with Meta business verification, SMS sender ID and template registration on the DLT portal, and accounts with a WhatsApp/SMS/voice provider (e.g. Gupshup, MSG91, Exotel).
+- **WhatsApp number:** Naad's existing WhatsApp Business number will be used. Automated messages need it connected to Meta's WhatsApp Business Platform through a provider. Some numbers can keep using the WhatsApp Business phone app at the same time (Meta's "coexistence"); the provider confirms whether Naad's number can. Otherwise the number moves to the platform and the phone app stops working on it.
+- **Owner's prerequisites** (these take days to weeks, so start early): Meta business verification for Naad Logistics, SMS sender ID and template registration on the DLT portal, and accounts with a WhatsApp/SMS/voice provider (e.g. Gupshup, MSG91, Exotel).
 
 ### 5.7 Exceptions (built in from the start, not added later)
 - **Cancellation** before pickup: full or partial refund according to the cancellation policy.
@@ -297,23 +298,18 @@ Done: milestones 0, 1 and 2A (2026-10-18). The order after 2A was changed on 202
 - Four copies are printed: Shipper, Consignor, Consignee and Accounts.
 - There is one branch today: Rajkot (GSTIN 24HNBPK4914G2Z4).
 
-**Answered (2026-10-19):** loading is confirmed by the leaseholder (when dealing directly) or the agent who loaded; Naad sometimes prepares manifests and e-way bill updates for a leaseholder based elsewhere; ops and agents both update statuses, and agents are paid for this work; To Pay is paid to Naad directly or collected by the agent, who deducts a service charge and remits the rest; proof of delivery is optional and varies by station; customers are updated at every step on WhatsApp, with SMS or automated calls as fallback, and deliveries use an OTP; bilty numbers include the year (`NL/RJT/RAIL/26-27/0001`).
+**Answered (2026-10-19):** loading is confirmed by the leaseholder (when dealing directly) or the agent who loaded; Naad sometimes prepares manifests and e-way bill updates for a leaseholder based elsewhere; ops and agents both update statuses, and agents are paid for this work; To Pay is paid to Naad directly or collected by the agent, who deducts a service charge and remits the rest; proof of delivery is optional and varies by station; customers are updated at every step on WhatsApp, with SMS or automated calls as fallback, and deliveries use an OTP; bilty numbers include the year (`NL/RJT/RAIL/26-27/0001`). Also: the agent's service charge varies each time; only ops and admins may confirm a delivery without OTP, after speaking to the agent and customer; proof of delivery is set per station; a paid train-tracking provider is acceptable; Naad's existing WhatsApp Business number will be used.
 
 **Still open:**
-1. **Agent's service charge on To Pay collections:** a fixed amount, a percentage, or different each time? (Assumed: entered with each collection.)
-2. **Delivery without OTP:** who may confirm a delivery when the OTP can't be used? (Assumed: ops and admins, and agents with a reason; all audited.)
-3. **Proof of delivery:** which stations require it? (Assumed: none by default; a setting per station.)
-4. **Train tracking:** is a paid tracking provider acceptable (typically a monthly fee or per-request cost)? Options are compared in milestone 3.
-5. **WhatsApp:** does Naad already have a WhatsApp Business number or a messaging provider (Gupshup, Interakt, AiSensy, MSG91…)?
-6. **GST on road and air:** which rates to use? (Assumed: set by the admin before use; rail 5%.)
-7. **Are extra charges taxed** at the same GST rate as freight? (Assumed: yes, as one supply. CA to confirm.)
-8. **Chart rates and GST:** do chart rates include GST, or is it added on top? (Assumed: added on top.)
-9. **Minimum charge:** is there a minimum per bilty? (Assumed: none unless set per route.)
-10. **Weight rounding:** round up to the next kg? (Assumed: yes.)
-11. **Cost rates** per route, for margin reports. (Optional; can be added later.)
-12. **Ahmedabad (ADI)** rail rates, and **Bandra (BDTS)**, which is blank in the chart.
-13. **Drivers:** your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
-14. **Payment for business clients:** prepaid wallet, credit, or both?
-15. **Languages:** English and Hindi at launch? Others?
-16. **Brand:** logo and colours for railivo.com, and Naad Logistics' logo for its bilties.
-17. **The number printed at the bottom of the current LR** ("5,867,190"): not known, so not reproduced unless needed.
+1. **GST on road and air:** which rates to use? (Assumed: set by the admin before use; rail 5%.)
+2. **Are extra charges taxed** at the same GST rate as freight? (Assumed: yes, as one supply. CA to confirm.)
+3. **Chart rates and GST:** do chart rates include GST, or is it added on top? (Assumed: added on top.)
+4. **Minimum charge:** is there a minimum per bilty? (Assumed: none unless set per route.)
+5. **Weight rounding:** round up to the next kg? (Assumed: yes.)
+6. **Cost rates** per route, for margin reports. (Optional; can be added later.)
+7. **Ahmedabad (ADI)** rail rates, and **Bandra (BDTS)**, which is blank in the chart.
+8. **Drivers:** your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
+9. **Payment for business clients:** prepaid wallet, credit, or both?
+10. **Languages:** English and Hindi at launch? Others?
+11. **Brand:** logo and colours for railivo.com, and Naad Logistics' logo for its bilties.
+12. **The number printed at the bottom of the current LR** ("5,867,190"): not known, so not reproduced unless needed.
