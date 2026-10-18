@@ -2,7 +2,7 @@
 
 import { ADMIN_PANEL_ROLES, hasAnyRole, type LoginResponse, loginSchema } from '@railivo/shared';
 import { redirect } from 'next/navigation';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
 import { config } from '@/lib/config';
 import { setSessionCookies } from '@/lib/session';
 
@@ -42,9 +42,16 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       return { error: 'Incorrect email or password.', email };
     }
     if (error instanceof ApiError && error.status === 429) {
-      return { error: 'Too many attempts. Wait a minute and try again.', email };
+      return { error: error.message || 'Too many attempts. Wait a minute and try again.', email };
     }
-    return { error: 'Railivo is not reachable right now. Try again shortly.', email };
+    if (isApiUnavailable(error)) {
+      return {
+        error: 'Railivo is starting up, which can take up to a minute. Please try again shortly.',
+        email,
+      };
+    }
+    console.error('Login failed unexpectedly', error);
+    return { error: 'Something went wrong on our side. Please try again.', email };
   }
 
   redirect('/admin');

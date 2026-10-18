@@ -46,7 +46,8 @@ export async function apiFetch<T>(
         ...init.headers,
       },
     });
-  } catch {
+  } catch (error) {
+    console.error(`API request ${path} failed to connect`, error);
     throw new ApiError(503, 'The Railivo API could not be reached');
   }
 
@@ -63,4 +64,19 @@ export async function apiFetch<T>(
 
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** Status codes that mean the API is starting up or briefly unavailable, not a real error. */
+export function isApiUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && [502, 503, 504].includes(error.status);
+}
+
+/**
+ * Starts waking the API without waiting for it. On free hosting the API sleeps when idle and
+ * takes up to ~2 minutes to start, so pages that are about to need it call this early.
+ */
+export function wakeApi(): void {
+  fetch(`${config.apiUrl}/health`, { cache: 'no-store' }).catch(() => {
+    // Best effort; the real request reports any problem.
+  });
 }

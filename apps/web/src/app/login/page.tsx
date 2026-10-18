@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { after, connection } from 'next/server';
+import { wakeApi } from '@/lib/api';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Staff login' };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Render per request so the API starts waking while the visitor types their password.
+  await connection();
+  after(wakeApi);
+
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
