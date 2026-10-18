@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   type AuthUser,
+  type ChangePasswordInput,
+  changePasswordSchema,
   type LoginInput,
   type LoginResponse,
   loginSchema,
@@ -53,5 +55,16 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: CurrentUserContext): Promise<AuthUser> {
     return this.auth.me(user.userId);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('change-password')
+  @HttpCode(200)
+  changePassword(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<LoginResponse> {
+    return this.auth.changePassword(user.userId, body, meta);
   }
 }

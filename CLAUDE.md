@@ -11,6 +11,7 @@ apps/web       Next.js website, customer portal and admin panel. Calls the API f
                src/components/        shared UI (ui.tsx, form.tsx); src/lib/ api, admin, forms, session
                src/proxy.ts           renews admin sessions before pages and form actions run
                src/app/print/         printable pages (bilty: four A4 copies), outside the admin layout
+               src/app/agent/         agent area (phone-first); src/app/account/ change password
 packages/shared  Types, zod schemas, roles, money helpers. Used by every app; logic is written once here.
 tools/dev-db   Local PostgreSQL for development (no install needed).
 docs/          Plan and decision records.
@@ -42,6 +43,7 @@ On this Windows machine, a shell opened before Node/Git were installed may not h
 - **Audit important actions** with `AuditService.record` (logins, status changes, money, permission changes). Audit rows are never updated or deleted.
 - **Validation** uses zod schemas in `packages/shared`, applied in the API with `ZodValidationPipe`. The web reuses the same schema.
 - **Auth.** Every API route needs a valid access token unless marked `@Public()`. Restrict with `@Roles(...)`. In the web app, tokens live only in httpOnly cookies; browser code never sees them.
+- **Who sees what.** Admin pages call `requireAdminUser()`, agent pages `requireAgentUser()`; both send anyone else to their own area. Agent data is filtered by the agent's stations **in the API**, never only in the page.
 - **Migrations.** Never edit a migration that has been committed. Add a new one.
 - **Tests** are required for business rules (pricing, statuses, money, permissions). API tests run against a real test database (`TEST_DATABASE_URL`), never the dev database.
 - **NestJS + TypeScript:** in constructors and decorated method parameters, import interfaces and types with `import { type X }`. Import injectable classes as values. Biome's `useImportType` is off in `apps/api` for this reason.

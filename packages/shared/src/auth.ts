@@ -21,6 +21,10 @@ export interface AuthUser {
   email: string | null;
   phone: string | null;
   roles: Role[];
+  /** Set for agent and station-staff logins: the agent whose stations they see. */
+  agentId: string | null;
+  /** The user must set their own password before doing anything else. */
+  mustChangePassword: boolean;
 }
 
 export interface AuthTokens {

@@ -8,3 +8,4 @@ export * from './numbering';
 export * from './rate-chart';
 export * from './roles';
 export * from './statuses';
+export * from './users';

@@ -1,0 +1,58 @@
+'use server';
+
+import { passwordResetSchema, userCreateSchema, userUpdateSchema } from '@railivo/shared';
+import { redirect } from 'next/navigation';
+import { adminSend } from '@/lib/admin';
+import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+
+function roles(form: FormData) {
+  return form.getAll('roles').filter((v): v is string => typeof v === 'string');
+}
+
+export async function saveUserAction(
+  id: string | null,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const fields = {
+    name: text(form, 'name'),
+    email: text(form, 'email'),
+    phone: text(form, 'phone'),
+    roles: roles(form),
+    agentId: text(form, 'agentId'),
+  };
+  const parsed = id
+    ? userUpdateSchema.safeParse({ ...fields, isActive: checkbox(form, 'isActive') })
+    : userCreateSchema.safeParse({ ...fields, password: String(form.get('password') ?? '') });
+  if (!parsed.success) {
+    return {
+      error: 'Please correct the highlighted fields.',
+      fieldErrors: zodFieldErrors(parsed.error),
+    };
+  }
+  try {
+    if (id) await adminSend(`/users/${id}`, 'PUT', parsed.data);
+    else await adminSend('/users', 'POST', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  redirect('/admin/settings/users');
+}
+
+export async function resetPasswordAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = passwordResetSchema.safeParse({ password: String(form.get('password') ?? '') });
+  if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
+  try {
+    await adminSend(`/users/${id}/reset-password`, 'POST', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  return {
+    success:
+      'Password reset. They have been logged out and must set their own password at next login.',
+  };
+}

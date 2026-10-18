@@ -11,6 +11,7 @@ import { EnvModule } from './config/env.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
     MastersModule,
     BiltiesModule,
+    UsersModule,
   ],
   controllers: [HealthController, AdminController],
   providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
