@@ -1,8 +1,10 @@
 # Railivo: Product & Build Plan
 
-Status: **v2 for owner review** · Last updated: 2026-10-18
+Status: **v3 for owner review** · Last updated: 2026-10-18
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v3** (from the owner's answers on 2026-10-18): Railivo is a software product by Naad Logistics, sold to other logistics companies as tenants. Naad Logistics is tenant #1 and runs Railivo public bookings. Everything is configurable from the admin panel (new section 9a). The bilty follows Naad's LR, with rail, road and air modes, a fixed-amount option, extra charges, To Pay / Paid / TBB, automatic CGST + SGST / IGST / UTGST, branch-and-mode numbering per financial year, and four print copies. Milestone 2 is split into 2A (bilty) and 2B (online booking).
 
 **What changed in v2** (from the owner's answers on 2026-10-18): railway stations with agents replace Railivo warehouses; rates are per kg, set per origin station → destination station; ops can create a **bilty** (LR) with the rate filled in from the rate master (new section 5.8); leases are reference records rather than live capacity; Railivo pays agents, who pay leaseholders.
 
@@ -10,7 +12,14 @@ This is the single source of truth for what Railivo is, how it works, and the or
 
 ## 1. What Railivo is
 
-Railivo lets anyone in India book a railway parcel online in a few clicks. The customer chooses **doorstep pickup** or **self-drop at the origin station's parcel office**. Railivo issues its own **LR, also called a bilty (consignment note)**, books the shipment on rail through **leaseholders** (wagons and parcel space held on government tenders), and uses its **agent network** to handle it at origin and destination stations.
+**Railivo is a logistics software product by Naad Logistics**, and it is used in two ways:
+
+1. **Railivo, the public service.** Naad Logistics runs public bookings under the Railivo brand ("Railivo, a product of Naad Logistics"). In the software, Naad Logistics is **tenant #1**.
+2. **Railivo, the software for other companies.** Other logistics, courier and cargo companies buy Railivo and use it as their own platform. Each is a separate **tenant** with its own name, branding, domain, branches, GSTINs, rates, agents, customers and bilty numbers, and never sees another tenant's data.
+
+**Everything is configurable.** Settings, masters, numbering, taxes, charges, print layouts and terms are edited in the admin panel, never in code. The **platform super admin** (the Railivo owner) can change everything for every tenant. Each tenant's own admins manage their own company.
+
+How a Railivo tenant works, using Naad Logistics as the example: anyone in India can book a railway parcel online in a few clicks. The customer chooses **doorstep pickup** or **self-drop at the origin station's parcel office**. Railivo issues its own **LR, also called a bilty (consignment note)**, books the shipment on rail through **leaseholders** (wagons and parcel space held on government tenders), and uses its **agent network** to handle it at origin and destination stations.
 
 There are no Railivo warehouses: **each railway station's parcel office acts as the warehouse**, and the agent who works that station keeps the goods safe. One city can have several stations (for example Kolkata: Howrah HWH, Shalimar SHM, Santragachi SRC, Sankrail yard).
 
@@ -29,8 +38,8 @@ The workflow and structure weren't clear enough to finish and release. This plan
 
 - **The core flow never breaks.** Book, pay, pick up, LR, rail, deliver. Money and statuses must always be correct. Features come second.
 - **All-India from day one, honest about coverage.** Anyone in any pincode can get a quote. What they can book depends on serviceability (section 7), which you control from the admin panel.
-- **Multi-tenant from day one.** Every record belongs to a tenant (Railivo, or later a white-label partner), so white-label needs no rebuild.
-- **Configure, don't hard-code.** Rates, routes, serviceability, charges and taxes are data that admins edit, not code.
+- **Multi-tenant from day one.** Every record belongs to a tenant (Naad Logistics now, other logistics companies later), so white-label needs no rebuild.
+- **Configure, don't hard-code.** Company details, branches, rates, routes, serviceability, charges, taxes, bilty numbering, print copies and terms are data that admins edit, not code. If something can reasonably differ between tenants, it's a setting.
 - **Everything is audited.** Every status change, price change and payment records who did it and when.
 - **One codebase, shared logic.** Pricing, validation and status rules are written once and used by the web, mobile apps and server.
 
@@ -43,8 +52,9 @@ The workflow and structure weren't clear enough to finish and release. This plan
 | **Pickup driver** | Partner app | See assigned pickups, navigate, verify parcel, take photos, collect with OTP, hand over to the origin station's agent |
 | **Agent** (and their station staff) | Partner app + web | Work one or more stations: receive self-drops and pickups, weigh, keep goods safe at the parcel office, hand over to the leaseholder, confirm loading; at destination receive, hold and deliver or hand over to the receiver. Paid by Railivo; pays the leaseholder |
 | **Leaseholder** | Reference record now; Partner app later | Holds the train lease from Railways. Usually reached through an agent. Pays Railways and receives the Money Receipt (MR) |
-| **Railivo admin and ops** | Web admin | Manage masters (section 8) and rates, create bilties for walk-in, phone and agent bookings, assignments, exceptions, refunds, payouts, reports |
-| **White-label partner** (later) | Their branded web and app | Same as Railivo admin, for their own customers and brand |
+| **Platform super admin** (Railivo owner) | Web admin | Everything, for every tenant: create tenants, branding, domains, all settings and masters, subscriptions (tenant management screens arrive in M10) |
+| **Tenant admin and ops** (e.g. Naad Logistics staff) | Web admin | Manage their company settings, branches, masters (section 8) and rates; create bilties for walk-in, phone and agent bookings; assignments, exceptions, refunds, payouts, reports |
+| **White-label tenant** (later) | Their branded web and app | Same as above, for their own customers and brand |
 
 **Two mobile apps, not seven:**
 - **Railivo app** for customers and business clients.
@@ -97,14 +107,22 @@ The workflow and structure weren't clear enough to finish and release. This plan
 - **Damage, shortage or loss**: claim raised with photos. Ops investigates and settles against insurance or liability rules.
 - **Undeliverable**: retry, hold with the destination agent, or return to sender (RTO) with charges.
 
-### 5.8 Bilty created by ops (walk-in, phone and agent bookings)
-How most shipments are booked today. Uses the same bilty, statuses and rates as online bookings.
-1. Ops opens **New bilty** and picks the **From station** and **To station** (search by code or name, e.g. "RJT" or "Rajkot").
-2. The **rate per kg for that station pair fills in from the rate master** (section 9). If there's no rate for the pair, the bilty can't be saved until an admin adds one.
-3. Ops enters sender and receiver (name, phone, address), number of packages, description, actual weight, declared value and payment mode (paid now or to-pay at destination).
-4. The system shows the calculation live: chargeable weight × rate per kg = freight (raised to the route's minimum charge if one is set), plus any other charges and GST.
-5. On save, a **bilty number** is issued and the bilty stores a **copy of the rate and charges used**, so changing the rate master later never changes an existing bilty.
-6. Ops prints the bilty (sender, agent and receiver copies) or shares it as a PDF.
+### 5.8 Bilty (LR) created by ops (walk-in, phone and agent bookings)
+How most shipments are booked today. Uses the same bilty, statuses and rates as online bookings. The layout follows Naad Logistics' current LR.
+
+1. Ops opens **New bilty** and chooses the **branch** (e.g. Rajkot) and **transport mode**: **Rail**, Road or Air.
+2. Ops picks **From** and **To**: stations for rail (search "RJT" or "Rajkot"), cities for road and air. The **rate fills in from the rate master** for that mode and route (section 9).
+3. **Rate basis:** *per kg from the master* (default) or a **fixed amount** (e.g. "₹4,000 FIX"). If there's no rate in the master, only a fixed amount can be used. The bilty records which basis was used.
+4. **Parties:** consignor and consignee (name, address, GSTIN, mobile), plus an optional separate delivery address. Saved parties can be picked from the address book, which supports search by name, mobile or GSTIN.
+5. **Goods:** number of packages, packing (e.g. Wooden Box), said to contain (e.g. Hardware), actual weight, chargeable weight; customer's invoice number, date and value; **e-way bill number** (required when the value needs one).
+6. **Extra charges**, added only when they apply or the work was done, from a list the admin controls: service, pickup, delivery, loading-unloading, packing, docket, insurance, hamali, other. Each has an amount and an optional note.
+7. **Payment type:** **To Pay** (consignee is billed), **Paid** (consignor is billed), or **TBB, to be billed** (a credit customer is billed on their weekly, fortnightly, monthly or two-monthly cycle). Advance received is recorded.
+8. **GST is worked out automatically** (section 9): CGST + SGST, IGST, or CGST + UTGST, depending on the billed party's state and the branch's state, at the mode's GST rate.
+9. **Delivery type:** door or station. **Risk:** owner's risk, or insured (company, policy, date, amount).
+10. The system shows the full calculation live: freight + charges = subtotal, GST, advance, grand total.
+11. On save, a **bilty number** is issued from that branch and mode's series for the current financial year (section 9a), and the bilty stores a **copy of the rate, charges and tax used**, so later changes to masters never change an existing bilty.
+12. Ops prints **four copies: Shipper, Consignor, Consignee, Accounts** (A4 PDF) with the tenant's header, branch GSTIN, PAN, bank details, payment QR, branches and terms.
+13. **Train number** is optional at booking but **required at loading**. Once a load is loaded, ops' first task is entering train details on the bilty. The train number is used for live tracking (M4).
 
 ## 6. Shipment statuses
 
@@ -130,25 +148,45 @@ Each transition records the time, who made it, location and optional photos. Eac
 - **Cities and stations**: each station (code, name, location) belongs to a city; a city can have several stations.
 - **Agents**: each agent is linked to the stations they work. A station is *active* when at least one agent works it.
 - **Routes**: a route is an origin station → destination station pair with a rate. A route is **bookable** when it has an active rate and an agent at both stations. Today most routes start from Rajkot (RJT), with a few return routes into Rajkot; admins add more as the network grows.
-- **Pincodes** (from M2, for online booking): every Indian pincode is mapped to its nearest active station, with flags for *pickup available*, *door delivery available*, and pickup charge zone.
+- **Pincodes** (from M2B, for online booking): every Indian pincode is mapped to its nearest active station, with flags for *pickup available*, *door delivery available*, and pickup charge zone.
 - **Leases**: reference records of leaseholders' tenders, found through IREPS, contacts, WhatsApp groups or agents: train number, route, compartment type, lease amount, validity, contacts, and which agent connects to the leaseholder. Space on a train is confirmed by the agent when a load is booked, not tracked live.
 - **When something isn't serviceable**, the customer sees why (for example "we don't serve this route yet") and the nearest alternative, not an error.
 
 ## 8. Master data (managed by admins)
 
-Tenants · Users and roles · Cities · Railway stations · Agents and the stations they work · Leaseholders and leases · Station-to-station rates · Business clients · Pincodes · Charges (pickup, door delivery, packing, insurance, handling) · Taxes · Prohibited items · Cancellation and refund policy · Notification templates.
+Tenants · Company profile · Branches (with GSTIN) · Users and roles · Cities · Railway stations · Agents and the stations they work · Leaseholders and leases · Rates by mode (station to station for rail, city to city for road and air) · Parties (address book) and credit (TBB) customers · Business clients · Pincodes · Charge types · Transport modes and GST rates · States and union territories · Bilty numbering · Prohibited items · Cancellation and refund policy · Notification templates. See section 9a for settings.
 
 ## 9. Pricing
 
-- **Rates are per kg, set per origin station → destination station.** The rate covers station-to-station delivery (the receiver collects at the destination station). Each route can also have a **minimum charge** and a **cost per kg** (what Railivo pays the agent), so margins can be reported. Both are optional.
+- **Rates are set per transport mode.** **Rail:** per kg, origin station → destination station (the current chart). **Road and air:** per kg, origin city → destination city. Rail rates cover station-to-station delivery; door delivery is an extra charge. Each route can also have a **minimum charge** and a **cost per kg** (what is paid to the agent or carrier), so margins can be reported. Both are optional.
+- Ops can instead use a **fixed amount** for a bilty (section 5.8).
 - Admins add and edit rates one by one in the admin panel, or **import a rate chart** by pasting it from a spreadsheet. A destination listed with several stations (e.g. "HWH/SHM") gets the same rate for each station; each can then be changed individually.
 - **Chargeable weight** = actual weight **rounded up to the next whole kg**. Volumetric weight (L × B × H ÷ divisor) can be switched on later if needed.
 - **Freight** = chargeable weight × rate per kg, raised to the route's minimum charge if one is set.
-- **Plus**: pickup charge (by zone), door delivery charge, packing, insurance (percentage of declared value, optional), handling.
-- **Plus GST** on the taxable amount, invoiced with Railivo's GSTIN. A CA confirms rates and rules.
-- **Business clients** can have their own rates or discounts. **White-label tenants** have their own rates with a markup on Railivo's cost.
+- **Plus extra charges** that apply: service, pickup, delivery, loading-unloading, packing, docket, insurance, hamali, other. The list of charge types is a setting.
+- **Plus GST** on freight + charges, billed under the **branch's GSTIN**:
+  - The **billed party** depends on the payment type: Paid → consignor, To Pay → consignee, TBB → the credit customer.
+  - The billed party's **state** comes from their GSTIN (first two digits), or from their address if they have no GSTIN.
+  - **Same state as the branch:** CGST + SGST (each half the rate), e.g. 2.5% + 2.5% for rail at 5%.
+  - **Different state:** IGST at the full rate, e.g. 5%.
+  - **Union territory without a legislature** (Andaman & Nicobar, Chandigarh, Dadra & Nagar Haveli and Daman & Diu, Ladakh, Lakshadweep): CGST + UTGST. Delhi, Puducherry and Jammu & Kashmir use SGST.
+  - The **GST rate is set per mode** (rail 5%; road and air set by the admin). The state list and rates are settings. **A CA confirms rates and rules before launch.**
+- **Business clients** can have their own rates or discounts. **White-label tenants** set their own rates.
 - All amounts are stored in **paise** (whole numbers) and weights in **grams**, to avoid rounding errors.
 - Every rate change is recorded in the audit log (old and new value, who, when). Every bilty stores the rate and charges it used, so prices can be explained later.
+
+## 9a. Settings (all editable in the admin panel)
+
+Each tenant has its own settings. The platform super admin can change any tenant's settings; tenant super admins change their own.
+
+- **Company profile:** legal name, brand name and tagline, logo, PAN, phone, email, website, bank name, account number, IFSC, payment QR, jurisdiction city, bilty terms and conditions (numbered list).
+- **Branches:** code (e.g. RJT), name, address, state, **GSTIN**, phone. Naad Logistics today: one branch, Rajkot, GSTIN 24HNBPK4914G2Z4.
+- **Bilty numbering:** a template per tenant, for example `{TENANT}/{BRANCH}/{MODE}/{FY}/{SEQ}` → **`NL/RJT/RAIL/25-26/0001`**. The tenant code (NL), mode codes (RAIL, ROAD, AIR), sequence length and starting number are settings. Numbers run separately for each **branch + mode** and restart at 1 each **financial year (April–March)**. If the template leaves out `{FY}`, the admin is warned that numbers will repeat each year. Two people saving at the same moment can never get the same number.
+- **Transport modes:** which are enabled, their codes, GST rate, and whether a train, truck or flight number is asked for.
+- **Charge types:** the list ops can add to a bilty, with default amounts if any.
+- **Payment types and credit cycles:** To Pay, Paid, TBB; weekly, fortnightly, monthly and two-monthly cycles.
+- **Print:** copy names and order (Shipper, Consignor, Consignee, Accounts), and which sections to show.
+- **States and union territories:** GST state code, and whether UTGST applies.
 
 ## 10. Technical structure
 
@@ -204,15 +242,16 @@ Each milestone is usable on its own. Public launch happens after **Milestone 7**
 |---|---|---|
 | 0 | **Foundation** | Log in to an empty admin panel on staging; code checks run on every change |
 | 1 | **Masters and rates** | Manage cities, stations, agents, leaseholders and leases; add and edit station-to-station rates; import your rate chart; look up the rate and freight between any two stations |
-| 2 | **Bilty and online booking** | Ops creates a bilty with the rate filled in from the master and prints it; customers get a quote from pincodes, book and pay (test mode) on the website |
+| 2A | **Settings and bilty** | Edit company profile, branches, numbering, modes and GST, charge types; add rates by mode; keep an address book of parties and credit (TBB) customers; create a bilty (rail, road or air) with rate from the master or a fixed amount, extra charges, automatic GST and branch-wise numbering; print four copies |
+| 2B | **Online booking** | Customers get a quote from pincodes, book and pay (test mode) on the website; the booking becomes a bilty |
 | 3 | **First mile + Partner app** | Assign a driver; driver picks up with OTP in the Partner app; self-drop by QR; origin agent receives and re-weighs; bilty finalised |
-| 4 | **Rail movement** | Create loads, assign to trains through agents; agents confirm loading (PWB and MR recorded), transit, unloading |
+| 4 | **Rail movement** | Create loads, assign to trains through agents; agents confirm loading (PWB and MR recorded); ops' first task after loading is entering the train number; live train tracking from a provider chosen in this milestone (Indian Railways has no official public API, so the provider must be swappable); transit and unloading |
 | 5 | **Last mile + exceptions** | Door delivery or self-collect with proof of delivery; cancellations, refunds, holds, claims, returns |
 | 6 | **Customer mobile app** | Do everything from the Railivo app that the website does |
 | 7 | **Launch readiness** | Invoices and GST reports, notifications polished, security review, load testing, production go-live |
-| 8 | **Business clients** | Company accounts with team logins, credit limits, bulk upload, monthly invoicing, booking API |
+| 8 | **Business clients** | Company accounts with team logins, credit limits, bulk upload, invoicing of TBB bilties on each customer's cycle, booking API |
 | 9 | **Settlements** | Agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports; business dashboards |
-| 10 | **White-label** | A partner gets their own brand, domain, rate cards and customers; branded app builds |
+| 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 
@@ -228,20 +267,29 @@ Each milestone is usable on its own. Public launch happens after **Milestone 7**
 
 ## 14. Open questions for the owner
 
-**Answered (2026-10-18):** warehouses are station parcel offices run by agents; leaseholders are found through IREPS, contacts, WhatsApp groups and agents, and are paid through agents; rates are ₹ per kg, station to station, with the current chart (mostly from Rajkot) imported through the admin panel.
+**Answered (2026-10-18):**
+- Warehouses are station parcel offices run by agents.
+- Leaseholders are found through IREPS, contacts, WhatsApp groups and agents, and are paid through agents.
+- Rates are ₹ per kg, station to station, imported through the admin panel.
+- Railivo is a product of Naad Logistics (tenant #1) and is also sold to other companies.
+- Bilty numbers run per branch and mode, restart each financial year, and use an editable format (e.g. `NL/RJT/RAIL/25-26/0001`).
+- Payment types are To Pay, Paid and TBB, with weekly, fortnightly, monthly and two-monthly cycles.
+- Rail GST is 5%: CGST + SGST within the state, IGST across states, UTGST for union territories.
+- Extra charges are service, pickup, delivery, loading-unloading, packing, docket, insurance, hamali and other.
+- Four copies are printed: Shipper, Consignor, Consignee and Accounts.
+- There is one branch today: Rajkot (GSTIN 24HNBPK4914G2Z4).
 
 **Still open:**
-1. **GST:** Do the chart rates include GST, or is GST added on top? (Assumed: added on top.)
-2. **Minimum charge:** Is there a minimum charge or minimum weight per bilty? (Assumed: none unless set per route.)
-3. **Weight rounding:** Do you round weight up to the next kg? (Assumed: yes.)
-4. **Cost rates:** What you pay the agent per kg on each route, for margin reports. (Optional; can be added later.)
-5. **Ahmedabad (ADI):** Separate rates from Rajkot's, or the same? (Until answered, ADI routes are added when you enter them.)
-6. **Bandra (BDTS):** The chart has no rate. Same as Mumbai Central (₹15)? (Skipped on import until set.)
-7. **Destination side:** Door delivery at destination, or self-collect only? Where?
-8. **Pickup and door delivery charges:** How much?
-9. **Drivers:** Your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
-10. **Payment modes on a bilty:** Paid at booking, to-pay at destination, billed monthly to the sender: which do you use?
-11. **Bilty format:** A photo of your current bilty would help match its layout and number format.
-12. **Payment for business clients:** Prepaid wallet, credit with monthly billing, or both?
-13. **Languages:** English and Hindi at launch? Others?
-14. **Brand:** Logo and colours for the website.
+1. **Year in the bilty number:** I recommend `NL/RJT/RAIL/25-26/0001`. Without the year, numbers repeat every April. (Assumed: year included; editable.)
+2. **GST on road and air:** which rates to use? (Assumed: set by the admin before use; rail 5%.)
+3. **Are extra charges taxed** at the same GST rate as freight? (Assumed: yes, as one supply. CA to confirm.)
+4. **Chart rates and GST:** do chart rates include GST, or is it added on top? (Assumed: added on top.)
+5. **Minimum charge:** is there a minimum per bilty? (Assumed: none unless set per route.)
+6. **Weight rounding:** round up to the next kg? (Assumed: yes.)
+7. **Cost rates** per route, for margin reports. (Optional; can be added later.)
+8. **Ahmedabad (ADI)** rail rates, and **Bandra (BDTS)**, which is blank in the chart.
+9. **Drivers:** your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
+10. **Payment for business clients:** prepaid wallet, credit, or both?
+11. **Languages:** English and Hindi at launch? Others?
+12. **Brand:** logo and colours for railivo.com, and Naad Logistics' logo for its bilties.
+13. **The number printed at the bottom of the current LR** ("5,867,190"): not known, so not reproduced unless needed.
