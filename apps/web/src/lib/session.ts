@@ -4,18 +4,9 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { ApiError, apiFetch } from './api';
-import { config } from './config';
+import { ACCESS_COOKIE, sessionCookieOptions as cookieOptions, REFRESH_COOKIE } from './cookies';
 
-// Tokens live only in httpOnly cookies, so page scripts can never read them.
-export const ACCESS_COOKIE = 'rl_at';
-export const REFRESH_COOKIE = 'rl_rt';
-
-const cookieOptions = {
-  httpOnly: true,
-  secure: config.isProduction,
-  sameSite: 'lax',
-  path: '/',
-} as const;
+export { ACCESS_COOKIE, REFRESH_COOKIE };
 
 /** Only call from a Server Action or Route Handler (Next.js can't set cookies while rendering). */
 export async function setSessionCookies(tokens: AuthTokens) {

@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { Role } from '@railivo/shared';
+import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { hashPassword } from '../src/auth/password';
@@ -16,7 +17,8 @@ export async function createTestApp() {
 
 export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "AuditLog", "Session", "User", "Tenant" RESTART IDENTITY CASCADE',
+    `TRUNCATE TABLE "AuditLog", "Session", "Rate", "Lease", "Leaseholder", "AgentStation",
+      "Agent", "Station", "City", "User", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 
@@ -37,4 +39,29 @@ export async function createUser(
       isActive: overrides.isActive ?? true,
     },
   });
+}
+
+/** Creates a user with the given roles in the tenant and returns an authorised request helper. */
+export async function loginAs(
+  app: NestExpressApplication,
+  prisma: PrismaService,
+  tenant: { id: string; slug: string },
+  roles: Role[],
+) {
+  const email = `${roles.join('-').toLowerCase()}-${tenant.slug}@example.com`;
+  await createUser(prisma, tenant.id, { email, roles });
+  const res = await request(app.getHttpServer())
+    .post('/auth/login')
+    .send({ tenantSlug: tenant.slug, email, password: TEST_PASSWORD });
+  if (res.status !== 200) throw new Error(`Login failed: ${res.status}`);
+  const token = res.body.accessToken as string;
+  const server = app.getHttpServer();
+  return {
+    get: (path: string) => request(server).get(path).set('Authorization', `Bearer ${token}`),
+    post: (path: string, body?: object) =>
+      request(server).post(path).set('Authorization', `Bearer ${token}`).send(body),
+    put: (path: string, body?: object) =>
+      request(server).put(path).set('Authorization', `Bearer ${token}`).send(body),
+    delete: (path: string) => request(server).delete(path).set('Authorization', `Bearer ${token}`),
+  };
 }

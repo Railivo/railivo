@@ -27,6 +27,14 @@ export function assertPaise(value: number): asserts value is Paise {
   }
 }
 
+/** Paise as a plain rupee amount for form inputs: 2500 → "25", 1250 → "12.50". */
+export function paiseToRupeesInput(paise: Paise): string {
+  assertPaise(paise);
+  const rupees = Math.trunc(paise / 100);
+  const rest = paise % 100;
+  return rest === 0 ? String(rupees) : `${rupees}.${String(rest).padStart(2, '0')}`;
+}
+
 const inrFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',

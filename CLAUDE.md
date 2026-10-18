@@ -7,6 +7,9 @@ Online railway parcel booking for India. **`docs/PLAN.md` is the source of truth
 ```
 apps/api       NestJS API. All business rules. The only code that touches the database.
 apps/web       Next.js website, customer portal and admin panel. Calls the API from the server only.
+               src/app/admin/<area>/  page.tsx + actions.ts (server actions) + *-form.tsx (client)
+               src/components/        shared UI (ui.tsx, form.tsx); src/lib/ api, admin, forms, session
+               src/proxy.ts           renews admin sessions before pages and form actions run
 packages/shared  Types, zod schemas, roles, money helpers. Used by every app; logic is written once here.
 tools/dev-db   Local PostgreSQL for development (no install needed).
 docs/          Plan and decision records.
@@ -42,6 +45,10 @@ On this Windows machine, a shell opened before Node/Git were installed may not h
 - **Tests** are required for business rules (pricing, statuses, money, permissions). API tests run against a real test database (`TEST_DATABASE_URL`), never the dev database.
 - **NestJS + TypeScript:** in constructors and decorated method parameters, import interfaces and types with `import { type X }`. Import injectable classes as values. Biome's `useImportType` is off in `apps/api` for this reason.
 - **Next.js 16** has breaking changes from older versions. Check `apps/web/node_modules/next/dist/docs/` before using an unfamiliar API.
+- **Admin forms:** validate with the shared zod schema in the server action, call the API with `adminSend`, map failures with `errorState` (it re-throws Next.js redirects), then `redirect()` outside the `try`. Money is typed in rupees and converted with `rupeesToPaise`.
+- **Weights are integer grams.** Use `kgToGrams` and `calculateFreight` from `packages/shared`.
+- **Real business data stays out of git** (rate charts, agent lists): it's imported through the admin panel. Tests use made-up values.
+- **Local database is UTF-8.** `tools/dev-db` creates it that way; if an old WIN1252 database is detected it says how to recreate it.
 - **Secrets** go in `.env` files (git-ignored). Never commit them, log them, or put them in URLs.
 
 ## Workflow

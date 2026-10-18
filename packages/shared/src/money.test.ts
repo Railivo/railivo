@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInr, rupeesToPaise } from './money';
+import { formatInr, paiseToRupeesInput, rupeesToPaise } from './money';
 
 describe('rupeesToPaise', () => {
   it.each([
@@ -16,6 +16,24 @@ describe('rupeesToPaise', () => {
 
   it.each(['', '-1', '1.234', 'abc', '1,000', '.5'])('rejects %s', (input) => {
     expect(() => rupeesToPaise(input)).toThrow();
+  });
+});
+
+describe('paiseToRupeesInput', () => {
+  it.each([
+    [2500, '25'],
+    [1250, '12.50'],
+    [1205, '12.05'],
+    [5, '0.05'],
+    [0, '0'],
+  ])('shows %i paise as "%s"', (paise, expected) => {
+    expect(paiseToRupeesInput(paise)).toBe(expected);
+  });
+
+  it('round-trips with rupeesToPaise', () => {
+    for (const paise of [0, 1, 99, 100, 1250, 123456]) {
+      expect(rupeesToPaise(paiseToRupeesInput(paise))).toBe(paise);
+    }
   });
 });
 
