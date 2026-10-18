@@ -24,6 +24,6 @@ Date: 2026-10-18 · Status: accepted
 ## Follow-ups
 
 - Logo upload for the bilty header (needs file storage).
-- Server-generated PDF for sharing on WhatsApp and email (M2B/M5).
+- Server-generated PDF for sharing on WhatsApp and email (milestone 4).
 - Road and air rate masters (city to city) once those charts exist.
-- TBB invoicing on each customer's cycle (M8).
+- TBB invoicing on each customer's cycle (milestone 9).
