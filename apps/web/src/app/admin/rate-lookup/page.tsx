@@ -240,7 +240,7 @@ export default async function RateLookupPage({
           </div>
 
           <p className="mt-6 text-xs text-slate-500">
-            Pickup, door delivery and GST are added on the bilty (milestone 2).
+            Extra charges and GST are added on the bilty.
           </p>
         </Card>
       ) : null}

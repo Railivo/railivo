@@ -4,7 +4,8 @@ import { kgToGrams } from './freight';
 /** Empty strings from forms become undefined, so optional fields stay truly optional. */
 function optionalText(max: number) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value,
     z.string().trim().max(max).optional(),
   );
 }
@@ -39,11 +40,13 @@ export const agentInputSchema = z.object({
   contactName: optionalText(120),
   phone: phoneSchema,
   altPhone: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value,
     phoneSchema.optional(),
   ),
   email: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value,
     z.string().trim().toLowerCase().pipe(z.email()).optional(),
   ),
   notes: optionalText(2000),
@@ -66,11 +69,13 @@ export const leaseholderInputSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(120),
   contactName: optionalText(120),
   phone: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value,
     phoneSchema.optional(),
   ),
   email: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value,
     z.string().trim().toLowerCase().pipe(z.email()).optional(),
   ),
   source: z.enum(LEASEHOLDER_SOURCES),

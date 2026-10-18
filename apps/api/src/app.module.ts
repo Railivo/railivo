@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminController } from './admin/admin.controller';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BiltiesModule } from './bilties/bilties.module';
 import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
 import { ENV, Env } from './config/env';
 import { EnvModule } from './config/env.module';
@@ -25,6 +26,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuditModule,
     AuthModule,
     MastersModule,
+    BiltiesModule,
   ],
   controllers: [HealthController, AdminController],
   providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],

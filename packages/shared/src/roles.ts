@@ -25,6 +25,15 @@ export const MASTER_EDITOR_ROLES: readonly Role[] = ADMIN_PANEL_ROLES;
 /** Roles that can change rates. Rates are commercially sensitive, so operations can only view them. */
 export const RATE_EDITOR_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN'];
 
+/** Roles that can change company settings, branches, modes, GST and charge types. */
+export const SETTINGS_EDITOR_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN'];
+
+/** Roles that can create and edit bilties. */
+export const BILTY_EDITOR_ROLES: readonly Role[] = ADMIN_PANEL_ROLES;
+
+/** Roles that can cancel an issued bilty. */
+export const BILTY_CANCEL_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN'];
+
 /** Roles that use the Railivo Partner app. */
 export const PARTNER_APP_ROLES: readonly Role[] = [
   'DRIVER',

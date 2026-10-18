@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInr, paiseToRupeesInput, rupeesToPaise } from './money';
+import { amountInWords, formatInr, paiseToRupeesInput, rupeesToPaise } from './money';
 
 describe('rupeesToPaise', () => {
   it.each([
@@ -34,6 +34,23 @@ describe('paiseToRupeesInput', () => {
     for (const paise of [0, 1, 99, 100, 1250, 123456]) {
       expect(rupeesToPaise(paiseToRupeesInput(paise))).toBe(paise);
     }
+  });
+});
+
+describe('amountInWords', () => {
+  it.each([
+    [0, 'Rupees Zero Only'],
+    [400000, 'Rupees Four Thousand Only'],
+    [441050, 'Rupees Four Thousand Four Hundred Ten and Fifty Paise Only'],
+    [12500000, 'Rupees One Lakh Twenty Five Thousand Only'],
+    [
+      1234567800,
+      'Rupees One Crore Twenty Three Lakh Forty Five Thousand Six Hundred Seventy Eight Only',
+    ],
+    [1900, 'Rupees Nineteen Only'],
+    [10100, 'Rupees One Hundred One Only'],
+  ])('%i paise → %s', (paise, words) => {
+    expect(amountInWords(paise)).toBe(words);
   });
 });
 

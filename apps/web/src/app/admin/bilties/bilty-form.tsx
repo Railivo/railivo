@@ -1,0 +1,1175 @@
+'use client';
+
+import {
+  type BiltyDto,
+  type BranchDto,
+  billedPartyRole,
+  type ChargeTypeDto,
+  calculateBiltyTotals,
+  calculateFreight,
+  DELIVERY_TYPE_LABELS,
+  DELIVERY_TYPES,
+  formatGstRate,
+  formatInr,
+  type ModeSettingDto,
+  PAYMENT_TYPE_LABELS,
+  PAYMENT_TYPES,
+  type PartyDto,
+  type PartyRole,
+  type PaymentType,
+  paiseToRupeesInput,
+  type RateBasis,
+  type RiskType,
+  type StationRef,
+  stateByCode,
+  TRANSPORT_MODE_LABELS,
+  type TransportMode,
+} from '@railivo/shared';
+import Link from 'next/link';
+import {
+  cloneElement,
+  useActionState,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useTransition,
+} from 'react';
+import { FormAlert, SubmitButton } from '@/components/form';
+import { buttonClass, Card } from '@/components/ui';
+import { gramsToKgInput, readKg, readRupees } from '@/lib/amounts';
+import type { FormState } from '@/lib/forms';
+import { railRateAction, saveBiltyAction } from './actions';
+
+/* ---------- small building blocks ---------- */
+
+const inputClass =
+  'mt-1 block w-full rounded-md border px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2';
+function cls(error?: string) {
+  return `${inputClass} ${error ? 'border-red-400 focus:ring-red-100' : 'border-slate-300 focus:border-brand-600 focus:ring-brand-100'}`;
+}
+
+function Field({
+  label,
+  error,
+  hint,
+  children,
+  className = '',
+}: {
+  label: string;
+  error?: string;
+  hint?: string;
+  children: React.ReactElement<{
+    id?: string;
+    'aria-invalid'?: boolean;
+    'aria-describedby'?: string;
+  }>;
+  className?: string;
+}) {
+  // Link the label and message to the control explicitly, so screen readers announce them.
+  const id = useId();
+  const messageId = `${id}-message`;
+  const control = cloneElement(children, {
+    id,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error || hint ? messageId : undefined,
+  });
+  return (
+    <div className={`block ${className}`}>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      {control}
+      {error ? (
+        <span id={messageId} className="mt-1 block text-sm text-red-600">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={messageId} className="mt-1 block text-xs text-slate-500">
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card className="p-5">
+      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      {children}
+    </Card>
+  );
+}
+
+function Choice<T extends string>({
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  name: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={name}>
+      {options.map((o) => (
+        <label
+          key={o.value}
+          className={`cursor-pointer rounded-md border px-3 py-1.5 text-sm font-medium ${
+            value === o.value
+              ? 'border-brand-600 bg-brand-50 text-brand-700'
+              : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            checked={value === o.value}
+            onChange={() => onChange(o.value)}
+            className="sr-only"
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- parties ---------- */
+
+interface PartyState {
+  partyId: string | null;
+  name: string;
+  address: string;
+  gstin: string;
+  mobile: string;
+}
+
+function partyLabel(p: PartyDto) {
+  return [p.name, p.mobile, p.gstin ?? p.city].filter(Boolean).join(' · ');
+}
+
+function PartyFields({
+  title,
+  prefix,
+  party,
+  onChange,
+  parties,
+  errors,
+}: {
+  title: string;
+  prefix: 'consignor' | 'consignee';
+  party: PartyState;
+  onChange: (party: PartyState) => void;
+  parties: PartyDto[];
+  errors: Record<string, string>;
+}) {
+  const listId = `${prefix}-parties`;
+  const picked = party.partyId ? parties.find((p) => p.id === party.partyId) : undefined;
+
+  function onName(value: string) {
+    const match = parties.find((p) => partyLabel(p) === value);
+    if (match) {
+      onChange({
+        partyId: match.id,
+        name: match.name,
+        address: match.address ?? '',
+        gstin: match.gstin ?? '',
+        mobile: match.mobile ?? '',
+      });
+    } else {
+      onChange({ ...party, name: value, partyId: null });
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="font-medium text-slate-900">{title}</h3>
+        {picked ? (
+          <span className="text-xs text-slate-500">
+            From address book
+            {picked.isCreditCustomer ? ' · credit customer' : ''} ·{' '}
+            <button
+              type="button"
+              className="text-brand-700 underline"
+              onClick={() => onChange({ ...party, partyId: null })}
+            >
+              unlink
+            </button>
+          </span>
+        ) : null}
+      </div>
+      <datalist id={listId}>
+        {parties.map((p) => (
+          <option key={p.id} value={partyLabel(p)} />
+        ))}
+      </datalist>
+      <Field label="Name" error={errors[`${prefix}.name`]}>
+        <input
+          list={listId}
+          value={party.name}
+          onChange={(e) => onName(e.target.value)}
+          placeholder="Type to search saved parties"
+          autoComplete="off"
+          required
+          className={cls(errors[`${prefix}.name`])}
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="GSTIN" error={errors[`${prefix}.gstin`]}>
+          <input
+            value={party.gstin}
+            onChange={(e) => onChange({ ...party, gstin: e.target.value.toUpperCase() })}
+            className={`${cls(errors[`${prefix}.gstin`])} font-mono uppercase`}
+          />
+        </Field>
+        <Field label="Mobile" error={errors[`${prefix}.mobile`]}>
+          <input
+            type="tel"
+            value={party.mobile}
+            onChange={(e) => onChange({ ...party, mobile: e.target.value })}
+            className={cls(errors[`${prefix}.mobile`])}
+          />
+        </Field>
+      </div>
+      <Field label="Address" error={errors[`${prefix}.address`]}>
+        <textarea
+          rows={2}
+          value={party.address}
+          onChange={(e) => onChange({ ...party, address: e.target.value })}
+          className={cls(errors[`${prefix}.address`])}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/* ---------- the form ---------- */
+
+interface ChargeRow {
+  key: string;
+  chargeTypeId: string | null;
+  name: string;
+  amount: string;
+  note: string;
+}
+
+function toPartyState(p?: BiltyDto['consignor']): PartyState {
+  return {
+    partyId: p?.partyId ?? null,
+    name: p?.name ?? '',
+    address: p?.address ?? '',
+    gstin: p?.gstin ?? '',
+    mobile: p?.mobile ?? '',
+  };
+}
+function rupeesInput(paise: number | null | undefined) {
+  return paise == null ? '' : paiseToRupeesInput(paise);
+}
+
+export interface BiltyFormProps {
+  bilty?: BiltyDto;
+  branches: BranchDto[];
+  modes: ModeSettingDto[];
+  stations: StationRef[];
+  chargeTypes: ChargeTypeDto[];
+  parties: PartyDto[];
+  ewayThresholdPaise: number;
+}
+
+export function BiltyForm({
+  bilty,
+  branches,
+  modes,
+  stations,
+  chargeTypes,
+  parties,
+  ewayThresholdPaise,
+}: BiltyFormProps) {
+  const editing = Boolean(bilty);
+  const enabledModes = modes.filter((m) => m.enabled || m.mode === bilty?.mode);
+  const [state, action] = useActionState<FormState, FormData>(
+    saveBiltyAction.bind(null, bilty?.id ?? null),
+    {},
+  );
+  const errors = state.fieldErrors ?? {};
+
+  const [branchId, setBranchId] = useState(bilty?.branch.id ?? branches[0]?.id ?? '');
+  const [mode, setMode] = useState<TransportMode>(bilty?.mode ?? enabledModes[0]?.mode ?? 'RAIL');
+  const [biltyDate, setBiltyDate] = useState(
+    bilty?.biltyDate ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+  );
+  const [originStationId, setOriginStationId] = useState(bilty?.originStation?.id ?? '');
+  const [destinationStationId, setDestinationStationId] = useState(
+    bilty?.destinationStation?.id ?? '',
+  );
+  const [originCity, setOriginCity] = useState(
+    bilty?.mode !== 'RAIL' ? (bilty?.originCity ?? '') : '',
+  );
+  const [destinationCity, setDestinationCity] = useState(
+    bilty?.mode !== 'RAIL' ? (bilty?.destinationCity ?? '') : '',
+  );
+  const [vehicleNumber, setVehicleNumber] = useState(bilty?.vehicleNumber ?? '');
+
+  const [consignor, setConsignor] = useState(toPartyState(bilty?.consignor));
+  const [consignee, setConsignee] = useState(toPartyState(bilty?.consignee));
+  const [deliveryAddress, setDeliveryAddress] = useState(bilty?.deliveryAddress ?? '');
+
+  const [invoiceNumber, setInvoiceNumber] = useState(bilty?.invoiceNumber ?? '');
+  const [invoiceDate, setInvoiceDate] = useState(bilty?.invoiceDate ?? '');
+  const [declaredValue, setDeclaredValue] = useState(rupeesInput(bilty?.declaredValuePaise));
+  const [ewayBillNumber, setEwayBillNumber] = useState(bilty?.ewayBillNumber ?? '');
+
+  const [packages, setPackages] = useState(String(bilty?.packages ?? '1'));
+  const [packing, setPacking] = useState(bilty?.packing ?? '');
+  const [contents, setContents] = useState(bilty?.contents ?? '');
+  const [actualKg, setActualKg] = useState(bilty ? gramsToKgInput(bilty.actualWeightGrams) : '');
+  const [chargeableKg, setChargeableKg] = useState(
+    bilty ? gramsToKgInput(bilty.chargeableWeightGrams) : '',
+  );
+  const [chargeableTouched, setChargeableTouched] = useState(
+    bilty
+      ? bilty.chargeableWeightGrams !== Math.ceil(bilty.actualWeightGrams / 1000) * 1000
+      : false,
+  );
+
+  const [rateBasis, setRateBasis] = useState<RateBasis>(bilty?.rateBasis ?? 'PER_KG');
+  const [manualRate, setManualRate] = useState(
+    bilty?.mode !== 'RAIL' ? rupeesInput(bilty?.ratePerKgPaise) : '',
+  );
+  const [fixedAmount, setFixedAmount] = useState(rupeesInput(bilty?.fixedAmountPaise));
+  const [charges, setCharges] = useState<ChargeRow[]>(
+    bilty?.charges.map((c) => ({
+      key: c.id,
+      chargeTypeId: c.chargeTypeId,
+      name: c.name,
+      amount: paiseToRupeesInput(c.amountPaise),
+      note: c.note ?? '',
+    })) ?? [],
+  );
+
+  const [paymentType, setPaymentType] = useState<PaymentType>(bilty?.paymentType ?? 'TO_PAY');
+  const [billTo, setBillTo] = useState<PartyRole>(bilty?.billTo ?? 'CONSIGNOR');
+  const [advance, setAdvance] = useState(
+    bilty && bilty.totals.advancePaise > 0 ? paiseToRupeesInput(bilty.totals.advancePaise) : '',
+  );
+  const [deliveryType, setDeliveryType] = useState(bilty?.deliveryType ?? 'STATION');
+  const [riskType, setRiskType] = useState<RiskType>(bilty?.riskType ?? 'OWNER');
+  const [insuranceCompany, setInsuranceCompany] = useState(bilty?.insuranceCompany ?? '');
+  const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(
+    bilty?.insurancePolicyNumber ?? '',
+  );
+  const [insurancePolicyDate, setInsurancePolicyDate] = useState(bilty?.insurancePolicyDate ?? '');
+  const [insuredAmount, setInsuredAmount] = useState(rupeesInput(bilty?.insuredAmountPaise));
+  const [remarks, setRemarks] = useState(bilty?.remarks ?? '');
+
+  /* ----- rail rate from the master ----- */
+  const [masterRate, setMasterRate] = useState<
+    { ratePerKgPaise: number; minChargePaise: number | null } | null | undefined
+  >(undefined);
+  const [loadingRate, startRate] = useTransition();
+  useEffect(() => {
+    if (mode !== 'RAIL' || !originStationId || !destinationStationId) {
+      setMasterRate(undefined);
+      return;
+    }
+    let current = true;
+    startRate(async () => {
+      const rate = await railRateAction(originStationId, destinationStationId);
+      if (current) setMasterRate(rate);
+    });
+    return () => {
+      current = false;
+    };
+  }, [mode, originStationId, destinationStationId]);
+
+  /* ----- derived values ----- */
+  const branch = branches.find((b) => b.id === branchId);
+  const modeSetting = modes.find((m) => m.mode === mode);
+  const gstRateBps = editing && bilty ? bilty.gstRateBps : (modeSetting?.gstRateBps ?? 0);
+  const actual = readKg(actualKg);
+  const chargeable = readKg(chargeableKg);
+  const effectiveChargeableGrams =
+    chargeable.grams ?? (actual.grams ? Math.ceil(actual.grams / 1000) * 1000 : null);
+
+  function onActualKg(value: string) {
+    setActualKg(value);
+    if (!chargeableTouched) {
+      const grams = readKg(value).grams;
+      setChargeableKg(grams ? String(Math.ceil(grams / 1000)) : '');
+    }
+  }
+
+  const calc = useMemo(() => {
+    const problems: Record<string, string> = {};
+    const money = (value: string, key: string) => {
+      const r = readRupees(value);
+      if (r.error) problems[key] = r.error;
+      return r.paise;
+    };
+    const declaredValuePaise = money(declaredValue, 'declaredValuePaise');
+    const advancePaise = money(advance, 'advancePaise') ?? 0;
+    const insuredAmountPaise = money(insuredAmount, 'insuredAmountPaise');
+    const chargesPaise = charges.map((c, i) => {
+      const paise = money(c.amount, `charges.${i}.amountPaise`);
+      return paise ?? 0;
+    });
+    if (actual.error) problems.actualWeightGrams = actual.error;
+    if (chargeable.error) problems.chargeableWeightGrams = chargeable.error;
+
+    let ratePerKgPaise: number | null = null;
+    let minChargePaise: number | null = null;
+    let freightPaise: number | null = null;
+    let freightNote = '';
+    if (rateBasis === 'FIXED') {
+      freightPaise = money(fixedAmount, 'fixedAmountPaise');
+      freightNote = 'Fixed amount';
+    } else if (mode === 'RAIL') {
+      if (masterRate) {
+        ratePerKgPaise = masterRate.ratePerKgPaise;
+        minChargePaise = masterRate.minChargePaise;
+      }
+    } else {
+      ratePerKgPaise = money(manualRate, 'ratePerKgPaise');
+    }
+    if (rateBasis === 'PER_KG' && ratePerKgPaise != null && effectiveChargeableGrams) {
+      const f = calculateFreight({
+        weightGrams: effectiveChargeableGrams,
+        ratePerKgPaise,
+        minChargePaise,
+      });
+      freightPaise = f.freightPaise;
+      freightNote = f.minChargeApplied
+        ? `Minimum charge (weight charge ${formatInr(f.weightChargePaise)})`
+        : `${f.chargeableKg} kg × ${formatInr(ratePerKgPaise)}`;
+    }
+
+    const billedRole = billedPartyRole(paymentType, billTo);
+    const billed = billedRole === 'CONSIGNOR' ? consignor : consignee;
+    let totals: ReturnType<typeof calculateBiltyTotals> | null = null;
+    let totalsError: string | null = null;
+    if (freightPaise != null && branch) {
+      try {
+        totals = calculateBiltyTotals({
+          freightPaise,
+          chargesPaise,
+          advancePaise,
+          gstRateBps,
+          supplierStateCode: bilty?.branch.stateCode ?? branch.stateCode,
+          originStateCode: bilty?.branch.stateCode ?? branch.stateCode,
+          billedPartyGstin:
+            /^\d{2}/.test(billed.gstin) && billed.gstin.length === 15 ? billed.gstin : null,
+        });
+      } catch (e) {
+        totalsError = (e as Error).message;
+      }
+    }
+
+    return {
+      problems,
+      declaredValuePaise,
+      advancePaise,
+      insuredAmountPaise,
+      chargesPaise,
+      ratePerKgPaise,
+      minChargePaise,
+      freightPaise,
+      freightNote,
+      billedRole,
+      billed,
+      totals,
+      totalsError,
+    };
+  }, [
+    declaredValue,
+    advance,
+    insuredAmount,
+    charges,
+    actual,
+    chargeable,
+    rateBasis,
+    fixedAmount,
+    mode,
+    masterRate,
+    manualRate,
+    effectiveChargeableGrams,
+    paymentType,
+    billTo,
+    consignor,
+    consignee,
+    branch,
+    gstRateBps,
+    bilty,
+  ]);
+
+  const allErrors = { ...calc.problems, ...errors };
+
+  const payload = JSON.stringify({
+    branchId,
+    mode,
+    biltyDate,
+    originStationId: mode === 'RAIL' ? originStationId || null : null,
+    destinationStationId: mode === 'RAIL' ? destinationStationId || null : null,
+    originCity: mode === 'RAIL' ? '' : originCity,
+    destinationCity: mode === 'RAIL' ? '' : destinationCity,
+    vehicleNumber,
+    consignor,
+    consignee,
+    deliveryAddress,
+    invoiceNumber,
+    invoiceDate,
+    declaredValuePaise: calc.declaredValuePaise,
+    ewayBillNumber: ewayBillNumber.replace(/\s/g, ''),
+    packages,
+    packing,
+    contents,
+    actualWeightGrams: actual.grams ?? 0,
+    chargeableWeightGrams: effectiveChargeableGrams ?? 0,
+    rateBasis,
+    ratePerKgPaise: mode === 'RAIL' ? null : calc.ratePerKgPaise,
+    fixedAmountPaise: rateBasis === 'FIXED' ? readRupees(fixedAmount).paise : null,
+    charges: charges.map((c, i) => ({
+      chargeTypeId: c.chargeTypeId,
+      name: c.name,
+      amountPaise: calc.chargesPaise[i] ?? 0,
+      note: c.note,
+    })),
+    paymentType,
+    billTo: paymentType === 'TBB' ? billTo : '',
+    advancePaise: calc.advancePaise,
+    deliveryType,
+    riskType,
+    insuranceCompany,
+    insurancePolicyNumber,
+    insurancePolicyDate,
+    insuredAmountPaise: calc.insuredAmountPaise,
+    remarks,
+  });
+
+  const stationOptions = stations.map((s) => (
+    <option key={s.id} value={s.id}>
+      {s.code} · {s.name}
+      {s.city !== s.name ? `, ${s.city}` : ''}
+    </option>
+  ));
+  const activeChargeTypes = chargeTypes.filter((c) => c.isActive);
+  const ewayNeeded =
+    ewayThresholdPaise > 0 &&
+    calc.declaredValuePaise != null &&
+    calc.declaredValuePaise >= ewayThresholdPaise &&
+    !ewayBillNumber;
+  const t = calc.totals;
+
+  return (
+    <form action={action} className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <input type="hidden" name="payload" value={payload} />
+
+      <div className="min-w-0 space-y-6">
+        <FormAlert state={state} />
+
+        <Section title="Route">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Branch" error={allErrors.branchId}>
+              <select
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+                disabled={editing}
+                className={cls(allErrors.branchId)}
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.code} · {b.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Bilty date" error={allErrors.biltyDate}>
+              <input
+                type="date"
+                value={biltyDate}
+                onChange={(e) => setBiltyDate(e.target.value)}
+                required
+                className={cls(allErrors.biltyDate)}
+              />
+            </Field>
+            <div>
+              <span className="block text-sm font-medium text-slate-700">Mode</span>
+              <div className="mt-1">
+                {editing ? (
+                  <p className="py-2 text-sm font-medium">{TRANSPORT_MODE_LABELS[mode]}</p>
+                ) : (
+                  <Choice
+                    name="Mode"
+                    value={mode}
+                    onChange={setMode}
+                    options={enabledModes.map((m) => ({
+                      value: m.mode,
+                      label: TRANSPORT_MODE_LABELS[m.mode],
+                    }))}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {mode === 'RAIL' ? (
+              <>
+                <Field label="From station" error={allErrors.originStationId}>
+                  <select
+                    value={originStationId}
+                    onChange={(e) => setOriginStationId(e.target.value)}
+                    required
+                    className={cls(allErrors.originStationId)}
+                  >
+                    <option value="">Choose…</option>
+                    {stationOptions}
+                  </select>
+                </Field>
+                <Field label="To station" error={allErrors.destinationStationId}>
+                  <select
+                    value={destinationStationId}
+                    onChange={(e) => setDestinationStationId(e.target.value)}
+                    required
+                    className={cls(allErrors.destinationStationId)}
+                  >
+                    <option value="">Choose…</option>
+                    {stationOptions}
+                  </select>
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="From city" error={allErrors.originCity}>
+                  <input
+                    value={originCity}
+                    onChange={(e) => setOriginCity(e.target.value)}
+                    required
+                    className={cls(allErrors.originCity)}
+                  />
+                </Field>
+                <Field label="To city" error={allErrors.destinationCity}>
+                  <input
+                    value={destinationCity}
+                    onChange={(e) => setDestinationCity(e.target.value)}
+                    required
+                    className={cls(allErrors.destinationCity)}
+                  />
+                </Field>
+              </>
+            )}
+            <Field
+              label={modeSetting?.vehicleLabel ?? 'Vehicle no.'}
+              error={allErrors.vehicleNumber}
+              hint={mode === 'RAIL' ? 'Can be added later; required at loading.' : undefined}
+            >
+              <input
+                value={vehicleNumber}
+                onChange={(e) => setVehicleNumber(e.target.value)}
+                className={cls(allErrors.vehicleNumber)}
+              />
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="Parties">
+          <div className="grid gap-6 md:grid-cols-2">
+            <PartyFields
+              title="Consignor (sender)"
+              prefix="consignor"
+              party={consignor}
+              onChange={setConsignor}
+              parties={parties}
+              errors={allErrors}
+            />
+            <PartyFields
+              title="Consignee (receiver)"
+              prefix="consignee"
+              party={consignee}
+              onChange={setConsignee}
+              parties={parties}
+              errors={allErrors}
+            />
+          </div>
+          <Field
+            label="Delivery address (if different from consignee)"
+            className="mt-4"
+            error={allErrors.deliveryAddress}
+          >
+            <textarea
+              rows={2}
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              className={cls(allErrors.deliveryAddress)}
+            />
+          </Field>
+        </Section>
+
+        <Section title="Goods">
+          <div className="grid gap-4 sm:grid-cols-4">
+            <Field label="Packages" error={allErrors.packages}>
+              <input
+                inputMode="numeric"
+                value={packages}
+                onChange={(e) => setPackages(e.target.value)}
+                required
+                className={cls(allErrors.packages)}
+              />
+            </Field>
+            <Field label="Packing" error={allErrors.packing}>
+              <input
+                value={packing}
+                onChange={(e) => setPacking(e.target.value)}
+                placeholder="e.g. Wooden Box"
+                className={cls(allErrors.packing)}
+              />
+            </Field>
+            <Field label="Said to contain" className="sm:col-span-2" error={allErrors.contents}>
+              <input
+                value={contents}
+                onChange={(e) => setContents(e.target.value)}
+                placeholder="e.g. Hardware"
+                className={cls(allErrors.contents)}
+              />
+            </Field>
+            <Field label="Actual weight (kg)" error={allErrors.actualWeightGrams}>
+              <input
+                inputMode="decimal"
+                value={actualKg}
+                onChange={(e) => onActualKg(e.target.value)}
+                required
+                className={cls(allErrors.actualWeightGrams)}
+              />
+            </Field>
+            <Field
+              label="Chargeable weight (kg)"
+              error={allErrors.chargeableWeightGrams}
+              hint={chargeableTouched ? 'Set by hand' : 'Actual, rounded up to the next kg'}
+            >
+              <input
+                inputMode="decimal"
+                value={chargeableKg}
+                onChange={(e) => {
+                  setChargeableKg(e.target.value);
+                  setChargeableTouched(true);
+                }}
+                className={cls(allErrors.chargeableWeightGrams)}
+              />
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="Rate and charges">
+          <Choice
+            name="Rate basis"
+            value={rateBasis}
+            onChange={setRateBasis}
+            options={[
+              { value: 'PER_KG', label: mode === 'RAIL' ? 'Per kg from rate master' : 'Per kg' },
+              { value: 'FIXED', label: 'Fixed amount' },
+            ]}
+          />
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {rateBasis === 'FIXED' ? (
+              <Field label="Fixed amount (₹)" error={allErrors.fixedAmountPaise}>
+                <input
+                  inputMode="decimal"
+                  value={fixedAmount}
+                  onChange={(e) => setFixedAmount(e.target.value)}
+                  required
+                  className={cls(allErrors.fixedAmountPaise)}
+                />
+              </Field>
+            ) : mode === 'RAIL' ? (
+              <div className="sm:col-span-3 rounded-lg bg-slate-50 p-3 text-sm">
+                {!originStationId || !destinationStationId ? (
+                  <span className="text-slate-500">Choose From and To to load the rate.</span>
+                ) : loadingRate || masterRate === undefined ? (
+                  <span className="text-slate-500">Loading rate…</span>
+                ) : masterRate ? (
+                  <span>
+                    Rate master: <strong>{formatInr(masterRate.ratePerKgPaise)} / kg</strong>
+                    {masterRate.minChargePaise != null
+                      ? `, minimum ${formatInr(masterRate.minChargePaise)}`
+                      : ''}
+                  </span>
+                ) : (
+                  <span className="text-amber-800">
+                    No rate in the rate master for this route. Use a fixed amount, or{' '}
+                    <Link href="/admin/rates/new" className="font-medium underline" target="_blank">
+                      add the rate
+                    </Link>
+                    .
+                  </span>
+                )}
+              </div>
+            ) : (
+              <Field label="Rate per kg (₹)" error={allErrors.ratePerKgPaise}>
+                <input
+                  inputMode="decimal"
+                  value={manualRate}
+                  onChange={(e) => setManualRate(e.target.value)}
+                  required
+                  className={cls(allErrors.ratePerKgPaise)}
+                />
+              </Field>
+            )}
+          </div>
+
+          <div className="mt-5">
+            <p className="text-sm font-medium text-slate-700">Extra charges</p>
+            {charges.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-500">None. Add only the charges that apply.</p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {charges.map((c, i) => (
+                  <div
+                    key={c.key}
+                    className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-start"
+                  >
+                    <input
+                      value={c.name}
+                      readOnly={Boolean(c.chargeTypeId)}
+                      onChange={(e) =>
+                        setCharges(
+                          charges.map((x) =>
+                            x.key === c.key ? { ...x, name: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      aria-label="Charge"
+                      className={`${cls()} mt-0 ${c.chargeTypeId ? 'bg-slate-50' : ''}`}
+                    />
+                    <div>
+                      <input
+                        value={c.amount}
+                        inputMode="decimal"
+                        placeholder="₹"
+                        onChange={(e) =>
+                          setCharges(
+                            charges.map((x) =>
+                              x.key === c.key ? { ...x, amount: e.target.value } : x,
+                            ),
+                          )
+                        }
+                        aria-label={`${c.name} amount in rupees`}
+                        className={`${cls(allErrors[`charges.${i}.amountPaise`])} mt-0`}
+                      />
+                      {allErrors[`charges.${i}.amountPaise`] ? (
+                        <span className="text-xs text-red-600">
+                          {allErrors[`charges.${i}.amountPaise`]}
+                        </span>
+                      ) : null}
+                    </div>
+                    <input
+                      value={c.note}
+                      placeholder="Note (optional)"
+                      onChange={(e) =>
+                        setCharges(
+                          charges.map((x) =>
+                            x.key === c.key ? { ...x, note: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      aria-label={`${c.name} note`}
+                      className={`${cls()} mt-0`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}
+                      className={buttonClass('secondary')}
+                      aria-label={`Remove ${c.name}`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <select
+              value=""
+              onChange={(e) => {
+                const type = activeChargeTypes.find((ct) => ct.id === e.target.value);
+                if (!type) return;
+                setCharges([
+                  ...charges,
+                  {
+                    key: `${type.id}-${Date.now()}`,
+                    chargeTypeId: type.id,
+                    name: type.name,
+                    amount: rupeesInput(type.defaultAmountPaise),
+                    note: '',
+                  },
+                ]);
+              }}
+              aria-label="Add a charge"
+              className="mt-3 rounded-md border border-dashed border-slate-400 px-3 py-2 text-sm text-slate-700"
+            >
+              <option value="">+ Add a charge…</option>
+              {activeChargeTypes.map((ct) => (
+                <option key={ct.id} value={ct.id}>
+                  {ct.name}
+                  {ct.defaultAmountPaise ? ` (${formatInr(ct.defaultAmountPaise)})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </Section>
+
+        <Section title="Payment">
+          <Choice
+            name="Payment type"
+            value={paymentType}
+            onChange={setPaymentType}
+            options={PAYMENT_TYPES.map((p) => ({ value: p, label: PAYMENT_TYPE_LABELS[p] }))}
+          />
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {paymentType === 'TBB' ? (
+              <Field label="Bill to (credit customer)" error={allErrors.billTo}>
+                <select
+                  value={billTo}
+                  onChange={(e) => setBillTo(e.target.value as PartyRole)}
+                  className={cls(allErrors.billTo)}
+                >
+                  <option value="CONSIGNOR">Consignor</option>
+                  <option value="CONSIGNEE">Consignee</option>
+                </select>
+              </Field>
+            ) : null}
+            <Field label="Advance received (₹)" error={allErrors.advancePaise}>
+              <input
+                inputMode="decimal"
+                value={advance}
+                onChange={(e) => setAdvance(e.target.value)}
+                className={cls(allErrors.advancePaise)}
+              />
+            </Field>
+          </div>
+          <p className="mt-3 text-sm text-slate-500">
+            Billed to the{' '}
+            <strong>{calc.billedRole === 'CONSIGNOR' ? 'consignor' : 'consignee'}</strong>
+            {calc.billed.name ? ` (${calc.billed.name})` : ''}.
+          </p>
+        </Section>
+
+        <Section title="Documents">
+          <div className="grid gap-4 sm:grid-cols-4">
+            <Field label="Invoice no." error={allErrors.invoiceNumber}>
+              <input
+                value={invoiceNumber}
+                onChange={(e) => setInvoiceNumber(e.target.value)}
+                className={cls(allErrors.invoiceNumber)}
+              />
+            </Field>
+            <Field label="Invoice date" error={allErrors.invoiceDate}>
+              <input
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                className={cls(allErrors.invoiceDate)}
+              />
+            </Field>
+            <Field label="Declared value (₹)" error={allErrors.declaredValuePaise}>
+              <input
+                inputMode="decimal"
+                value={declaredValue}
+                onChange={(e) => setDeclaredValue(e.target.value)}
+                className={cls(allErrors.declaredValuePaise)}
+              />
+            </Field>
+            <Field label="E-way bill no." error={allErrors.ewayBillNumber}>
+              <input
+                inputMode="numeric"
+                value={ewayBillNumber}
+                onChange={(e) => setEwayBillNumber(e.target.value)}
+                className={cls(allErrors.ewayBillNumber)}
+              />
+            </Field>
+          </div>
+          {ewayNeeded ? (
+            <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Declared value is {formatInr(ewayThresholdPaise)} or more: an e-way bill is usually
+              needed.
+            </p>
+          ) : null}
+        </Section>
+
+        <Section title="Delivery and risk">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <span className="block text-sm font-medium text-slate-700">Delivery</span>
+              <div className="mt-1">
+                <Choice
+                  name="Delivery type"
+                  value={deliveryType}
+                  onChange={setDeliveryType}
+                  options={DELIVERY_TYPES.map((d) => ({
+                    value: d,
+                    label: DELIVERY_TYPE_LABELS[d],
+                  }))}
+                />
+              </div>
+            </div>
+            <div>
+              <span className="block text-sm font-medium text-slate-700">Risk</span>
+              <div className="mt-1">
+                <Choice
+                  name="Risk"
+                  value={riskType}
+                  onChange={setRiskType}
+                  options={[
+                    { value: 'OWNER', label: "Owner's risk" },
+                    { value: 'INSURED', label: 'Insured' },
+                  ]}
+                />
+              </div>
+            </div>
+          </div>
+          {riskType === 'INSURED' ? (
+            <div className="mt-4 grid gap-4 sm:grid-cols-4">
+              <Field label="Insurance company" error={allErrors.insuranceCompany}>
+                <input
+                  value={insuranceCompany}
+                  onChange={(e) => setInsuranceCompany(e.target.value)}
+                  className={cls(allErrors.insuranceCompany)}
+                />
+              </Field>
+              <Field label="Policy no." error={allErrors.insurancePolicyNumber}>
+                <input
+                  value={insurancePolicyNumber}
+                  onChange={(e) => setInsurancePolicyNumber(e.target.value)}
+                  className={cls(allErrors.insurancePolicyNumber)}
+                />
+              </Field>
+              <Field label="Policy date" error={allErrors.insurancePolicyDate}>
+                <input
+                  type="date"
+                  value={insurancePolicyDate}
+                  onChange={(e) => setInsurancePolicyDate(e.target.value)}
+                  className={cls(allErrors.insurancePolicyDate)}
+                />
+              </Field>
+              <Field label="Insured amount (₹)" error={allErrors.insuredAmountPaise}>
+                <input
+                  inputMode="decimal"
+                  value={insuredAmount}
+                  onChange={(e) => setInsuredAmount(e.target.value)}
+                  className={cls(allErrors.insuredAmountPaise)}
+                />
+              </Field>
+            </div>
+          ) : null}
+          <Field label="Remarks" className="mt-4" error={allErrors.remarks}>
+            <textarea
+              rows={2}
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className={cls(allErrors.remarks)}
+            />
+          </Field>
+        </Section>
+      </div>
+
+      {/* Live summary */}
+      <aside className="lg:sticky lg:top-6 lg:self-start">
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Summary</h2>
+          <dl className="mt-3 space-y-2 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-600">
+                Freight
+                {calc.freightNote ? (
+                  <span className="block text-xs text-slate-400">{calc.freightNote}</span>
+                ) : null}
+              </dt>
+              <dd className="tabular-nums">
+                {calc.freightPaise != null ? formatInr(calc.freightPaise) : '–'}
+              </dd>
+            </div>
+            {charges.map((c, i) => (
+              <div key={c.key} className="flex justify-between gap-4">
+                <dt className="text-slate-600">{c.name}</dt>
+                <dd className="tabular-nums">{formatInr(calc.chargesPaise[i] ?? 0)}</dd>
+              </div>
+            ))}
+            {t ? (
+              <>
+                <div className="flex justify-between gap-4 border-t border-slate-100 pt-2">
+                  <dt className="text-slate-600">Subtotal</dt>
+                  <dd className="tabular-nums">{formatInr(t.subtotalPaise)}</dd>
+                </div>
+                {t.taxType === 'IGST' ? (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-slate-600">IGST {formatGstRate(gstRateBps)}</dt>
+                    <dd className="tabular-nums">{formatInr(t.igstPaise)}</dd>
+                  </div>
+                ) : t.taxType === 'NONE' ? null : (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-600">CGST {formatGstRate(gstRateBps / 2)}</dt>
+                      <dd className="tabular-nums">{formatInr(t.cgstPaise)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-600">
+                        {t.taxType === 'CGST_UTGST' ? 'UTGST' : 'SGST'}{' '}
+                        {formatGstRate(gstRateBps / 2)}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {formatInr(t.taxType === 'CGST_UTGST' ? t.utgstPaise : t.sgstPaise)}
+                      </dd>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between gap-4 border-t border-slate-200 pt-2 text-base font-semibold">
+                  <dt>Grand total</dt>
+                  <dd className="tabular-nums">{formatInr(t.grandTotalPaise)}</dd>
+                </div>
+                {t.advancePaise > 0 ? (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-600">Advance</dt>
+                      <dd className="tabular-nums">− {formatInr(t.advancePaise)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4 font-semibold">
+                      <dt>Balance</dt>
+                      <dd className="tabular-nums">{formatInr(t.balancePaise)}</dd>
+                    </div>
+                  </>
+                ) : null}
+                <p className="pt-1 text-xs text-slate-500">
+                  Place of supply: {stateByCode(t.placeOfSupply)?.name ?? t.placeOfSupply}.{' '}
+                  {calc.billed.gstin
+                    ? 'From the billed party’s GSTIN.'
+                    : 'Billed party has no GSTIN, so where the goods are handed over.'}
+                </p>
+              </>
+            ) : null}
+          </dl>
+          {calc.totalsError ? (
+            <p className="mt-2 text-sm text-red-600">{calc.totalsError}</p>
+          ) : null}
+          <div className="mt-5 flex flex-col gap-2">
+            <SubmitButton pendingText="Saving…">
+              {editing ? 'Save changes' : 'Create bilty'}
+            </SubmitButton>
+            <Link
+              href={bilty ? `/admin/bilties/${bilty.id}` : '/admin/bilties'}
+              className={buttonClass('secondary')}
+            >
+              Cancel
+            </Link>
+          </div>
+          {editing ? (
+            <p className="mt-3 text-xs text-slate-500">
+              The bilty number stays the same. Every change is recorded.
+            </p>
+          ) : null}
+        </Card>
+      </aside>
+    </form>
+  );
+}
