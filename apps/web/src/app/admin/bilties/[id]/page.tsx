@@ -1,0 +1,213 @@
+import {
+  BILTY_CANCEL_ROLES,
+  BILTY_EDITABLE_STATUSES,
+  type BiltyDto,
+  canTransition,
+  DELIVERY_TYPE_LABELS,
+  formatGstRate,
+  formatInr,
+  hasAnyRole,
+  PAYMENT_TYPE_LABELS,
+  stateByCode,
+  TRANSPORT_MODE_LABELS,
+} from '@railivo/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { Card, LinkButton, PageHeader } from '@/components/ui';
+import { adminFetch } from '@/lib/admin';
+import { formatKg } from '@/lib/amounts';
+import { ApiError } from '@/lib/api';
+import { requireAdminUser } from '@/lib/session';
+import { StatusBadge } from '../status-badge';
+import { CancelBiltyForm } from './cancel-form';
+
+export const metadata: Metadata = { title: 'Bilty' };
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-1.5 text-sm">
+      <dt className="text-slate-500">{label}</dt>
+      <dd className="text-right text-slate-900">{children}</dd>
+    </div>
+  );
+}
+
+function PartyCard({ title, party }: { title: string; party: BiltyDto['consignor'] }) {
+  return (
+    <Card className="p-5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+      <p className="mt-2 font-medium text-slate-900">{party.name}</p>
+      {party.address ? (
+        <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{party.address}</p>
+      ) : null}
+      <p className="mt-2 text-sm text-slate-600">
+        {party.mobile ? <span className="block">Mobile: {party.mobile}</span> : null}
+        {party.gstin ? <span className="block font-mono text-xs">GSTIN: {party.gstin}</span> : null}
+      </p>
+    </Card>
+  );
+}
+
+export default async function BiltyPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string }>;
+}) {
+  const [{ id }, { created }, { user }] = await Promise.all([
+    params,
+    searchParams,
+    requireAdminUser(),
+  ]);
+  const bilty = await adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+    throw error;
+  });
+  const t = bilty.totals;
+  const canEdit = BILTY_EDITABLE_STATUSES.includes(bilty.status);
+  const canCancel =
+    hasAnyRole(user.roles, BILTY_CANCEL_ROLES) && canTransition(bilty.status, 'CANCELLED');
+  const half = formatGstRate(bilty.gstRateBps / 2);
+
+  return (
+    <div className="max-w-5xl space-y-6">
+      <PageHeader
+        title={bilty.number}
+        description={
+          <>
+            {TRANSPORT_MODE_LABELS[bilty.mode]} · {bilty.originCity} → {bilty.destinationCity} ·{' '}
+            {new Date(`${bilty.biltyDate}T00:00:00`).toLocaleDateString('en-IN', {
+              dateStyle: 'medium',
+            })}
+          </>
+        }
+        back={{ href: '/admin/bilties', label: 'Bilties' }}
+        actions={
+          <>
+            <StatusBadge status={bilty.status} />
+            {bilty.status !== 'CANCELLED' ? (
+              <LinkButton href={`/print/bilty/${id}`} target="_blank">
+                Print / PDF
+              </LinkButton>
+            ) : null}
+            {canEdit && bilty.status !== 'CANCELLED' ? (
+              <LinkButton href={`/admin/bilties/${id}/edit`} variant="secondary">
+                Edit
+              </LinkButton>
+            ) : null}
+          </>
+        }
+      />
+
+      {created ? (
+        <p role="status" className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+          Bilty {bilty.number} created.
+        </p>
+      ) : null}
+      {bilty.status === 'CANCELLED' ? (
+        <p className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+          Cancelled on {new Date(bilty.cancelledAt as string).toLocaleString('en-IN')}:{' '}
+          {bilty.cancelReason}
+        </p>
+      ) : null}
+      {bilty.warnings.map((w) => (
+        <p key={w} className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {w}
+        </p>
+      ))}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <PartyCard title="Consignor" party={bilty.consignor} />
+        <PartyCard title="Consignee" party={bilty.consignee} />
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Shipment</p>
+          <dl className="mt-2 divide-y divide-slate-100">
+            <Row label="Branch">
+              {bilty.branch.code} · {bilty.branch.name}
+            </Row>
+            <Row label="Route">
+              {bilty.originStation
+                ? `${bilty.originStation.code} → ${bilty.destinationStation?.code}`
+                : `${bilty.originCity} → ${bilty.destinationCity}`}
+            </Row>
+            <Row label="Train / vehicle">{bilty.vehicleNumber ?? '–'}</Row>
+            <Row label="Goods">
+              {bilty.packages} × {bilty.packing ?? 'packages'}
+              {bilty.contents ? `, ${bilty.contents}` : ''}
+            </Row>
+            <Row label="Weight">
+              {formatKg(bilty.actualWeightGrams)} actual · {formatKg(bilty.chargeableWeightGrams)}{' '}
+              chargeable
+            </Row>
+            <Row label="Delivery">{DELIVERY_TYPE_LABELS[bilty.deliveryType]}</Row>
+            <Row label="Risk">
+              {bilty.riskType === 'OWNER'
+                ? "Owner's risk"
+                : `Insured: ${bilty.insuranceCompany} ${bilty.insurancePolicyNumber ?? ''}`}
+            </Row>
+            <Row label="Invoice">
+              {bilty.invoiceNumber ?? '–'}
+              {bilty.declaredValuePaise != null ? ` · ${formatInr(bilty.declaredValuePaise)}` : ''}
+            </Row>
+            <Row label="E-way bill">{bilty.ewayBillNumber ?? '–'}</Row>
+            {bilty.remarks ? <Row label="Remarks">{bilty.remarks}</Row> : null}
+            <Row label="Created">
+              {new Date(bilty.createdAt).toLocaleString('en-IN')}
+              {bilty.createdBy ? ` by ${bilty.createdBy}` : ''}
+            </Row>
+          </dl>
+        </Card>
+
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Charges · {PAYMENT_TYPE_LABELS[bilty.paymentType]} (billed to{' '}
+            {bilty.billTo === 'CONSIGNOR' ? 'consignor' : 'consignee'})
+          </p>
+          <dl className="mt-2 divide-y divide-slate-100">
+            <Row label="Freight">
+              {formatInr(t.freightPaise)}
+              <span className="block text-xs text-slate-500">
+                {bilty.rateBasis === 'FIXED'
+                  ? 'Fixed amount'
+                  : `${Math.ceil(bilty.chargeableWeightGrams / 1000)} kg × ${formatInr(bilty.ratePerKgPaise ?? 0)}`}
+              </span>
+            </Row>
+            {bilty.charges.map((c) => (
+              <Row key={c.id} label={c.note ? `${c.name} (${c.note})` : c.name}>
+                {formatInr(c.amountPaise)}
+              </Row>
+            ))}
+            <Row label="Subtotal">{formatInr(t.subtotalPaise)}</Row>
+            {t.taxType === 'IGST' ? (
+              <Row label={`IGST ${formatGstRate(bilty.gstRateBps)}`}>{formatInr(t.igstPaise)}</Row>
+            ) : t.taxType === 'NONE' ? null : (
+              <>
+                <Row label={`CGST ${half}`}>{formatInr(t.cgstPaise)}</Row>
+                <Row label={`${t.taxType === 'CGST_UTGST' ? 'UTGST' : 'SGST'} ${half}`}>
+                  {formatInr(t.taxType === 'CGST_UTGST' ? t.utgstPaise : t.sgstPaise)}
+                </Row>
+              </>
+            )}
+            <Row label="Grand total">
+              <strong>{formatInr(t.grandTotalPaise)}</strong>
+            </Row>
+            <Row label="Advance">{formatInr(t.advancePaise)}</Row>
+            <Row label="Balance">
+              <strong>{formatInr(t.balancePaise)}</strong>
+            </Row>
+          </dl>
+          <p className="mt-2 text-xs text-slate-500">
+            Place of supply: {stateByCode(t.placeOfSupply)?.name ?? t.placeOfSupply}. Issued under
+            GSTIN {bilty.branch.gstin ?? 'not set'}.
+          </p>
+        </Card>
+      </div>
+
+      {canCancel ? <CancelBiltyForm id={id} number={bilty.number} /> : null}
+    </div>
+  );
+}

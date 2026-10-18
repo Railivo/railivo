@@ -1,0 +1,389 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  type BranchDto,
+  type BranchInput,
+  type ChargeTypeDto,
+  type ChargeTypeInput,
+  type CompanyProfileDto,
+  type CompanyProfileInput,
+  DEFAULT_CHARGE_TYPES,
+  DEFAULT_MODE_SETTINGS,
+  DEFAULT_NUMBER_TEMPLATE,
+  DEFAULT_PRINT_COPIES,
+  type ModeSettingDto,
+  type ModeSettingInput,
+  TRANSPORT_MODES,
+} from '@railivo/shared';
+import { AuditService, toJson } from '../audit/audit.service';
+import type { CurrentUserContext } from '../auth/auth.types';
+import type { Branch, CompanyProfile, Prisma } from '../generated/prisma/client';
+import { rethrowUnique } from '../masters/mappers';
+import { PrismaService } from '../prisma/prisma.service';
+
+/** "Naad Logistics" → "NL". */
+function initials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .map((word) => word.replace(/[^A-Za-z0-9]/g, '')[0] ?? '')
+    .join('')
+    .toUpperCase();
+  return letters.slice(0, 6) || 'CO';
+}
+
+function toProfileDto(p: CompanyProfile): CompanyProfileDto {
+  return {
+    tenantId: p.tenantId,
+    legalName: p.legalName,
+    brandName: p.brandName ?? undefined,
+    tagline: p.tagline ?? undefined,
+    tenantCode: p.tenantCode,
+    pan: p.pan ?? undefined,
+    phone: p.phone ?? undefined,
+    email: p.email ?? undefined,
+    website: p.website ?? undefined,
+    bankName: p.bankName ?? undefined,
+    bankAccountNumber: p.bankAccountNumber ?? undefined,
+    bankIfsc: p.bankIfsc ?? undefined,
+    upiId: p.upiId ?? undefined,
+    jurisdictionCity: p.jurisdictionCity ?? undefined,
+    terms: p.terms ?? undefined,
+    numberTemplate: p.numberTemplate,
+    sequencePadding: p.sequencePadding,
+    printCopies: p.printCopies,
+    ewayBillThresholdPaise: p.ewayBillThresholdPaise,
+  };
+}
+
+export function toBranchDto(b: Branch): BranchDto {
+  return {
+    id: b.id,
+    code: b.code,
+    name: b.name,
+    address: b.address,
+    city: b.city,
+    stateCode: b.stateCode,
+    gstin: b.gstin,
+    phone: b.phone,
+    isActive: b.isActive,
+  };
+}
+
+function profileData(input: CompanyProfileInput) {
+  return {
+    legalName: input.legalName,
+    brandName: input.brandName ?? null,
+    tagline: input.tagline ?? null,
+    tenantCode: input.tenantCode,
+    pan: input.pan ?? null,
+    phone: input.phone ?? null,
+    email: input.email ?? null,
+    website: input.website ?? null,
+    bankName: input.bankName ?? null,
+    bankAccountNumber: input.bankAccountNumber ?? null,
+    bankIfsc: input.bankIfsc ?? null,
+    upiId: input.upiId ?? null,
+    jurisdictionCity: input.jurisdictionCity ?? null,
+    terms: input.terms ?? null,
+    numberTemplate: input.numberTemplate,
+    sequencePadding: input.sequencePadding,
+    printCopies: input.printCopies,
+    ewayBillThresholdPaise: input.ewayBillThresholdPaise,
+  };
+}
+
+function branchData(input: BranchInput) {
+  return {
+    code: input.code,
+    name: input.name,
+    address: input.address ?? null,
+    city: input.city,
+    stateCode: input.stateCode,
+    gstin: input.gstin ?? null,
+    phone: input.phone ?? null,
+    isActive: input.isActive,
+  };
+}
+
+@Injectable()
+export class SettingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Gives a tenant sensible starting settings the first time they're needed: company
+   * profile, all transport modes (rail on), and the standard charge types.
+   */
+  async ensureDefaults(tenantId: string, db: Prisma.TransactionClient = this.prisma) {
+    const existing = await db.companyProfile.findUnique({ where: { tenantId } });
+    if (existing) return existing;
+
+    const tenant = await db.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    await db.modeSetting.createMany({
+      data: TRANSPORT_MODES.map((mode) => ({ tenantId, mode, ...DEFAULT_MODE_SETTINGS[mode] })),
+      skipDuplicates: true,
+    });
+    if ((await db.chargeType.count({ where: { tenantId } })) === 0) {
+      await db.chargeType.createMany({
+        data: DEFAULT_CHARGE_TYPES.map((name, index) => ({
+          tenantId,
+          name,
+          sortOrder: (index + 1) * 10,
+        })),
+      });
+    }
+    return db.companyProfile.upsert({
+      where: { tenantId },
+      update: {},
+      create: {
+        tenantId,
+        legalName: tenant.name,
+        tenantCode: initials(tenant.name),
+        numberTemplate: DEFAULT_NUMBER_TEMPLATE,
+        sequencePadding: 4,
+        printCopies: [...DEFAULT_PRINT_COPIES],
+        ewayBillThresholdPaise: 50_000_00,
+      },
+    });
+  }
+
+  /* ----- Company profile ----- */
+
+  async getProfile(tenantId: string): Promise<CompanyProfileDto> {
+    return toProfileDto(await this.ensureDefaults(tenantId));
+  }
+
+  async updateProfile(
+    user: CurrentUserContext,
+    input: CompanyProfileInput,
+  ): Promise<CompanyProfileDto> {
+    const profile = await this.prisma.$transaction(async (tx) => {
+      const before = await this.ensureDefaults(user.tenantId, tx);
+      const updated = await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data: profileData(input),
+      });
+      // The tenant's display name follows the company's legal name.
+      await tx.tenant.update({ where: { id: user.tenantId }, data: { name: input.legalName } });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.company_updated',
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ before: toProfileDto(before), after: toProfileDto(updated) }),
+        },
+        tx,
+      );
+      return updated;
+    });
+    return toProfileDto(profile);
+  }
+
+  /* ----- Transport modes ----- */
+
+  async listModes(tenantId: string): Promise<ModeSettingDto[]> {
+    await this.ensureDefaults(tenantId);
+    const modes = await this.prisma.modeSetting.findMany({ where: { tenantId } });
+    return TRANSPORT_MODES.map((mode) => {
+      const m = modes.find((row) => row.mode === mode);
+      return m
+        ? {
+            mode,
+            enabled: m.enabled,
+            code: m.code,
+            gstRateBps: m.gstRateBps,
+            vehicleLabel: m.vehicleLabel,
+          }
+        : { mode, ...DEFAULT_MODE_SETTINGS[mode] };
+    });
+  }
+
+  async updateMode(user: CurrentUserContext, input: ModeSettingInput): Promise<ModeSettingDto> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.ensureDefaults(user.tenantId, tx);
+      const key = { tenantId_mode: { tenantId: user.tenantId, mode: input.mode } };
+      const before = await tx.modeSetting.findUnique({ where: key });
+      const { mode, ...data } = input;
+      const updated = await tx.modeSetting.upsert({
+        where: key,
+        update: data,
+        create: { tenantId: user.tenantId, mode, ...data },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.mode_updated',
+          entityType: 'ModeSetting',
+          entityId: mode,
+          data: toJson({ before, after: input }),
+        },
+        tx,
+      );
+      return {
+        mode,
+        enabled: updated.enabled,
+        code: updated.code,
+        gstRateBps: updated.gstRateBps,
+        vehicleLabel: updated.vehicleLabel,
+      };
+    });
+  }
+
+  /* ----- Charge types ----- */
+
+  async listChargeTypes(tenantId: string): Promise<ChargeTypeDto[]> {
+    await this.ensureDefaults(tenantId);
+    return this.prisma.chargeType.findMany({
+      where: { tenantId },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, defaultAmountPaise: true, sortOrder: true, isActive: true },
+    });
+  }
+
+  async createChargeType(user: CurrentUserContext, input: ChargeTypeInput): Promise<ChargeTypeDto> {
+    try {
+      const created = await this.prisma.chargeType.create({
+        data: {
+          tenantId: user.tenantId,
+          name: input.name,
+          defaultAmountPaise: input.defaultAmountPaise ?? null,
+          sortOrder: input.sortOrder,
+          isActive: input.isActive,
+        },
+      });
+      await this.audit.record({
+        tenantId: user.tenantId,
+        actorUserId: user.userId,
+        action: 'settings.charge_type_created',
+        entityType: 'ChargeType',
+        entityId: created.id,
+        data: { name: created.name, defaultAmountPaise: created.defaultAmountPaise },
+      });
+      return {
+        id: created.id,
+        name: created.name,
+        defaultAmountPaise: created.defaultAmountPaise,
+        sortOrder: created.sortOrder,
+        isActive: created.isActive,
+      };
+    } catch (error) {
+      rethrowUnique(error, `A charge called "${input.name}" already exists`);
+    }
+  }
+
+  async updateChargeType(
+    user: CurrentUserContext,
+    id: string,
+    input: ChargeTypeInput,
+  ): Promise<ChargeTypeDto> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const before = await tx.chargeType.findFirst({ where: { id, tenantId: user.tenantId } });
+        if (!before) throw new NotFoundException('Charge type not found');
+        const updated = await tx.chargeType.update({
+          where: { id },
+          data: {
+            name: input.name,
+            defaultAmountPaise: input.defaultAmountPaise ?? null,
+            sortOrder: input.sortOrder,
+            isActive: input.isActive,
+          },
+        });
+        await this.audit.record(
+          {
+            tenantId: user.tenantId,
+            actorUserId: user.userId,
+            action: 'settings.charge_type_updated',
+            entityType: 'ChargeType',
+            entityId: id,
+            data: {
+              before: {
+                name: before.name,
+                defaultAmountPaise: before.defaultAmountPaise,
+                isActive: before.isActive,
+              },
+              after: {
+                name: updated.name,
+                defaultAmountPaise: updated.defaultAmountPaise,
+                isActive: updated.isActive,
+              },
+            },
+          },
+          tx,
+        );
+        return {
+          id: updated.id,
+          name: updated.name,
+          defaultAmountPaise: updated.defaultAmountPaise,
+          sortOrder: updated.sortOrder,
+          isActive: updated.isActive,
+        };
+      });
+    } catch (error) {
+      rethrowUnique(error, `A charge called "${input.name}" already exists`);
+    }
+  }
+
+  /* ----- Branches ----- */
+
+  async listBranches(tenantId: string): Promise<BranchDto[]> {
+    const branches = await this.prisma.branch.findMany({
+      where: { tenantId },
+      orderBy: { code: 'asc' },
+    });
+    return branches.map(toBranchDto);
+  }
+
+  async getBranch(tenantId: string, id: string): Promise<BranchDto> {
+    const branch = await this.prisma.branch.findFirst({ where: { id, tenantId } });
+    if (!branch) throw new NotFoundException('Branch not found');
+    return toBranchDto(branch);
+  }
+
+  async createBranch(user: CurrentUserContext, input: BranchInput): Promise<BranchDto> {
+    try {
+      const branch = await this.prisma.branch.create({
+        data: { tenantId: user.tenantId, ...branchData(input) },
+      });
+      await this.audit.record({
+        tenantId: user.tenantId,
+        actorUserId: user.userId,
+        action: 'branch.created',
+        entityType: 'Branch',
+        entityId: branch.id,
+        data: branchData(input),
+      });
+      return toBranchDto(branch);
+    } catch (error) {
+      rethrowUnique(error, `Branch code ${input.code} already exists`);
+    }
+  }
+
+  async updateBranch(user: CurrentUserContext, id: string, input: BranchInput): Promise<BranchDto> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const before = await tx.branch.findFirst({ where: { id, tenantId: user.tenantId } });
+        if (!before) throw new NotFoundException('Branch not found');
+        const updated = await tx.branch.update({ where: { id }, data: branchData(input) });
+        await this.audit.record(
+          {
+            tenantId: user.tenantId,
+            actorUserId: user.userId,
+            action: 'branch.updated',
+            entityType: 'Branch',
+            entityId: id,
+            data: toJson({ before: toBranchDto(before), after: toBranchDto(updated) }),
+          },
+          tx,
+        );
+        return toBranchDto(updated);
+      });
+    } catch (error) {
+      rethrowUnique(error, `Branch code ${input.code} already exists`);
+    }
+  }
+}

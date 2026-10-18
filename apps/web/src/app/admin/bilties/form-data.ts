@@ -1,0 +1,31 @@
+import 'server-only';
+import type {
+  BranchDto,
+  ChargeTypeDto,
+  CompanyProfileDto,
+  ModeSettingDto,
+  PartyDto,
+  StationDto,
+} from '@railivo/shared';
+import { adminFetch } from '@/lib/admin';
+import type { BiltyFormProps } from './bilty-form';
+
+/** Everything the bilty form needs from masters and settings. */
+export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>> {
+  const [branches, modes, stations, chargeTypes, parties, company] = await Promise.all([
+    adminFetch<BranchDto[]>('/branches'),
+    adminFetch<ModeSettingDto[]>('/settings/modes'),
+    adminFetch<StationDto[]>('/stations'),
+    adminFetch<ChargeTypeDto[]>('/settings/charge-types'),
+    adminFetch<PartyDto[]>('/parties'),
+    adminFetch<CompanyProfileDto>('/settings/company'),
+  ]);
+  return {
+    branches: branches.filter((b) => b.isActive),
+    modes,
+    stations: stations.filter((s) => s.isActive),
+    chargeTypes,
+    parties,
+    ewayThresholdPaise: company.ewayBillThresholdPaise,
+  };
+}

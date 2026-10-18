@@ -1,0 +1,63 @@
+'use server';
+
+import { type BiltyDto, biltyCancelSchema, biltyInputSchema, type RateDto } from '@railivo/shared';
+import { redirect } from 'next/navigation';
+import { adminFetch, adminSend } from '@/lib/admin';
+import { errorState, type FormState, zodFieldErrors } from '@/lib/forms';
+
+/** The rail rate in the master for a station pair, or null if there is none. */
+export async function railRateAction(
+  originStationId: string,
+  destinationStationId: string,
+): Promise<{ ratePerKgPaise: number; minChargePaise: number | null } | null> {
+  const query = new URLSearchParams({ originStationId, destinationStationId });
+  const rates = await adminFetch<RateDto[]>(`/rates?${query}`);
+  const rate = rates.find((r) => r.isActive);
+  return rate ? { ratePerKgPaise: rate.ratePerKgPaise, minChargePaise: rate.minChargePaise } : null;
+}
+
+/** The form sends the bilty as JSON in a hidden "payload" field (it has nested parties and charges). */
+export async function saveBiltyAction(
+  id: string | null,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(String(form.get('payload') ?? ''));
+  } catch {
+    return { error: 'The form could not be read. Please reload the page and try again.' };
+  }
+  const parsed = biltyInputSchema.safeParse(payload);
+  if (!parsed.success) {
+    return {
+      error: 'Please correct the highlighted fields.',
+      fieldErrors: zodFieldErrors(parsed.error),
+    };
+  }
+
+  let saved: BiltyDto;
+  try {
+    saved = id
+      ? await adminSend<BiltyDto>(`/bilties/${id}`, 'PUT', parsed.data)
+      : await adminSend<BiltyDto>('/bilties', 'POST', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  redirect(`/admin/bilties/${saved.id}${id ? '' : '?created=1'}`);
+}
+
+export async function cancelBiltyAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = biltyCancelSchema.safeParse({ reason: String(form.get('reason') ?? '') });
+  if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
+  try {
+    await adminSend(`/bilties/${id}/cancel`, 'POST', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  redirect(`/admin/bilties/${id}`);
+}

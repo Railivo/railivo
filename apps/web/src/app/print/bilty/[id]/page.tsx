@@ -1,0 +1,392 @@
+import {
+  amountInWords,
+  type BiltyDto,
+  type BranchDto,
+  type CompanyProfileDto,
+  DELIVERY_TYPE_LABELS,
+  formatGstRate,
+  formatInr,
+  PAYMENT_TYPE_LABELS,
+  stateByCode,
+  TRANSPORT_MODE_LABELS,
+} from '@railivo/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import QRCode from 'qrcode';
+import { adminFetch } from '@/lib/admin';
+import { formatKg } from '@/lib/amounts';
+import { ApiError } from '@/lib/api';
+import { requireAdminUser } from '@/lib/session';
+import { PrintToolbar } from './print-toolbar';
+
+export const metadata: Metadata = { title: 'Print bilty' };
+
+function date(iso: string | null) {
+  return iso
+    ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : '';
+}
+
+function Box({
+  title,
+  children,
+  className = '',
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`border border-slate-800 p-1.5 ${className}`}>
+      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-600">{title}</p>
+      {children}
+    </div>
+  );
+}
+
+function Money({ label, paise, bold }: { label: string; paise: number; bold?: boolean }) {
+  return (
+    <div
+      className={`flex justify-between gap-2 border-b border-slate-300 px-1.5 py-0.5 ${bold ? 'font-bold' : ''}`}
+    >
+      <span>{label}</span>
+      <span className="tabular-nums">{formatInr(paise)}</span>
+    </div>
+  );
+}
+
+function Copy({
+  bilty,
+  company,
+  branch,
+  copyName,
+  qrSvg,
+}: {
+  bilty: BiltyDto;
+  company: CompanyProfileDto;
+  branch: BranchDto | undefined;
+  copyName: string;
+  qrSvg: string | null;
+}) {
+  const t = bilty.totals;
+  const half = formatGstRate(bilty.gstRateBps / 2);
+  const terms = (company.terms ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const billedLabel = bilty.billTo === 'CONSIGNOR' ? 'Consignor' : 'Consignee';
+  const rateText =
+    bilty.rateBasis === 'FIXED'
+      ? `${formatInr(t.freightPaise)} FIX`
+      : `${formatInr(bilty.ratePerKgPaise ?? 0)} / kg`;
+
+  return (
+    <section className="bilty-copy mx-auto flex w-full max-w-[200mm] flex-col gap-1 bg-white p-[6mm] text-[10.5px] leading-snug text-black">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-1.5">
+        <div>
+          <p className="text-xl font-extrabold leading-tight">
+            {company.brandName ?? company.legalName}
+          </p>
+          {company.brandName && company.brandName !== company.legalName ? (
+            <p className="text-[10px] font-semibold">a product of {company.legalName}</p>
+          ) : null}
+          {company.tagline ? <p className="italic">{company.tagline}</p> : null}
+          {branch?.address ? <p className="whitespace-pre-line">{branch.address}</p> : null}
+          <p>
+            {[branch?.city, stateByCode(bilty.branch.stateCode)?.name].filter(Boolean).join(', ')}
+            {company.phone ? ` · Mob: ${company.phone}` : ''}
+            {company.email ? ` · ${company.email}` : ''}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="border-2 border-black px-2 py-0.5 text-[11px] font-extrabold uppercase">
+            {copyName} copy
+          </p>
+          <p className="mt-1 font-bold uppercase">
+            {bilty.riskType === 'OWNER' ? "At owner's risk" : 'Insured'}
+          </p>
+          {bilty.status === 'CANCELLED' ? (
+            <p className="mt-1 border-2 border-red-700 px-2 text-sm font-extrabold text-red-700">
+              CANCELLED
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Numbers */}
+      <div className="grid grid-cols-4 gap-1">
+        <Box title="GSTIN">
+          <p className="font-mono font-semibold">{bilty.branch.gstin ?? '—'}</p>
+        </Box>
+        <Box title="PAN">
+          <p className="font-mono font-semibold">{company.pan ?? '—'}</p>
+        </Box>
+        <Box title="L.R. No." className="col-span-2">
+          <p className="font-mono text-sm font-extrabold">{bilty.number}</p>
+          <p>
+            Date: {date(bilty.biltyDate)} · Time:{' '}
+            {new Date(bilty.createdAt).toLocaleString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+              day: 'numeric',
+              month: 'short',
+            })}
+          </p>
+        </Box>
+      </div>
+
+      <div className="grid grid-cols-4 gap-1">
+        <Box title="From">
+          <p className="font-bold uppercase">
+            {bilty.originCity}
+            {bilty.originStation ? ` (${bilty.originStation.code})` : ''}
+          </p>
+        </Box>
+        <Box title="To">
+          <p className="font-bold uppercase">
+            {bilty.destinationCity}
+            {bilty.destinationStation ? ` (${bilty.destinationStation.code})` : ''}
+          </p>
+        </Box>
+        <Box title="Transport mode">
+          <p className="font-semibold">By {TRANSPORT_MODE_LABELS[bilty.mode]}</p>
+        </Box>
+        <Box title={bilty.mode === 'RAIL' ? 'Train no.' : 'Vehicle no.'}>
+          <p className="font-semibold">{bilty.vehicleNumber ?? ''}</p>
+        </Box>
+      </div>
+
+      {/* Parties */}
+      <div className="grid grid-cols-2 gap-1">
+        {[
+          { title: "Consignor's M/s", p: bilty.consignor },
+          { title: "Consignee's M/s", p: bilty.consignee },
+        ].map(({ title, p }) => (
+          <Box key={title} title={title}>
+            <p className="text-[11.5px] font-bold">{p.name}</p>
+            {p.address ? <p className="whitespace-pre-line">{p.address}</p> : null}
+            <p>GSTIN: {p.gstin ?? '—'}</p>
+            <p>Mobile: {p.mobile ?? '—'}</p>
+          </Box>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-4 gap-1">
+        <Box title="Invoice no. / date">
+          <p>
+            {bilty.invoiceNumber ?? '—'}
+            {bilty.invoiceDate ? ` / ${date(bilty.invoiceDate)}` : ''}
+          </p>
+        </Box>
+        <Box title="Value Rs.">
+          <p>
+            {bilty.declaredValuePaise != null
+              ? formatInr(bilty.declaredValuePaise)
+              : 'As per invoice'}
+          </p>
+        </Box>
+        <Box title="E-way bill no.">
+          <p className="font-mono">{bilty.ewayBillNumber ?? '—'}</p>
+        </Box>
+        <Box title="Delivery address">
+          <p className="whitespace-pre-line">{bilty.deliveryAddress ?? 'As consignee'}</p>
+        </Box>
+      </div>
+
+      {/* Goods and charges */}
+      <div className="grid grid-cols-[1fr_62mm] gap-1">
+        <div className="border border-slate-800">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-800 text-[9px] uppercase">
+                <th className="border-r border-slate-400 p-1">No. of pkgs</th>
+                <th className="border-r border-slate-400 p-1">Description (said to contain)</th>
+                <th className="border-r border-slate-400 p-1">Actual wt</th>
+                <th className="border-r border-slate-400 p-1">Charged wt</th>
+                <th className="p-1">Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="align-top">
+                <td className="border-r border-slate-400 p-1 text-center text-sm font-bold">
+                  {bilty.packages}
+                </td>
+                <td className="border-r border-slate-400 p-1">
+                  {bilty.packing ? <span className="font-semibold">{bilty.packing}</span> : null}
+                  {bilty.contents ? <span className="block">{bilty.contents}</span> : null}
+                </td>
+                <td className="border-r border-slate-400 p-1">
+                  {formatKg(bilty.actualWeightGrams)}
+                </td>
+                <td className="border-r border-slate-400 p-1">
+                  {formatKg(bilty.chargeableWeightGrams)}
+                </td>
+                <td className="p-1">{rateText}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="grid grid-cols-3 gap-1 border-t border-slate-800 p-1">
+            <div>
+              <p className="text-[9px] font-bold uppercase text-slate-600">Payment</p>
+              <p className="text-base font-extrabold uppercase">
+                {PAYMENT_TYPE_LABELS[bilty.paymentType]}
+              </p>
+            </div>
+            <div>
+              <p className="text-[9px] font-bold uppercase text-slate-600">
+                GST & freight payable by
+              </p>
+              <p className="font-bold">{billedLabel}</p>
+            </div>
+            <div>
+              <p className="text-[9px] font-bold uppercase text-slate-600">Delivery</p>
+              <p className="font-bold">{DELIVERY_TYPE_LABELS[bilty.deliveryType]}</p>
+            </div>
+          </div>
+          {bilty.riskType === 'INSURED' ? (
+            <p className="border-t border-slate-800 p-1">
+              Insurance: {bilty.insuranceCompany} · Policy {bilty.insurancePolicyNumber ?? '—'}{' '}
+              {bilty.insurancePolicyDate ? `dt. ${date(bilty.insurancePolicyDate)}` : ''}
+              {bilty.insuredAmountPaise != null ? ` · ${formatInr(bilty.insuredAmountPaise)}` : ''}
+            </p>
+          ) : (
+            <p className="border-t border-slate-800 p-1">
+              Not insured: the customer has stated that the consignment is not insured.
+            </p>
+          )}
+          {bilty.remarks ? (
+            <p className="border-t border-slate-800 p-1">Remarks: {bilty.remarks}</p>
+          ) : null}
+        </div>
+
+        <div className="border border-slate-800 text-[10.5px]">
+          <Money label="Freight" paise={t.freightPaise} />
+          {bilty.charges.map((c) => (
+            <Money key={c.id} label={c.name} paise={c.amountPaise} />
+          ))}
+          <Money label="Subtotal" paise={t.subtotalPaise} bold />
+          {t.taxType === 'IGST' ? (
+            <Money label={`IGST ${formatGstRate(bilty.gstRateBps)}`} paise={t.igstPaise} />
+          ) : t.taxType === 'NONE' ? null : (
+            <>
+              <Money label={`CGST ${half}`} paise={t.cgstPaise} />
+              <Money
+                label={`${t.taxType === 'CGST_UTGST' ? 'UTGST' : 'SGST'} ${half}`}
+                paise={t.taxType === 'CGST_UTGST' ? t.utgstPaise : t.sgstPaise}
+              />
+            </>
+          )}
+          <Money label="G. Total" paise={t.grandTotalPaise} bold />
+          <Money label="Advance" paise={t.advancePaise} />
+          <div className="flex justify-between gap-2 bg-slate-100 px-1.5 py-1 text-sm font-extrabold">
+            <span>Balance</span>
+            <span className="tabular-nums">{formatInr(t.balancePaise)}</span>
+          </div>
+          <p className="px-1.5 py-1 text-[9px] italic">{amountInWords(t.grandTotalPaise)}</p>
+        </div>
+      </div>
+
+      {/* Payment details, terms, signature */}
+      <div className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-800 pt-1">
+        <div>
+          {company.bankName || company.bankAccountNumber ? (
+            <p>
+              <strong>Bank:</strong> {company.bankName ?? ''}
+              {company.bankAccountNumber ? ` · A/C ${company.bankAccountNumber}` : ''}
+              {company.bankIfsc ? ` · IFSC ${company.bankIfsc}` : ''}
+              {company.upiId ? ` · UPI ${company.upiId}` : ''}
+            </p>
+          ) : null}
+          {terms.length ? (
+            <ol className="mt-1 list-decimal pl-4 text-[8.5px] leading-tight">
+              {terms.map((term) => (
+                <li key={term}>{term}</li>
+              ))}
+            </ol>
+          ) : null}
+          {company.jurisdictionCity ? (
+            <p className="mt-1 text-[9px] font-semibold">
+              Subject to {company.jurisdictionCity} jurisdiction only.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex items-end gap-3">
+          {qrSvg ? (
+            <div className="text-center">
+              <div
+                className="h-[24mm] w-[24mm]"
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG generated on our server from our own UPI ID
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+              <p className="text-[8px]">Scan to pay {formatInr(t.balancePaise)}</p>
+            </div>
+          ) : null}
+          <div className="text-center">
+            <p className="font-semibold">For {company.legalName}</p>
+            <div className="h-10" />
+            <p className="border-t border-slate-800 px-4 text-[9px]">Authorised signatory</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default async function PrintBiltyPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdminUser();
+  const { id } = await params;
+  const [bilty, company, branches] = await Promise.all([
+    adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+      throw error;
+    }),
+    adminFetch<CompanyProfileDto>('/settings/company'),
+    adminFetch<BranchDto[]>('/branches'),
+  ]);
+  const branch = branches.find((b) => b.id === bilty.branch.id);
+
+  // UPI payment QR for the balance due (https://www.npci.org.in UPI linking spec).
+  let qrSvg: string | null = null;
+  if (company.upiId && bilty.totals.balancePaise > 0 && bilty.status !== 'CANCELLED') {
+    const upi = new URLSearchParams({
+      pa: company.upiId,
+      pn: company.legalName,
+      am: (bilty.totals.balancePaise / 100).toFixed(2),
+      cu: 'INR',
+      tn: bilty.number,
+    });
+    qrSvg = await QRCode.toString(`upi://pay?${upi.toString()}`, {
+      type: 'svg',
+      margin: 0,
+      errorCorrectionLevel: 'M',
+    });
+  }
+
+  return (
+    <div className="min-h-dvh bg-slate-200 print:bg-white">
+      <style>{`
+        @page { size: A4; margin: 6mm; }
+        @media print { .bilty-copy { break-after: page; } .bilty-copy:last-child { break-after: auto; } }
+      `}</style>
+      <PrintToolbar backHref={`/admin/bilties/${id}`} copies={company.printCopies.length} />
+      <div className="space-y-6 py-6 print:space-y-0 print:py-0">
+        {company.printCopies.map((copyName) => (
+          <Copy
+            key={copyName}
+            bilty={bilty}
+            company={company}
+            branch={branch}
+            copyName={copyName}
+            qrSvg={qrSvg}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -40,6 +40,13 @@ model Tenant {
   leaseholders Leaseholder[]
   leases       Lease[]
   rates        Rate[]
+
+  companyProfile CompanyProfile?
+  branches       Branch[]
+  modeSettings   ModeSetting[]
+  chargeTypes    ChargeType[]
+  parties        Party[]
+  bilties        Bilty[]
 }
 
 model User {
@@ -60,6 +67,7 @@ model User {
   tenant    Tenant     @relation(fields: [tenantId], references: [id])
   sessions  Session[]
   auditLogs AuditLog[]
+  bilties   Bilty[]
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -140,13 +148,15 @@ model Station {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant     Tenant         @relation(fields: [tenantId], references: [id])
-  city       City           @relation(fields: [cityId], references: [id])
-  agents     AgentStation[]
-  ratesFrom  Rate[]         @relation("RateOrigin")
-  ratesTo    Rate[]         @relation("RateDestination")
-  leasesFrom Lease[]        @relation("LeaseFrom")
-  leasesTo   Lease[]        @relation("LeaseTo")
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  city        City           @relation(fields: [cityId], references: [id])
+  agents      AgentStation[]
+  ratesFrom   Rate[]         @relation("RateOrigin")
+  ratesTo     Rate[]         @relation("RateDestination")
+  leasesFrom  Lease[]        @relation("LeaseFrom")
+  leasesTo    Lease[]        @relation("LeaseTo")
+  biltiesFrom Bilty[]        @relation("BiltyOrigin")
+  biltiesTo   Bilty[]        @relation("BiltyDestination")
 
   @@unique([tenantId, code])
   @@index([cityId])
@@ -261,4 +271,311 @@ model Rate {
 
   @@unique([tenantId, originStationId, destinationStationId])
   @@index([destinationStationId])
+}
+
+// ---------- Settings (docs/PLAN.md section 9a) ----------
+
+/// One per tenant: what is printed on bilties, and how bilties are numbered.
+model CompanyProfile {
+  tenantId               String   @id @db.Uuid
+  legalName              String
+  brandName              String?
+  tagline                String?
+  /// Short code used in bilty numbers, e.g. NL.
+  tenantCode             String
+  pan                    String?
+  phone                  String?
+  email                  String?
+  website                String?
+  bankName               String?
+  bankAccountNumber      String?
+  bankIfsc               String?
+  upiId                  String?
+  jurisdictionCity       String?
+  terms                  String?
+  numberTemplate         String
+  sequencePadding        Int
+  printCopies            String[]
+  ewayBillThresholdPaise Int
+  updatedAt              DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+/// A tenant office. Bilties are issued under the branch GSTIN and numbered per branch.
+model Branch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  address   String?
+  city      String
+  /// GST state code, e.g. 24 for Gujarat.
+  stateCode String
+  gstin     String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  bilties Bilty[]
+
+  @@unique([tenantId, code])
+}
+
+enum TransportMode {
+  RAIL
+  ROAD
+  AIR
+}
+
+model ModeSetting {
+  tenantId     String        @db.Uuid
+  mode         TransportMode
+  enabled      Boolean
+  /// Used in bilty numbers, e.g. RAIL.
+  code         String
+  /// GST rate in basis points: 500 = 5%.
+  gstRateBps   Int
+  /// What the vehicle field is called on the bilty, e.g. "Train no.".
+  vehicleLabel String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, mode])
+}
+
+/// Extra charges ops can add to a bilty: hamali, packing, docket, etc.
+model ChargeType {
+  id                 String  @id @default(uuid(7)) @db.Uuid
+  tenantId           String  @db.Uuid
+  name               String
+  defaultAmountPaise Int?
+  sortOrder          Int     @default(100)
+  isActive           Boolean @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, name])
+}
+
+// ---------- Parties (address book) ----------
+
+enum CreditCycle {
+  WEEKLY
+  FORTNIGHTLY
+  MONTHLY
+  BIMONTHLY
+}
+
+/// Consignors and consignees, saved from bilties. Credit (TBB) customers are billed on a cycle.
+model Party {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  tenantId         String       @db.Uuid
+  name             String
+  address          String?
+  city             String?
+  gstin            String?
+  mobile           String?
+  email            String?
+  isCreditCustomer Boolean      @default(false)
+  creditCycle      CreditCycle?
+  notes            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  tenant           Tenant  @relation(fields: [tenantId], references: [id])
+  consignorBilties Bilty[] @relation("BiltyConsignor")
+  consigneeBilties Bilty[] @relation("BiltyConsignee")
+
+  @@index([tenantId, name])
+  @@index([tenantId, gstin])
+  @@index([tenantId, mobile])
+}
+
+// ---------- Bilty / LR (docs/PLAN.md section 5.8) ----------
+
+enum ShipmentStatus {
+  DRAFT
+  CONFIRMED
+  PICKUP_ASSIGNED
+  PICKED_UP
+  AWAITING_DROP
+  RECEIVED_AT_ORIGIN
+  LR_GENERATED
+  MANIFESTED
+  HANDED_TO_RAIL
+  IN_TRANSIT
+  ARRIVED_AT_DESTINATION
+  RECEIVED_AT_DESTINATION
+  OUT_FOR_DELIVERY
+  READY_FOR_COLLECTION
+  DELIVERED
+  ON_HOLD
+  CANCELLED
+  RETURN_TO_ORIGIN
+  RETURNED
+  DAMAGED
+  LOST
+}
+
+enum PaymentType {
+  TO_PAY
+  PAID
+  TBB
+}
+
+enum PartyRole {
+  CONSIGNOR
+  CONSIGNEE
+}
+
+enum DeliveryType {
+  STATION
+  DOOR
+}
+
+enum RiskType {
+  OWNER
+  INSURED
+}
+
+enum RateBasis {
+  PER_KG
+  FIXED
+}
+
+enum TaxType {
+  CGST_SGST
+  CGST_UTGST
+  IGST
+  NONE
+}
+
+/// Last number issued per branch + mode + financial year.
+model BiltySequence {
+  tenantId String        @db.Uuid
+  branchId String        @db.Uuid
+  mode     TransportMode
+  /// Financial year, e.g. "26-27".
+  fy       String
+  lastSeq  Int
+
+  @@id([tenantId, branchId, mode, fy])
+}
+
+/// A bilty keeps a copy of everything it was issued with (rates, tax, parties, branch GSTIN),
+/// so later changes to masters or settings never change an issued bilty.
+model Bilty {
+  id       String          @id @default(uuid(7)) @db.Uuid
+  tenantId String          @db.Uuid
+  branchId String          @db.Uuid
+  mode     TransportMode
+  fy       String
+  seq      Int
+  number   String
+  status   ShipmentStatus  @default(LR_GENERATED)
+  /// Status before ON_HOLD, to resume to.
+  heldFrom ShipmentStatus?
+
+  biltyDate   DateTime @db.Date
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branchGstin     String?
+  branchStateCode String
+
+  originStationId      String? @db.Uuid
+  destinationStationId String? @db.Uuid
+  originCity           String
+  destinationCity      String
+  vehicleNumber        String?
+
+  consignorPartyId String? @db.Uuid
+  consignorName    String
+  consignorAddress String?
+  consignorGstin   String?
+  consignorMobile  String?
+  consigneePartyId String? @db.Uuid
+  consigneeName    String
+  consigneeAddress String?
+  consigneeGstin   String?
+  consigneeMobile  String?
+  deliveryAddress  String?
+
+  invoiceNumber      String?
+  invoiceDate        DateTime? @db.Date
+  declaredValuePaise BigInt?
+  ewayBillNumber     String?
+
+  packages              Int
+  packing               String?
+  contents              String?
+  actualWeightGrams     Int
+  chargeableWeightGrams Int
+
+  rateBasis        RateBasis
+  rateId           String?   @db.Uuid
+  ratePerKgPaise   Int?
+  minChargePaise   Int?
+  fixedAmountPaise Int?
+  freightPaise     Int
+
+  paymentType  PaymentType
+  billTo       PartyRole
+  advancePaise Int         @default(0)
+
+  gstRateBps        Int
+  taxType           TaxType
+  placeOfSupply     String
+  chargesTotalPaise Int
+  subtotalPaise     Int
+  cgstPaise         Int
+  sgstPaise         Int
+  utgstPaise        Int
+  igstPaise         Int
+  totalTaxPaise     Int
+  grandTotalPaise   Int
+  balancePaise      Int
+
+  deliveryType          DeliveryType
+  riskType              RiskType
+  insuranceCompany      String?
+  insurancePolicyNumber String?
+  insurancePolicyDate   DateTime?    @db.Date
+  insuredAmountPaise    BigInt?
+
+  remarks      String?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  tenant             Tenant        @relation(fields: [tenantId], references: [id])
+  branch             Branch        @relation(fields: [branchId], references: [id])
+  originStation      Station?      @relation("BiltyOrigin", fields: [originStationId], references: [id])
+  destinationStation Station?      @relation("BiltyDestination", fields: [destinationStationId], references: [id])
+  consignorParty     Party?        @relation("BiltyConsignor", fields: [consignorPartyId], references: [id])
+  consigneeParty     Party?        @relation("BiltyConsignee", fields: [consigneePartyId], references: [id])
+  createdBy          User?         @relation(fields: [createdById], references: [id])
+  charges            BiltyCharge[]
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, branchId, mode, fy, seq])
+  @@index([tenantId, biltyDate])
+  @@index([tenantId, status])
+}
+
+model BiltyCharge {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  biltyId      String  @db.Uuid
+  chargeTypeId String? @db.Uuid
+  name         String
+  amountPaise  Int
+  note         String?
+  sortOrder    Int
+
+  bilty Bilty @relation(fields: [biltyId], references: [id], onDelete: Cascade)
+
+  @@index([biltyId])
 }

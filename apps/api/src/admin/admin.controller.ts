@@ -12,6 +12,14 @@ export interface AdminOverview {
   activeAgents: number;
   activeRates: number;
   leaseholders: number;
+  biltiesToday: number;
+  biltiesThisMonth: number;
+  branches: number;
+}
+
+/** Today's date in India, as YYYY-MM-DD. */
+function indiaToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
 @Controller('admin')
@@ -22,6 +30,8 @@ export class AdminController {
   @Get('overview')
   async overview(@CurrentUser() user: CurrentUserContext): Promise<AdminOverview> {
     const tenantId = user.tenantId;
+    const today = indiaToday();
+    const notCancelled = { tenantId, status: { not: 'CANCELLED' as const } };
     const [
       tenant,
       activeUsers,
@@ -30,6 +40,9 @@ export class AdminController {
       activeAgents,
       activeRates,
       leaseholders,
+      biltiesToday,
+      biltiesThisMonth,
+      branches,
     ] = await Promise.all([
       this.prisma.tenant.findUniqueOrThrow({
         where: { id: tenantId },
@@ -43,6 +56,11 @@ export class AdminController {
       this.prisma.agent.count({ where: { tenantId, isActive: true } }),
       this.prisma.rate.count({ where: { tenantId, isActive: true } }),
       this.prisma.leaseholder.count({ where: { tenantId, isActive: true } }),
+      this.prisma.bilty.count({ where: { ...notCancelled, biltyDate: new Date(today) } }),
+      this.prisma.bilty.count({
+        where: { ...notCancelled, biltyDate: { gte: new Date(`${today.slice(0, 7)}-01`) } },
+      }),
+      this.prisma.branch.count({ where: { tenantId, isActive: true } }),
     ]);
     return {
       tenant,
@@ -52,6 +70,9 @@ export class AdminController {
       activeAgents,
       activeRates,
       leaseholders,
+      biltiesToday,
+      biltiesThisMonth,
+      branches,
     };
   }
 }

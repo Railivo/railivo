@@ -1,0 +1,23 @@
+import type { PartyDto } from '@railivo/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { PageHeader } from '@/components/ui';
+import { adminFetch } from '@/lib/admin';
+import { ApiError } from '@/lib/api';
+import { PartyForm } from '../party-form';
+
+export const metadata: Metadata = { title: 'Edit party' };
+
+export default async function EditPartyPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const party = await adminFetch<PartyDto>(`/parties/${id}`).catch((error) => {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+    throw error;
+  });
+  return (
+    <>
+      <PageHeader title={party.name} back={{ href: '/admin/parties', label: 'Parties' }} />
+      <PartyForm party={party} />
+    </>
+  );
+}

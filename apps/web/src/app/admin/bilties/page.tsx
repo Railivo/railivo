@@ -1,0 +1,144 @@
+import {
+  type BiltyListItem,
+  formatInr,
+  PAYMENT_TYPE_LABELS,
+  TRANSPORT_MODE_LABELS,
+  TRANSPORT_MODES,
+} from '@railivo/shared';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { EmptyState, LinkButton, PageHeader, SearchForm, Table, Td, Th } from '@/components/ui';
+import { adminFetch } from '@/lib/admin';
+import { formatKg } from '@/lib/amounts';
+import { StatusBadge } from './status-badge';
+
+export const metadata: Metadata = { title: 'Bilties' };
+
+function formatDate(date: string) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export default async function BiltiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; mode?: string; status?: string }>;
+}) {
+  const { q, mode, status } = await searchParams;
+  const query = new URLSearchParams();
+  if (q) query.set('search', q);
+  if (mode) query.set('mode', mode);
+  if (status) query.set('status', status);
+  const bilties = await adminFetch<BiltyListItem[]>(`/bilties${query.size ? `?${query}` : ''}`);
+  const filtered = Boolean(q || mode || status);
+
+  return (
+    <div className="max-w-6xl">
+      <PageHeader
+        title="Bilties"
+        description="Lorry receipts / bilties for rail, road and air."
+        actions={<LinkButton href="/admin/bilties/new">New bilty</LinkButton>}
+      />
+      <SearchForm defaultValue={q} placeholder="Search bilty no., party, mobile or train no.">
+        <select
+          name="mode"
+          defaultValue={mode ?? ''}
+          aria-label="Mode"
+          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">All modes</option>
+          {TRANSPORT_MODES.map((m) => (
+            <option key={m} value={m}>
+              {TRANSPORT_MODE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+        <select
+          name="status"
+          defaultValue={status ?? ''}
+          aria-label="Status"
+          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">All statuses</option>
+          <option value="LR_GENERATED">Bilty generated</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </SearchForm>
+
+      {bilties.length === 0 ? (
+        <EmptyState title={filtered ? 'No bilties match' : 'No bilties yet'}>
+          {filtered ? null : (
+            <Link href="/admin/bilties/new" className="font-medium text-brand-700">
+              Create the first bilty
+            </Link>
+          )}
+        </EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Bilty no.</Th>
+              <Th>Date</Th>
+              <Th>Route</Th>
+              <Th>Consignor → Consignee</Th>
+              <Th className="text-right">Pkgs / weight</Th>
+              <Th>Payment</Th>
+              <Th className="text-right">Total</Th>
+              <Th>Status</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {bilties.map((b) => (
+              <tr key={b.id} className="hover:bg-slate-50">
+                <Td>
+                  <Link
+                    href={`/admin/bilties/${b.id}`}
+                    className="font-mono text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    {b.number}
+                  </Link>
+                </Td>
+                <Td className="whitespace-nowrap">{formatDate(b.biltyDate)}</Td>
+                <Td className="whitespace-nowrap">
+                  {b.originCode ? (
+                    <span className="font-mono text-xs">
+                      {b.originCode} → {b.destinationCode}
+                    </span>
+                  ) : (
+                    `${b.originCity} → ${b.destinationCity}`
+                  )}
+                  <span className="block text-xs text-slate-500">
+                    {TRANSPORT_MODE_LABELS[b.mode]}
+                  </span>
+                </Td>
+                <Td>
+                  {b.consignorName}
+                  <span className="block text-xs text-slate-500">→ {b.consigneeName}</span>
+                </Td>
+                <Td className="text-right tabular-nums">
+                  {b.packages}
+                  <span className="block text-xs text-slate-500">
+                    {formatKg(b.chargeableWeightGrams)}
+                  </span>
+                </Td>
+                <Td>{PAYMENT_TYPE_LABELS[b.paymentType]}</Td>
+                <Td className="text-right font-semibold tabular-nums">
+                  {formatInr(b.grandTotalPaise)}
+                </Td>
+                <Td>
+                  <StatusBadge status={b.status} />
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <p className="mt-3 text-xs text-slate-500">
+        {bilties.length} bilties
+        {bilties.length === 200 ? ' (latest 200; search to find older ones)' : ''}
+      </p>
+    </div>
+  );
+}

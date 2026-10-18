@@ -13,6 +13,13 @@ export interface AuditEntry {
   data?: Prisma.InputJsonValue;
 }
 
+/** Plain JSON for audit data: drops undefined fields and turns dates into ISO strings. */
+export function toJson(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(
+    JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? Number(v) : v)),
+  ) as Prisma.InputJsonValue;
+}
+
 function toRow(entry: AuditEntry) {
   return {
     tenantId: entry.tenantId,

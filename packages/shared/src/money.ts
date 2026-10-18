@@ -35,6 +35,66 @@ export function paiseToRupeesInput(paise: Paise): string {
   return rest === 0 ? String(rupees) : `${rupees}.${String(rest).padStart(2, '0')}`;
 }
 
+const ONES = [
+  '',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function belowHundred(n: number): string {
+  if (n < 20) return ONES[n] as string;
+  return [TENS[Math.floor(n / 10)], ONES[n % 10]].filter(Boolean).join(' ');
+}
+
+function belowThousand(n: number): string {
+  const hundreds = Math.floor(n / 100);
+  const rest = n % 100;
+  return [hundreds ? `${ONES[hundreds]} Hundred` : '', rest ? belowHundred(rest) : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Whole rupees in words with Indian grouping: 1,25,000 → "One Lakh Twenty Five Thousand". */
+function rupeesInWords(rupees: number): string {
+  if (rupees === 0) return 'Zero';
+  const parts: string[] = [];
+  const crore = Math.floor(rupees / 1_00_00_000);
+  const lakh = Math.floor((rupees % 1_00_00_000) / 1_00_000);
+  const thousand = Math.floor((rupees % 1_00_000) / 1000);
+  const rest = rupees % 1000;
+  if (crore) parts.push(`${crore >= 1000 ? rupeesInWords(crore) : belowThousand(crore)} Crore`);
+  if (lakh) parts.push(`${belowHundred(lakh)} Lakh`);
+  if (thousand) parts.push(`${belowHundred(thousand)} Thousand`);
+  if (rest) parts.push(belowThousand(rest));
+  return parts.join(' ');
+}
+
+/** For bilties and invoices: 441050 → "Rupees Four Thousand Four Hundred Ten and Fifty Paise Only". */
+export function amountInWords(paise: Paise): string {
+  assertPaise(paise);
+  const rupees = Math.trunc(paise / 100);
+  const rest = paise % 100;
+  return `Rupees ${rupeesInWords(rupees)}${rest ? ` and ${belowHundred(rest)} Paise` : ''} Only`;
+}
+
 const inrFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',

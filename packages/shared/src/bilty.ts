@@ -1,0 +1,537 @@
+import { z } from 'zod';
+import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
+import type { StationRef } from './masters';
+import { numberTemplateProblems } from './numbering';
+import type { ShipmentStatus } from './statuses';
+
+/* ---------- Fixed lists ---------- */
+
+export const TRANSPORT_MODES = ['RAIL', 'ROAD', 'AIR'] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
+  RAIL: 'Rail',
+  ROAD: 'Road',
+  AIR: 'Air',
+};
+/** Defaults for a new tenant; every value is editable in Settings → Transport modes. */
+export const DEFAULT_MODE_SETTINGS: Record<
+  TransportMode,
+  { enabled: boolean; code: string; gstRateBps: number; vehicleLabel: string }
+> = {
+  RAIL: { enabled: true, code: 'RAIL', gstRateBps: 500, vehicleLabel: 'Train no.' },
+  ROAD: { enabled: false, code: 'ROAD', gstRateBps: 500, vehicleLabel: 'Truck no.' },
+  AIR: { enabled: false, code: 'AIR', gstRateBps: 1800, vehicleLabel: 'Flight / AWB no.' },
+};
+
+export const PAYMENT_TYPES = ['TO_PAY', 'PAID', 'TBB'] as const;
+export type PaymentType = (typeof PAYMENT_TYPES)[number];
+export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
+  TO_PAY: 'To Pay',
+  PAID: 'Paid',
+  TBB: 'TBB (to be billed)',
+};
+
+export const PARTY_ROLES = ['CONSIGNOR', 'CONSIGNEE'] as const;
+export type PartyRole = (typeof PARTY_ROLES)[number];
+
+/** Paid → consignor is billed, To Pay → consignee, TBB → whichever is the credit customer. */
+export function billedPartyRole(paymentType: PaymentType, billTo?: PartyRole | null): PartyRole {
+  if (paymentType === 'PAID') return 'CONSIGNOR';
+  if (paymentType === 'TO_PAY') return 'CONSIGNEE';
+  return billTo ?? 'CONSIGNOR';
+}
+
+export const CREDIT_CYCLES = ['WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'BIMONTHLY'] as const;
+export type CreditCycle = (typeof CREDIT_CYCLES)[number];
+export const CREDIT_CYCLE_LABELS: Record<CreditCycle, string> = {
+  WEEKLY: 'Weekly',
+  FORTNIGHTLY: 'Every two weeks',
+  MONTHLY: 'Monthly',
+  BIMONTHLY: 'Every two months',
+};
+
+export const DELIVERY_TYPES = ['STATION', 'DOOR'] as const;
+export type DeliveryType = (typeof DELIVERY_TYPES)[number];
+export const DELIVERY_TYPE_LABELS: Record<DeliveryType, string> = {
+  STATION: 'Station / self-collect',
+  DOOR: 'Door delivery',
+};
+
+export const RISK_TYPES = ['OWNER', 'INSURED'] as const;
+export type RiskType = (typeof RISK_TYPES)[number];
+
+export const RATE_BASES = ['PER_KG', 'FIXED'] as const;
+export type RateBasis = (typeof RATE_BASES)[number];
+
+export const DEFAULT_CHARGE_TYPES = [
+  'Service charge',
+  'Pickup charge',
+  'Delivery charge',
+  'Loading / unloading',
+  'Packing charge',
+  'Docket charge',
+  'Insurance',
+  'Hamali',
+  'Other charges',
+] as const;
+
+export const DEFAULT_PRINT_COPIES = ['Shipper', 'Consignor', 'Consignee', 'Accounts'] as const;
+
+/* ---------- Helpers for schemas ---------- */
+
+function blankToUndefined(value: unknown) {
+  return value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value;
+}
+function optionalText(max: number) {
+  return z.preprocess(blankToUndefined, z.string().trim().max(max).optional());
+}
+function nullableId() {
+  return z.preprocess((v) => (v === '' ? null : v), z.uuid().nullable().optional());
+}
+const paise = z.number().int().min(0).max(100_000_000_00);
+
+const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9][0-9 -]{6,18}$/, 'Enter a valid phone number');
+
+export const gstinSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .transform((v) => v.replace(/\s/g, ''))
+  .superRefine((value, ctx) => {
+    const problem = gstinProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
+
+const optionalGstin = z.preprocess(blankToUndefined, gstinSchema.optional());
+
+const stateCode = z
+  .string()
+  .refine((code) => INDIAN_STATES.some((s) => s.code === code), 'Choose a state');
+
+/* ---------- Settings ---------- */
+
+export const companyProfileSchema = z
+  .object({
+    legalName: z.string().trim().min(1, 'Company name is required').max(150),
+    brandName: optionalText(100),
+    tagline: optionalText(150),
+    /** Short code used in bilty numbers, e.g. NL. */
+    tenantCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{1,6}$/, 'Use 1 to 6 letters or digits, e.g. NL'),
+    pan: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'PAN looks like ABCDE1234F')
+        .optional(),
+    ),
+    phone: z.preprocess(blankToUndefined, phone.optional()),
+    email: z.preprocess(
+      blankToUndefined,
+      z.string().trim().toLowerCase().pipe(z.email()).optional(),
+    ),
+    website: optionalText(200),
+    bankName: optionalText(100),
+    bankAccountNumber: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .regex(/^\d{6,20}$/, 'Account number should be 6 to 20 digits')
+        .optional(),
+    ),
+    bankIfsc: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like SBIN0000463')
+        .optional(),
+    ),
+    /** UPI ID for the payment QR printed on bilties, e.g. naadlogistics@sbi. */
+    upiId: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .regex(/^[\w.-]{2,}@[a-zA-Z]{2,}$/, 'UPI ID looks like name@bank')
+        .optional(),
+    ),
+    jurisdictionCity: optionalText(80),
+    /** One condition per line; printed as a numbered list. */
+    terms: optionalText(5000),
+    numberTemplate: z.string().trim().min(1).max(80),
+    sequencePadding: z.coerce.number().int().min(1).max(10),
+    /** Copy names in print order. */
+    printCopies: z.array(z.string().trim().min(1).max(30)).min(1).max(6),
+    /** Warn on bilties at or above this declared value without an e-way bill; 0 turns it off. */
+    ewayBillThresholdPaise: paise,
+  })
+  .superRefine((profile, ctx) => {
+    for (const message of numberTemplateProblems(profile.numberTemplate).errors) {
+      ctx.addIssue({ code: 'custom', message, path: ['numberTemplate'] });
+    }
+  });
+export type CompanyProfileInput = z.infer<typeof companyProfileSchema>;
+
+export const branchInputSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{1,8}$/, 'Use 1 to 8 letters or digits, e.g. RJT'),
+    name: z.string().trim().min(1, 'Name is required').max(100),
+    address: optionalText(400),
+    city: z.string().trim().min(1, 'City is required').max(80),
+    stateCode,
+    gstin: optionalGstin,
+    phone: z.preprocess(blankToUndefined, phone.optional()),
+    isActive: z.boolean().default(true),
+  })
+  .superRefine((branch, ctx) => {
+    if (branch.gstin && branch.gstin.slice(0, 2) !== branch.stateCode) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `This GSTIN is registered in ${stateByCode(branch.gstin.slice(0, 2))?.name}, not the branch's state`,
+        path: ['gstin'],
+      });
+    }
+  });
+export type BranchInput = z.infer<typeof branchInputSchema>;
+
+export const modeSettingInputSchema = z.object({
+  mode: z.enum(TRANSPORT_MODES),
+  enabled: z.boolean(),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{1,6}$/, 'Use 1 to 6 letters or digits'),
+  gstRateBps: z.coerce.number().int().min(0).max(2800),
+  vehicleLabel: z.string().trim().min(1).max(40),
+});
+export type ModeSettingInput = z.infer<typeof modeSettingInputSchema>;
+
+export const chargeTypeInputSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(60),
+  defaultAmountPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
+  sortOrder: z.coerce.number().int().min(0).max(999).default(100),
+  isActive: z.boolean().default(true),
+});
+export type ChargeTypeInput = z.infer<typeof chargeTypeInputSchema>;
+
+/* ---------- Parties (address book) ---------- */
+
+export const partyInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(150),
+    address: optionalText(400),
+    city: optionalText(80),
+    gstin: optionalGstin,
+    mobile: z.preprocess(blankToUndefined, phone.optional()),
+    email: z.preprocess(
+      blankToUndefined,
+      z.string().trim().toLowerCase().pipe(z.email()).optional(),
+    ),
+    isCreditCustomer: z.boolean().default(false),
+    creditCycle: z.preprocess(blankToUndefined, z.enum(CREDIT_CYCLES).optional()),
+    notes: optionalText(1000),
+  })
+  .superRefine((party, ctx) => {
+    if (party.isCreditCustomer && !party.creditCycle) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Choose how often this credit customer is billed',
+        path: ['creditCycle'],
+      });
+    }
+  });
+export type PartyInput = z.infer<typeof partyInputSchema>;
+
+/** Party details as written on one bilty. Saved to the address book automatically. */
+export const biltyPartySchema = z.object({
+  partyId: nullableId(),
+  name: z.string().trim().min(1, 'Name is required').max(150),
+  address: optionalText(400),
+  gstin: optionalGstin,
+  mobile: z.preprocess(blankToUndefined, phone.optional()),
+});
+export type BiltyPartyInput = z.infer<typeof biltyPartySchema>;
+
+/* ---------- Bilty ---------- */
+
+export const biltyChargeSchema = z.object({
+  chargeTypeId: nullableId(),
+  name: z.string().trim().min(1).max(60),
+  amountPaise: paise.refine((v) => v > 0, 'Amount must be more than 0'),
+  note: optionalText(200),
+});
+
+export const biltyInputSchema = z
+  .object({
+    branchId: z.uuid('Choose a branch'),
+    mode: z.enum(TRANSPORT_MODES),
+    biltyDate: z.iso.date(),
+    /** Rail: stations. */
+    originStationId: nullableId(),
+    destinationStationId: nullableId(),
+    /** Road and air: cities as text. For rail these are taken from the stations. */
+    originCity: optionalText(80),
+    destinationCity: optionalText(80),
+    vehicleNumber: optionalText(40),
+
+    consignor: biltyPartySchema,
+    consignee: biltyPartySchema,
+    deliveryAddress: optionalText(400),
+
+    invoiceNumber: optionalText(60),
+    invoiceDate: z.preprocess(blankToUndefined, z.iso.date().optional()),
+    declaredValuePaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
+    ewayBillNumber: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .regex(/^\d{12}$/, 'E-way bill number is 12 digits')
+        .optional(),
+    ),
+
+    packages: z.coerce.number().int().min(1, 'At least 1 package').max(100_000),
+    packing: optionalText(80),
+    contents: optionalText(200),
+    actualWeightGrams: z.number().int().min(1, 'Enter the weight').max(1_000_000_000),
+    chargeableWeightGrams: z.number().int().min(1).max(1_000_000_000),
+
+    rateBasis: z.enum(RATE_BASES),
+    /** Per kg: for rail the API always uses the rate master; for road and air ops enter it. */
+    ratePerKgPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
+    fixedAmountPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
+
+    charges: z.array(biltyChargeSchema).max(20).default([]),
+
+    paymentType: z.enum(PAYMENT_TYPES),
+    billTo: z.preprocess(blankToUndefined, z.enum(PARTY_ROLES).optional()),
+    advancePaise: paise.default(0),
+
+    deliveryType: z.enum(DELIVERY_TYPES),
+    riskType: z.enum(RISK_TYPES),
+    insuranceCompany: optionalText(100),
+    insurancePolicyNumber: optionalText(60),
+    insurancePolicyDate: z.preprocess(blankToUndefined, z.iso.date().optional()),
+    insuredAmountPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
+
+    remarks: optionalText(500),
+  })
+  .superRefine((b, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', message, path: [path] });
+    if (b.mode === 'RAIL') {
+      if (!b.originStationId) issue('originStationId', 'Choose the From station');
+      if (!b.destinationStationId) issue('destinationStationId', 'Choose the To station');
+      if (b.originStationId && b.originStationId === b.destinationStationId) {
+        issue('destinationStationId', 'From and To must be different stations');
+      }
+    } else {
+      if (!b.originCity) issue('originCity', 'Enter the From city');
+      if (!b.destinationCity) issue('destinationCity', 'Enter the To city');
+    }
+    if (b.chargeableWeightGrams < b.actualWeightGrams) {
+      issue('chargeableWeightGrams', 'Chargeable weight cannot be less than the actual weight');
+    }
+    if (b.rateBasis === 'FIXED' && !b.fixedAmountPaise) {
+      issue('fixedAmountPaise', 'Enter the fixed amount');
+    }
+    if (b.rateBasis === 'PER_KG' && b.mode !== 'RAIL' && b.ratePerKgPaise == null) {
+      issue('ratePerKgPaise', 'Enter the rate per kg');
+    }
+    if (b.paymentType === 'TBB' && !b.billTo) issue('billTo', 'Choose who is billed');
+    if (b.riskType === 'INSURED' && !b.insuranceCompany) {
+      issue('insuranceCompany', 'Enter the insurance company');
+    }
+  });
+export type BiltyInput = z.infer<typeof biltyInputSchema>;
+
+export const biltyCancelSchema = z.object({
+  reason: z.string().trim().min(3, 'Give a reason for cancelling').max(300),
+});
+
+/* ---------- Totals ---------- */
+
+export interface BiltyTotalsInput {
+  freightPaise: number;
+  chargesPaise: number[];
+  advancePaise: number;
+  gstRateBps: number;
+  supplierStateCode: string;
+  originStateCode: string;
+  billedPartyGstin?: string | null;
+}
+
+export interface BiltyTotals extends GstResult {
+  freightPaise: number;
+  chargesTotalPaise: number;
+  /** Freight + charges: the GST taxable value. */
+  subtotalPaise: number;
+  grandTotalPaise: number;
+  advancePaise: number;
+  balancePaise: number;
+}
+
+/** Freight + charges = subtotal; + GST = grand total; − advance = balance. */
+export function calculateBiltyTotals(input: BiltyTotalsInput): BiltyTotals {
+  const chargesTotalPaise = input.chargesPaise.reduce((sum, amount) => sum + amount, 0);
+  const subtotalPaise = input.freightPaise + chargesTotalPaise;
+  const gst = calculateGst({
+    taxablePaise: subtotalPaise,
+    gstRateBps: input.gstRateBps,
+    supplierStateCode: input.supplierStateCode,
+    originStateCode: input.originStateCode,
+    billedPartyGstin: input.billedPartyGstin,
+  });
+  const grandTotalPaise = subtotalPaise + gst.totalTaxPaise;
+  if (input.advancePaise > grandTotalPaise) {
+    throw new Error('Advance cannot be more than the grand total');
+  }
+  return {
+    ...gst,
+    freightPaise: input.freightPaise,
+    chargesTotalPaise,
+    subtotalPaise,
+    grandTotalPaise,
+    advancePaise: input.advancePaise,
+    balancePaise: grandTotalPaise - input.advancePaise,
+  };
+}
+
+/* ---------- Shapes returned by the API ---------- */
+
+export interface CompanyProfileDto extends Omit<CompanyProfileInput, 'printCopies'> {
+  tenantId: string;
+  printCopies: string[];
+}
+
+export interface BranchDto {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  city: string;
+  stateCode: string;
+  gstin: string | null;
+  phone: string | null;
+  isActive: boolean;
+}
+
+export interface ModeSettingDto extends ModeSettingInput {}
+
+export interface ChargeTypeDto {
+  id: string;
+  name: string;
+  defaultAmountPaise: number | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface PartyDto {
+  id: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  gstin: string | null;
+  mobile: string | null;
+  email: string | null;
+  isCreditCustomer: boolean;
+  creditCycle: CreditCycle | null;
+  notes: string | null;
+}
+
+export interface BiltyPartyDto {
+  partyId: string | null;
+  name: string;
+  address: string | null;
+  gstin: string | null;
+  mobile: string | null;
+}
+
+export interface BiltyChargeDto {
+  id: string;
+  chargeTypeId: string | null;
+  name: string;
+  amountPaise: number;
+  note: string | null;
+}
+
+export interface BiltyDto {
+  id: string;
+  number: string;
+  status: ShipmentStatus;
+  branch: { id: string; code: string; name: string; gstin: string | null; stateCode: string };
+  mode: TransportMode;
+  biltyDate: string;
+  createdAt: string;
+  createdBy: string | null;
+  originStation: StationRef | null;
+  destinationStation: StationRef | null;
+  originCity: string;
+  destinationCity: string;
+  vehicleNumber: string | null;
+  consignor: BiltyPartyDto;
+  consignee: BiltyPartyDto;
+  deliveryAddress: string | null;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  declaredValuePaise: number | null;
+  ewayBillNumber: string | null;
+  packages: number;
+  packing: string | null;
+  contents: string | null;
+  actualWeightGrams: number;
+  chargeableWeightGrams: number;
+  rateBasis: RateBasis;
+  ratePerKgPaise: number | null;
+  minChargePaise: number | null;
+  fixedAmountPaise: number | null;
+  charges: BiltyChargeDto[];
+  paymentType: PaymentType;
+  billTo: PartyRole;
+  deliveryType: DeliveryType;
+  riskType: RiskType;
+  insuranceCompany: string | null;
+  insurancePolicyNumber: string | null;
+  insurancePolicyDate: string | null;
+  insuredAmountPaise: number | null;
+  remarks: string | null;
+  gstRateBps: number;
+  totals: BiltyTotals;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  warnings: string[];
+}
+
+export interface BiltyListItem {
+  id: string;
+  number: string;
+  status: ShipmentStatus;
+  mode: TransportMode;
+  biltyDate: string;
+  originCity: string;
+  destinationCity: string;
+  originCode: string | null;
+  destinationCode: string | null;
+  consignorName: string;
+  consigneeName: string;
+  packages: number;
+  chargeableWeightGrams: number;
+  paymentType: PaymentType;
+  grandTotalPaise: number;
+}
