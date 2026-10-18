@@ -2,10 +2,17 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { config } from './config';
 
+export interface ApiIssue {
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Field-level validation problems, when the API rejected the input. */
+    readonly issues: ApiIssue[] = [],
   ) {
     super(message);
   }
@@ -53,13 +60,15 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     let message = res.statusText;
+    let issues: ApiIssue[] = [];
     try {
-      const body = (await res.json()) as { message?: unknown };
+      const body = (await res.json()) as { message?: unknown; issues?: unknown };
       if (typeof body.message === 'string') message = body.message;
+      if (Array.isArray(body.issues)) issues = body.issues as ApiIssue[];
     } catch {
       // Not JSON; keep the status text.
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, issues);
   }
 
   if (res.status === 204) return undefined as T;

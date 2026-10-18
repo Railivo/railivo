@@ -19,6 +19,12 @@ export type Role = (typeof ROLES)[number];
 /** Roles allowed into the web admin and ops panel. */
 export const ADMIN_PANEL_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN', 'OPS'];
 
+/** Roles that can add and edit stations, agents, leaseholders and leases. */
+export const MASTER_EDITOR_ROLES: readonly Role[] = ADMIN_PANEL_ROLES;
+
+/** Roles that can change rates. Rates are commercially sensitive, so operations can only view them. */
+export const RATE_EDITOR_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN'];
+
 /** Roles that use the Railivo Partner app. */
 export const PARTNER_APP_ROLES: readonly Role[] = [
   'DRIVER',
@@ -34,7 +40,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   CUSTOMER: 'Customer',
   BUSINESS_USER: 'Business client',
   DRIVER: 'Pickup driver',
-  WAREHOUSE_STAFF: 'Warehouse staff',
+  WAREHOUSE_STAFF: 'Station staff',
   AGENT: 'Agent',
   LEASEHOLDER: 'Leaseholder',
 };

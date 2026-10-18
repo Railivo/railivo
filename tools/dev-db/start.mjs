@@ -34,8 +34,14 @@ const pg = new EmbeddedPostgres({
   password: PASSWORD,
   port: PORT,
   persistent: true,
+  // UTF-8 regardless of the Windows locale, so names with ₹, → or Hindi text can be stored.
+  initdbFlags: ['--encoding=UTF8', '--locale=C'],
   onLog: () => {},
 });
+
+// Set RECREATE_NON_UTF8_DEV=1 to also recreate the development database if it isn't UTF-8.
+// This deletes its data; run `pnpm db:migrate` and `pnpm db:seed` afterwards.
+const recreateDev = process.env.RECREATE_NON_UTF8_DEV === '1';
 
 if (!existsSync(join(databaseDir, 'PG_VERSION'))) {
   console.log('Creating local database cluster in .data/postgres ...');
@@ -44,13 +50,37 @@ if (!existsSync(join(databaseDir, 'PG_VERSION'))) {
 
 await pg.start();
 
-for (const name of DATABASES) {
-  try {
-    await pg.createDatabase(name);
-    console.log(`Created database "${name}"`);
-  } catch {
-    // Already exists.
+const client = pg.getPgClient('postgres');
+await client.connect();
+try {
+  for (const name of DATABASES) {
+    const { rows } = await client.query(
+      'SELECT pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = $1',
+      [name],
+    );
+    const encoding = rows[0]?.encoding;
+    if (encoding === 'UTF8') continue;
+
+    const isTest = name.endsWith('_test');
+    if (encoding && !isTest && !recreateDev) {
+      console.warn(
+        `WARNING: database "${name}" uses ${encoding}, not UTF-8, so text like "₹" or Hindi fails.\n` +
+          '  To recreate it (deletes its data): set RECREATE_NON_UTF8_DEV=1, run pnpm db:start,\n' +
+          '  then pnpm db:migrate and pnpm db:seed.',
+      );
+      continue;
+    }
+    if (encoding) {
+      await client.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+      console.log(`Dropped "${name}" (was ${encoding})`);
+    }
+    await client.query(
+      `CREATE DATABASE "${name}" ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`,
+    );
+    console.log(`Created database "${name}" (UTF-8)`);
   }
+} finally {
+  await client.end();
 }
 
 console.log(`Local PostgreSQL running on localhost:${PORT} (databases: ${DATABASES.join(', ')})`);

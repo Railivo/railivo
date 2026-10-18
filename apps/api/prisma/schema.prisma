@@ -32,8 +32,14 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users     User[]
-  auditLogs AuditLog[]
+  users        User[]
+  auditLogs    AuditLog[]
+  cities       City[]
+  stations     Station[]
+  agents       Agent[]
+  leaseholders Leaseholder[]
+  leases       Lease[]
+  rates        Rate[]
 }
 
 model User {
@@ -103,4 +109,156 @@ model AuditLog {
   @@index([tenantId, createdAt])
   @@index([entityType, entityId])
   @@index([actorUserId, action, createdAt])
+}
+
+// ---------- Masters (docs/PLAN.md sections 7 and 8) ----------
+
+/// A city can have several railway stations (e.g. Kolkata: HWH, SHM, SRC).
+model City {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  state     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  stations Station[]
+
+  @@unique([tenantId, name])
+}
+
+/// A railway station. Its parcel office acts as Railivo's warehouse, run by an agent.
+model Station {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @db.Uuid
+  /// Indian Railways code, uppercase, e.g. RJT.
+  code      String
+  name      String
+  cityId    String   @db.Uuid
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id])
+  city       City           @relation(fields: [cityId], references: [id])
+  agents     AgentStation[]
+  ratesFrom  Rate[]         @relation("RateOrigin")
+  ratesTo    Rate[]         @relation("RateDestination")
+  leasesFrom Lease[]        @relation("LeaseFrom")
+  leasesTo   Lease[]        @relation("LeaseTo")
+
+  @@unique([tenantId, code])
+  @@index([cityId])
+}
+
+/// Works one or more stations: receives, holds, loads and hands over parcels. Paid by Railivo.
+model Agent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  contactName String?
+  phone       String
+  altPhone    String?
+  email       String?
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id])
+  stations     AgentStation[]
+  leaseholders Leaseholder[]
+
+  @@index([tenantId, name])
+}
+
+model AgentStation {
+  agentId   String @db.Uuid
+  stationId String @db.Uuid
+
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, stationId])
+  @@index([stationId])
+}
+
+enum LeaseholderSource {
+  IREPS
+  CONTACT
+  WHATSAPP
+  AGENT
+  OTHER
+}
+
+/// Holds a train lease from Railways. Usually reached and paid through an agent.
+model Leaseholder {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  tenantId    String            @db.Uuid
+  name        String
+  contactName String?
+  phone       String?
+  email       String?
+  source      LeaseholderSource
+  viaAgentId  String?           @db.Uuid
+  notes       String?
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id])
+  viaAgent Agent?  @relation(fields: [viaAgentId], references: [id], onDelete: SetNull)
+  leases   Lease[]
+
+  @@index([tenantId, name])
+}
+
+/// Reference record of a leaseholder's tender. Space is confirmed by the agent per load.
+model Lease {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @db.Uuid
+  leaseholderId    String    @db.Uuid
+  trainNumber      String
+  trainName        String?
+  fromStationId    String?   @db.Uuid
+  toStationId      String?   @db.Uuid
+  compartment      String?
+  capacityKg       Int?
+  leaseAmountPaise BigInt?
+  validFrom        DateTime? @db.Date
+  validTo          DateTime? @db.Date
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  leaseholder Leaseholder @relation(fields: [leaseholderId], references: [id], onDelete: Cascade)
+  fromStation Station?    @relation("LeaseFrom", fields: [fromStationId], references: [id])
+  toStation   Station?    @relation("LeaseTo", fields: [toStationId], references: [id])
+
+  @@index([tenantId, trainNumber])
+  @@index([leaseholderId])
+}
+
+/// Per-kg rate for one origin station → destination station (docs/PLAN.md section 9).
+model Rate {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  tenantId             String   @db.Uuid
+  originStationId      String   @db.Uuid
+  destinationStationId String   @db.Uuid
+  ratePerKgPaise       Int
+  /// What Railivo pays the agent per kg, for margin reports.
+  costPerKgPaise       Int?
+  minChargePaise       Int?
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
+  origin      Station @relation("RateOrigin", fields: [originStationId], references: [id])
+  destination Station @relation("RateDestination", fields: [destinationStationId], references: [id])
+
+  @@unique([tenantId, originStationId, destinationStationId])
+  @@index([destinationStationId])
 }

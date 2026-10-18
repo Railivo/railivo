@@ -8,6 +8,7 @@ import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
 import { ENV, Env } from './config/env';
 import { EnvModule } from './config/env.module';
 import { HealthController } from './health/health.controller';
+import { MastersModule } from './masters/masters.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PrismaModule,
     AuditModule,
     AuthModule,
+    MastersModule,
   ],
   controllers: [HealthController, AdminController],
   providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],

@@ -13,22 +13,30 @@ export interface AuditEntry {
   data?: Prisma.InputJsonValue;
 }
 
+function toRow(entry: AuditEntry) {
+  return {
+    tenantId: entry.tenantId,
+    actorUserId: entry.actorUserId ?? null,
+    action: entry.action,
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    ip: entry.ip ?? null,
+    data: entry.data,
+  };
+}
+
 /** Append-only record of who did what. Never update or delete audit rows. */
 @Injectable()
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async record(entry: AuditEntry, tx: Prisma.TransactionClient = this.prisma): Promise<void> {
-    await tx.auditLog.create({
-      data: {
-        tenantId: entry.tenantId,
-        actorUserId: entry.actorUserId ?? null,
-        action: entry.action,
-        entityType: entry.entityType,
-        entityId: entry.entityId,
-        ip: entry.ip ?? null,
-        data: entry.data,
-      },
-    });
+    await tx.auditLog.create({ data: toRow(entry) });
+  }
+
+  /** Records many entries in one query, e.g. every rate changed by an import. */
+  async recordMany(entries: AuditEntry[], tx: Prisma.TransactionClient = this.prisma) {
+    if (entries.length === 0) return;
+    await tx.auditLog.createMany({ data: entries.map(toRow) });
   }
 }
