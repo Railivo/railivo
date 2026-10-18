@@ -16,7 +16,7 @@ Secrets (`JWT_SECRET`, `PROXY_SHARED_SECRET`, `SEED_ADMIN_PASSWORD`) are generat
 
 - Free Render services sleep after about 15 minutes idle; the first request afterwards takes 30–60 seconds.
 - Servers are in Singapore, not India. Staging holds test data only.
-- Free plans are not suitable for production. Before launch (M7) we move to paid hosting in India; no code changes are needed because everything is standard Node.js and PostgreSQL.
+- Free plans are not suitable for production. Before go-live (milestone 5) we move to paid hosting in India; no code changes are needed because everything is standard Node.js and PostgreSQL.
 
 ## Why not
 

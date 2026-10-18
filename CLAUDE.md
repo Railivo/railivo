@@ -16,7 +16,7 @@ tools/dev-db   Local PostgreSQL for development (no install needed).
 docs/          Plan and decision records.
 ```
 
-Planned, created when their milestone starts: `apps/mobile` (customer app, M6), `apps/partner` (Partner app, M3), `packages/api-client`, `packages/ui`.
+Planned, created when their milestone starts: `apps/mobile` (customer app, M8), `apps/partner` (Partner app, M7), `packages/api-client`, `packages/ui`.
 
 ## Commands (run from the repo root)
 

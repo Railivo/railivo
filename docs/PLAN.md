@@ -1,8 +1,10 @@
 # Railivo: Product & Build Plan
 
-Status: **v3 for owner review** · Last updated: 2026-10-18
+Status: **v4 for owner review** · Last updated: 2026-10-19
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v4** (from the owner's answers on 2026-10-19): next comes "Run the business" (milestone 3): staff and agent logins, loads with train numbers and manifests, status updates by ops and agents, tracking, delivery and To Pay collections (customer direct or through an agent who deducts a service charge). Customer notifications by WhatsApp with SMS and voice-call fallback, and OTP-based delivery, follow in milestone 4 (new section 5.9). Go-live with real bilties is milestone 5; online booking moves to milestone 6.
 
 **What changed in v3** (from the owner's answers on 2026-10-18): Railivo is a software product by Naad Logistics, sold to other logistics companies as tenants. Naad Logistics is tenant #1 and runs Railivo public bookings. Everything is configurable from the admin panel (new section 9a). The bilty follows Naad's LR, with rail, road and air modes, a fixed-amount option, extra charges, To Pay / Paid / TBB, automatic CGST + SGST / IGST / UTGST, branch-and-mode numbering per financial year, and four print copies. Milestone 2 is split into 2A (bilty) and 2B (online booking).
 
@@ -87,18 +89,34 @@ The workflow and structure weren't clear enough to finish and release. This plan
 3. Parcels get Railivo labels with barcode or QR.
 
 ### 5.5 Rail movement
-1. Ops groups parcels for the same route into a **load** (manifest) and assigns it to a train and departure date, through the agent who works with that train's leaseholder.
-2. The agent hands the load to the leaseholder at the origin station.
-3. The agent confirms **loading**. The railway's parcel way bill (PWB) reference and the leaseholder's **Money Receipt (MR)** are recorded against the load.
-4. Status: **in transit**, with expected arrival from the train schedule.
-5. At destination, the destination agent confirms **unloading** and holds the parcels safely at the parcel office, scanning each one in.
+1. Ops groups bilties for the same route into a **load** and assigns the train number, departure date, the leaseholder or lease, and the origin and destination agents.
+2. Ops prints the **load manifest** (all bilties on the load, packages, weights). Ops can also prepare the manifest for a leaseholder based elsewhere (e.g. Ahmedabad) whose loading at Rajkot Naad handles, because the customers are Naad's.
+3. **Loading is confirmed** by whoever reports it: the leaseholder directly, or the agent who loaded. Ops or the agent marks the load **loaded**, recording who confirmed it and when, plus the railway parcel way bill (PWB) number and the leaseholder's **Money Receipt (MR)** when available.
+4. **Train number is required at loading.** Every bilty on the load gets it; any bilty that reaches "loaded" without one shows on ops' task list first.
+5. **E-way bills:** when goods move by rail, the e-way bill's transport details must be updated. Railivo shows which bilties on a load need it and records when it was done (direct e-way bill portal integration comes later).
+6. Status moves to **in transit**. Live train position comes from a train-tracking provider chosen in milestone 3 (Indian Railways has no official public API, so the provider must be swappable); until then ops update manually.
+7. At destination, the **destination agent or ops** marks it **arrived** and **received** (held safely at the parcel office).
+
+Both **ops and agents** update statuses. Agents log in with their own account and only see bilties at their stations. Each update records who did it, which is the basis for paying agents for their work (settlements, milestone 9).
 
 **Who pays whom:** Railivo pays the agent; the agent pays the leaseholder; the leaseholder pays Railways (deposits and per-trip charges) and receives the MR.
 
 ### 5.6 Last mile: delivery
 1. Delivery to the receiver's door by an assigned driver, or **self-collection** from the destination agent at the station. This is chosen at booking.
-2. Proof of delivery: receiver OTP, photo, and signature or name.
-3. Booking is **delivered** and closed. Customer can rate the service.
+2. **Delivery is confirmed with an OTP** sent to the consignee when the parcel is ready (section 5.9). If the OTP can't be used, **only ops or an admin** can confirm the delivery without it, after speaking to both the agent and the customer, and must note that; this is audited. Agents cannot skip the OTP. Requiring the OTP is a setting, switched on once notifications are live (milestone 4); until then deliveries are confirmed by name and mobile of the receiver.
+3. **Proof of delivery is optional; each station has a setting for whether it's required**: receiver name and mobile, and later a photo or signature.
+4. **To Pay collection** is recorded at delivery:
+   - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
+   - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
+   - Each agent has a running **balance of To Pay money collected but not yet remitted**.
+5. Bilty is **delivered** and closed.
+
+### 5.9 Customer notifications
+- Consignor and consignee are informed **at every step**: bilty created, loaded (with train number), arrived, out for delivery or ready for collection (with the delivery OTP), delivered.
+- Each message goes by **WhatsApp**. If the number isn't on WhatsApp or the message fails, it falls back to **SMS**, then an **automated voice call** for important steps such as the delivery OTP.
+- Messages use templates the admin can edit, in English and Hindi to start. Every message sent and its delivery status is logged on the bilty.
+- **WhatsApp number:** Naad's existing WhatsApp Business number will be used. Automated messages need it connected to Meta's WhatsApp Business Platform through a provider. Some numbers can keep using the WhatsApp Business phone app at the same time (Meta's "coexistence"); the provider confirms whether Naad's number can. Otherwise the number moves to the platform and the phone app stops working on it.
+- **Owner's prerequisites** (these take days to weeks, so start early): Meta business verification for Naad Logistics, SMS sender ID and template registration on the DLT portal, and accounts with a WhatsApp/SMS/voice provider (e.g. Gupshup, MSG91, Exotel).
 
 ### 5.7 Exceptions (built in from the start, not added later)
 - **Cancellation** before pickup: full or partial refund according to the cancellation policy.
@@ -122,7 +140,7 @@ How most shipments are booked today. Uses the same bilty, statuses and rates as 
 10. The system shows the full calculation live: freight + charges = subtotal, GST, advance, grand total.
 11. On save, a **bilty number** is issued from that branch and mode's series for the current financial year (section 9a), and the bilty stores a **copy of the rate, charges and tax used**, so later changes to masters never change an existing bilty.
 12. Ops prints **four copies: Shipper, Consignor, Consignee, Accounts** (A4 PDF) with the tenant's header, branch GSTIN, PAN, bank details, payment QR, branches and terms.
-13. **Train number** is optional at booking but **required at loading**. Once a load is loaded, ops' first task is entering train details on the bilty. The train number is used for live tracking (M4).
+13. **Train number** is optional at booking but **required at loading**. Once a load is loaded, ops' first task is entering train details on the bilty. The train number is used for live tracking (milestone 3).
 
 ## 6. Shipment statuses
 
@@ -148,7 +166,7 @@ Each transition records the time, who made it, location and optional photos. Eac
 - **Cities and stations**: each station (code, name, location) belongs to a city; a city can have several stations.
 - **Agents**: each agent is linked to the stations they work. A station is *active* when at least one agent works it.
 - **Routes**: a route is an origin station → destination station pair with a rate. A route is **bookable** when it has an active rate and an agent at both stations. Today most routes start from Rajkot (RJT), with a few return routes into Rajkot; admins add more as the network grows.
-- **Pincodes** (from M2B, for online booking): every Indian pincode is mapped to its nearest active station, with flags for *pickup available*, *door delivery available*, and pickup charge zone.
+- **Pincodes** (from milestone 6, for online booking): every Indian pincode is mapped to its nearest active station, with flags for *pickup available*, *door delivery available*, and pickup charge zone.
 - **Leases**: reference records of leaseholders' tenders, found through IREPS, contacts, WhatsApp groups or agents: train number, route, compartment type, lease amount, validity, contacts, and which agent connects to the leaseholder. Space on a train is confirmed by the agent when a load is booked, not tracked live.
 - **When something isn't serviceable**, the customer sees why (for example "we don't serve this route yet") and the nearest alternative, not an error.
 
@@ -198,12 +216,12 @@ railivo/
 │  ├─ api/        NestJS backend: all business rules and the only thing that touches the database
 │  │              (database schema and migrations in apps/api/prisma)
 │  ├─ web/        Next.js: public website, customer and business portal, admin and ops panel
-│  ├─ mobile/     Expo (React Native): Railivo customer app, Android + iOS        (from M6)
-│  └─ partner/    Expo (React Native): Railivo Partner app (driver, agent and station staff) (from M3)
+│  ├─ mobile/     Expo (React Native): Railivo customer app, Android + iOS        (from M8)
+│  └─ partner/    Expo (React Native): Railivo Partner app (driver, agent and station staff) (from M7)
 ├─ packages/
 │  ├─ shared/     Types, validation, shipment statuses, pricing calculator: used by every app
-│  ├─ api-client/ Typed client the apps use to call the API                        (from M2)
-│  └─ ui/         Shared design tokens (colours, type, spacing)                     (from M3)
+│  ├─ api-client/ Typed client the apps use to call the API                        (from M7)
+│  └─ ui/         Shared design tokens (colours, type, spacing)                     (from M7)
 ├─ tools/dev-db/  Local PostgreSQL for development
 ├─ docs/          This plan, workflows, decisions
 └─ CLAUDE.md      Conventions every build session follows
@@ -236,22 +254,23 @@ Folders marked "from Mx" are created when that milestone starts. See `docs/decis
 
 ## 12. Milestones
 
-Each milestone is usable on its own. Public launch happens after **Milestone 7**.
+Each milestone is usable on its own. **Naad starts real operations on Railivo after milestone 5**; public online booking follows in milestone 6.
 
 | # | Milestone | You can… at the end |
 |---|---|---|
 | 0 | **Foundation** | Log in to an empty admin panel on staging; code checks run on every change |
 | 1 | **Masters and rates** | Manage cities, stations, agents, leaseholders and leases; add and edit station-to-station rates; import your rate chart; look up the rate and freight between any two stations |
 | 2A | **Settings and bilty** | Edit company profile, branches, numbering, modes and GST, charge types; add rates by mode; keep an address book of parties and credit (TBB) customers; create a bilty (rail, road or air) with rate from the master or a fixed amount, extra charges, automatic GST and branch-wise numbering; print four copies |
-| 2B | **Online booking** | Customers get a quote from pincodes, book and pay (test mode) on the website; the booking becomes a bilty |
-| 3 | **First mile + Partner app** | Assign a driver; driver picks up with OTP in the Partner app; self-drop by QR; origin agent receives and re-weighs; bilty finalised |
-| 4 | **Rail movement** | Create loads, assign to trains through agents; agents confirm loading (PWB and MR recorded); ops' first task after loading is entering the train number; live train tracking from a provider chosen in this milestone (Indian Railways has no official public API, so the provider must be swappable); transit and unloading |
-| 5 | **Last mile + exceptions** | Door delivery or self-collect with proof of delivery; cancellations, refunds, holds, claims, returns |
-| 6 | **Customer mobile app** | Do everything from the Railivo app that the website does |
-| 7 | **Launch readiness** | Invoices and GST reports, notifications polished, security review, load testing, production go-live |
-| 8 | **Business clients** | Company accounts with team logins, credit limits, bulk upload, invoicing of TBB bilties on each customer's cycle, booking API |
-| 9 | **Settlements** | Agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports; business dashboards |
+| 3 | **Run the business** | **Staff and agent logins** with roles (agents see only their stations); **loads** with train number, leaseholder, agents and printable manifest; e-way bill update reminders; **status updates** by ops and agents (loaded → in transit → arrived → received → delivered); "needs train number" and other ops task lists; **tracking** for ops and a **public tracking page** (LR number + mobile); train-tracking provider chosen and connected (manual status until then); **delivery** with optional proof; **To Pay collections** (customer direct or via agent, agent's service charge, remittances, agent balances); **day book** and Excel exports |
+| 4 | **Customer notifications** | WhatsApp at every step with SMS and voice-call fallback; editable templates (English, Hindi); **OTP-based delivery**; message log on each bilty. Needs the owner's WhatsApp Business verification, DLT registration and provider accounts |
+| 5 | **Go-live** | Paid hosting in India with daily backups and monitoring; security review; CA confirms GST; privacy policy and terms; staff training; **Naad issues real bilties on Railivo** |
+| 6 | **Online booking** | Customers get a quote from pincodes, book and pay on the website; the booking becomes a bilty |
+| 7 | **First mile + Partner app** | Pickup drivers, self-drop by QR, origin receiving and re-weighing; Partner app (Android/iOS) for drivers and agents |
+| 8 | **Customer mobile app** | Do everything from the Railivo app that the website does |
+| 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
+
+Done: milestones 0, 1 and 2A (2026-10-18). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 
@@ -279,17 +298,18 @@ Each milestone is usable on its own. Public launch happens after **Milestone 7**
 - Four copies are printed: Shipper, Consignor, Consignee and Accounts.
 - There is one branch today: Rajkot (GSTIN 24HNBPK4914G2Z4).
 
+**Answered (2026-10-19):** loading is confirmed by the leaseholder (when dealing directly) or the agent who loaded; Naad sometimes prepares manifests and e-way bill updates for a leaseholder based elsewhere; ops and agents both update statuses, and agents are paid for this work; To Pay is paid to Naad directly or collected by the agent, who deducts a service charge and remits the rest; proof of delivery is optional and varies by station; customers are updated at every step on WhatsApp, with SMS or automated calls as fallback, and deliveries use an OTP; bilty numbers include the year (`NL/RJT/RAIL/26-27/0001`). Also: the agent's service charge varies each time; only ops and admins may confirm a delivery without OTP, after speaking to the agent and customer; proof of delivery is set per station; a paid train-tracking provider is acceptable; Naad's existing WhatsApp Business number will be used.
+
 **Still open:**
-1. **Year in the bilty number:** I recommend `NL/RJT/RAIL/25-26/0001`. Without the year, numbers repeat every April. (Assumed: year included; editable.)
-2. **GST on road and air:** which rates to use? (Assumed: set by the admin before use; rail 5%.)
-3. **Are extra charges taxed** at the same GST rate as freight? (Assumed: yes, as one supply. CA to confirm.)
-4. **Chart rates and GST:** do chart rates include GST, or is it added on top? (Assumed: added on top.)
-5. **Minimum charge:** is there a minimum per bilty? (Assumed: none unless set per route.)
-6. **Weight rounding:** round up to the next kg? (Assumed: yes.)
-7. **Cost rates** per route, for margin reports. (Optional; can be added later.)
-8. **Ahmedabad (ADI)** rail rates, and **Bandra (BDTS)**, which is blank in the chart.
-9. **Drivers:** your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
-10. **Payment for business clients:** prepaid wallet, credit, or both?
-11. **Languages:** English and Hindi at launch? Others?
-12. **Brand:** logo and colours for railivo.com, and Naad Logistics' logo for its bilties.
-13. **The number printed at the bottom of the current LR** ("5,867,190"): not known, so not reproduced unless needed.
+1. **GST on road and air:** which rates to use? (Assumed: set by the admin before use; rail 5%.)
+2. **Are extra charges taxed** at the same GST rate as freight? (Assumed: yes, as one supply. CA to confirm.)
+3. **Chart rates and GST:** do chart rates include GST, or is it added on top? (Assumed: added on top.)
+4. **Minimum charge:** is there a minimum per bilty? (Assumed: none unless set per route.)
+5. **Weight rounding:** round up to the next kg? (Assumed: yes.)
+6. **Cost rates** per route, for margin reports. (Optional; can be added later.)
+7. **Ahmedabad (ADI)** rail rates, and **Bandra (BDTS)**, which is blank in the chart.
+8. **Drivers:** your own staff, agents' people, or a delivery partner (e.g. Porter, Shadowfax)?
+9. **Payment for business clients:** prepaid wallet, credit, or both?
+10. **Languages:** English and Hindi at launch? Others?
+11. **Brand:** logo and colours for railivo.com, and Naad Logistics' logo for its bilties.
+12. **The number printed at the bottom of the current LR** ("5,867,190"): not known, so not reproduced unless needed.
