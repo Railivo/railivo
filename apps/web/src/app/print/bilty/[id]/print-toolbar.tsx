@@ -2,15 +2,23 @@
 
 import Link from 'next/link';
 
-export function PrintToolbar({ backHref, copies }: { backHref: string; copies: number }) {
+export function PrintToolbar({
+  backHref,
+  backLabel = 'Back to bilty',
+  note,
+}: {
+  backHref: string;
+  backLabel?: string;
+  note: string;
+}) {
   return (
     <div className="print:hidden sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
       <Link href={backHref} className="text-sm text-slate-600 hover:text-slate-900">
-        ← Back to bilty
+        ← {backLabel}
       </Link>
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">
-          {copies} copies on A4. To save a PDF, choose “Save as PDF” in the print dialog.
+          {note} To save a PDF, choose “Save as PDF” in the print dialog.
         </span>
         <button
           type="button"

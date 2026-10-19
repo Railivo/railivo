@@ -92,10 +92,18 @@ The workflow and structure weren't clear enough to finish and release. This plan
 1. Ops groups bilties for the same route into a **load** and assigns the train number, departure date, the leaseholder or lease, and the origin and destination agents.
 2. Ops prints the **load manifest** (all bilties on the load, packages, weights). Ops can also prepare the manifest for a leaseholder based elsewhere (e.g. Ahmedabad) whose loading at Rajkot Naad handles, because the customers are Naad's.
 3. **Loading is confirmed** by whoever reports it: the leaseholder directly, or the agent who loaded. Ops or the agent marks the load **loaded**, recording who confirmed it and when, plus the railway parcel way bill (PWB) number and the leaseholder's **Money Receipt (MR)** when available.
-4. **Train number is required at loading.** Every bilty on the load gets it; any bilty that reaches "loaded" without one shows on ops' task list first.
+4. **Train number can follow loading, but is required before in transit.** Whoever reports the loading often doesn't have it yet. Entering it on the load copies it to every bilty on the load; a loaded load without one is the first item on ops' task list ("Enter train number").
 5. **E-way bills:** when goods move by rail, the e-way bill's transport details must be updated. Railivo shows which bilties on a load need it and records when it was done (direct e-way bill portal integration comes later).
 6. Status moves to **in transit**. Live train position comes from a train-tracking provider chosen in milestone 3 (Indian Railways has no official public API, so the provider must be swappable); until then ops update manually.
-7. At destination, the **destination agent or ops** marks it **arrived** and **received** (held safely at the parcel office).
+7. At destination, the **destination agent or ops** marks it **arrived** and **received** (held safely at the parcel office). Receiving can be bilty by bilty, so a short or missing parcel stays visible as "arrived, not received".
+8. Only issued **rail** bilties booked from the load's station can go on it, and only while it is being prepared. Taking a bilty off, or cancelling the load, puts its bilties back to "bilty generated". A bilty on a load must be taken off before it can be cancelled.
+9. Load numbers follow the bilty pattern per branch and financial year: `NL/RJT/LOAD/26-27/0001`.
+
+Load statuses: **being prepared → loaded → in transit → arrived** (or **cancelled** while being prepared). Bilty statuses on the load: added to load → handed to rail → in transit → arrived at destination → received at destination.
+
+**Every status change is recorded** on the bilty with who made it (office or agent), when, and a note. The bilty page shows this history, and it is the record used to pay agents.
+
+**Public tracking:** anyone with the bilty number and the consignor's or consignee's mobile can see the route, status, train number and history, never names, addresses or amounts. A wrong number and a wrong mobile give the same answer, and lookups are rate-limited.
 
 Both **ops and agents** update statuses. Agents log in with their own account and only see bilties at their stations. Each update records who did it, which is the basis for paying agents for their work (settlements, milestone 9).
 
@@ -140,7 +148,7 @@ How most shipments are booked today. Uses the same bilty, statuses and rates as 
 10. The system shows the full calculation live: freight + charges = subtotal, GST, advance, grand total.
 11. On save, a **bilty number** is issued from that branch and mode's series for the current financial year (section 9a), and the bilty stores a **copy of the rate, charges and tax used**, so later changes to masters never change an existing bilty.
 12. Ops prints **four copies: Shipper, Consignor, Consignee, Accounts** (A4 PDF) with the tenant's header, branch GSTIN, PAN, bank details, payment QR, branches and terms.
-13. **Train number** is optional at booking but **required at loading**. Once a load is loaded, ops' first task is entering train details on the bilty. The train number is used for live tracking (milestone 3).
+13. **Train number** is optional at booking and comes from the load (section 5.5): it can be entered after loading and is required before the load goes in transit. The train number is used for live tracking (milestone 3).
 
 ## 6. Shipment statuses
 
@@ -270,7 +278,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins and 3B loads and tracking (2026-10-19). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 

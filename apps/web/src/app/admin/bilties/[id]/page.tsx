@@ -2,21 +2,25 @@ import {
   BILTY_CANCEL_ROLES,
   BILTY_EDITABLE_STATUSES,
   type BiltyDto,
+  type BiltyEventDto,
   canTransition,
   DELIVERY_TYPE_LABELS,
   formatGstRate,
   formatInr,
   hasAnyRole,
   PAYMENT_TYPE_LABELS,
+  SHIPMENT_STATUS_LABELS,
   stateByCode,
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
+import { formatDateTime } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
 import { CancelBiltyForm } from './cancel-form';
@@ -60,10 +64,13 @@ export default async function BiltyPage({
     searchParams,
     requireAdminUser(),
   ]);
-  const bilty = await adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
-    throw error;
-  });
+  const [bilty, events] = await Promise.all([
+    adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+      throw error;
+    }),
+    adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
+  ]);
   const t = bilty.totals;
   const canEdit = BILTY_EDITABLE_STATUSES.includes(bilty.status);
   const canCancel =
@@ -135,6 +142,20 @@ export default async function BiltyPage({
                 : `${bilty.originCity} → ${bilty.destinationCity}`}
             </Row>
             <Row label="Train / vehicle">{bilty.vehicleNumber ?? '–'}</Row>
+            {bilty.mode === 'RAIL' ? (
+              <Row label="Load">
+                {bilty.load ? (
+                  <Link
+                    href={`/admin/loads/${bilty.load.id}`}
+                    className="font-mono text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    {bilty.load.number}
+                  </Link>
+                ) : (
+                  'Not on a load yet'
+                )}
+              </Row>
+            ) : null}
             <Row label="Goods">
               {bilty.packages} × {bilty.packing ?? 'packages'}
               {bilty.contents ? `, ${bilty.contents}` : ''}
@@ -153,7 +174,14 @@ export default async function BiltyPage({
               {bilty.invoiceNumber ?? '–'}
               {bilty.declaredValuePaise != null ? ` · ${formatInr(bilty.declaredValuePaise)}` : ''}
             </Row>
-            <Row label="E-way bill">{bilty.ewayBillNumber ?? '–'}</Row>
+            <Row label="E-way bill">
+              {bilty.ewayBillNumber ?? '–'}
+              {bilty.ewayBillNumber && bilty.ewayUpdatedAt ? (
+                <span className="block text-xs text-green-700">
+                  Transport details updated {formatDateTime(bilty.ewayUpdatedAt)}
+                </span>
+              ) : null}
+            </Row>
             {bilty.remarks ? <Row label="Remarks">{bilty.remarks}</Row> : null}
             <Row label="Created">
               {new Date(bilty.createdAt).toLocaleString('en-IN')}
@@ -206,6 +234,27 @@ export default async function BiltyPage({
           </p>
         </Card>
       </div>
+
+      <Card className="p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">History</p>
+        {events.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">No status changes recorded yet.</p>
+        ) : (
+          <ol className="mt-3 space-y-3 border-l-2 border-slate-200 pl-4">
+            {events.map((e) => (
+              <li key={e.id} className="text-sm">
+                <p className="font-medium text-slate-900">{SHIPMENT_STATUS_LABELS[e.toStatus]}</p>
+                <p className="text-xs text-slate-500">
+                  {formatDateTime(e.createdAt)}
+                  {e.actorName ? ` · ${e.actorName}` : ''}
+                  {e.source === 'AGENT' ? ' (agent)' : ''}
+                </p>
+                {e.note ? <p className="mt-0.5 text-slate-600">{e.note}</p> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
 
       {canCancel ? <CancelBiltyForm id={id} number={bilty.number} /> : null}
     </div>

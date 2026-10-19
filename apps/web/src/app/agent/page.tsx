@@ -115,8 +115,12 @@ export default async function AgentHomePage({
           ))}
         </div>
       )}
-      <p className="text-xs text-slate-500">
-        Marking bilties loaded, arrived and delivered from here comes next.
+      <p className="text-sm text-slate-500">
+        To mark parcels loaded, arrived or received, open{' '}
+        <Link href="/agent/loads" className="font-medium text-brand-700">
+          Loads
+        </Link>
+        .
       </p>
     </div>
   );
