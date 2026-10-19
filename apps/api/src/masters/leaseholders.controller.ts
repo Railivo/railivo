@@ -17,15 +17,15 @@ import {
   type LeaseInput,
   leaseholderInputSchema,
   leaseInputSchema,
-  MASTER_EDITOR_ROLES,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { LeaseholdersService } from './leaseholders.service';
 
 @Controller()
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('masters:VIEW', 'loads:EDIT')
 export class LeaseholdersController {
   constructor(private readonly leaseholders: LeaseholdersService) {}
 
@@ -43,7 +43,7 @@ export class LeaseholdersController {
   }
 
   @Post('leaseholders')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(leaseholderInputSchema)) body: LeaseholderInput,
@@ -52,7 +52,7 @@ export class LeaseholdersController {
   }
 
   @Put('leaseholders/:id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -62,7 +62,7 @@ export class LeaseholdersController {
   }
 
   @Post('leases')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   createLease(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(leaseInputSchema)) body: LeaseInput,
@@ -71,7 +71,7 @@ export class LeaseholdersController {
   }
 
   @Put('leases/:id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   updateLease(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -81,7 +81,7 @@ export class LeaseholdersController {
   }
 
   @Delete('leases/:id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:FULL')
   @HttpCode(204)
   async deleteLease(
     @CurrentUser() user: CurrentUserContext,

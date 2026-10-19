@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { AuthUser, ChangePasswordInput, LoginInput, LoginResponse } from '@railivo/shared';
+import { AccessService, type ResolvedAccess } from '../access/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../common/request-meta';
 import type { User } from '../generated/prisma/client';
@@ -30,7 +31,7 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function toAuthUser(user: User): AuthUser {
+export function toAuthUser(user: User, access: ResolvedAccess): AuthUser {
   return {
     id: user.id,
     tenantId: user.tenantId,
@@ -40,6 +41,10 @@ export function toAuthUser(user: User): AuthUser {
     roles: user.roles,
     agentId: user.agentId,
     mustChangePassword: user.mustChangePassword,
+    roleId: access.role?.id ?? null,
+    roleName: access.role?.name ?? null,
+    permissions: access.permissions,
+    branchIds: access.branchIds,
   };
 }
 
@@ -49,6 +54,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
+    private readonly access: AccessService,
   ) {}
 
   async login(input: LoginInput, meta: RequestMeta): Promise<LoginResponse> {
@@ -82,7 +88,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const tokens = await this.startSession(user, meta);
+    const { tokens, authUser } = await this.startSession(user, meta);
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.audit.record({
       tenantId: user.tenantId,
@@ -91,7 +97,7 @@ export class AuthService {
       ip: meta.ip,
     });
 
-    return { ...tokens, user: toAuthUser(user) };
+    return { ...tokens, user: authUser };
   }
 
   /** Exchanges a refresh token for new tokens. The old refresh token stops working. */
@@ -134,8 +140,8 @@ export class AuthService {
     });
     if (count !== 1) throw new UnauthorizedException();
 
-    const tokens = await this.startSession(user, meta);
-    return { ...tokens, user: toAuthUser(user) };
+    const { tokens, authUser } = await this.startSession(user, meta);
+    return { ...tokens, user: authUser };
   }
 
   async logout(refreshToken: string, meta: RequestMeta): Promise<void> {
@@ -160,7 +166,7 @@ export class AuthService {
   async me(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.isActive) throw new UnauthorizedException();
-    return toAuthUser(user);
+    return toAuthUser(user, await this.access.resolve(user));
   }
 
   /**
@@ -201,8 +207,8 @@ export class AuthService {
       return saved;
     });
 
-    const tokens = await this.startSession(updated, meta);
-    return { ...tokens, user: toAuthUser(updated) };
+    const { tokens, authUser } = await this.startSession(updated, meta);
+    return { ...tokens, user: authUser };
   }
 
   /** Failed logins since the later of the lockout window start and the last successful login. */
@@ -234,14 +240,26 @@ export class AuthService {
       },
     });
 
-    const payload: AccessTokenPayload = { sub: user.id, tid: user.tenantId, roles: user.roles };
+    // Permissions are worked out now and carried in the access token. Changing a user's or a
+    // role's access ends their sessions, so a token never outlives the access it describes.
+    const access = await this.access.resolve(user);
+    const payload: AccessTokenPayload = {
+      sub: user.id,
+      tid: user.tenantId,
+      roles: user.roles,
+      perms: access.permissions,
+      br: access.branchIds,
+    };
     const accessToken = await this.jwt.signAsync(payload, { expiresIn: ACCESS_TOKEN_TTL_SECONDS });
 
     return {
-      accessToken,
-      accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
-      refreshToken,
-      refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+      authUser: toAuthUser(user, access),
+      tokens: {
+        accessToken,
+        accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
+        refreshToken,
+        refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+      },
     };
   }
 }

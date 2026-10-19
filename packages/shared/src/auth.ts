@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Permissions } from './permissions';
 import type { Role } from './roles';
 
 export const loginSchema = z.object({
@@ -25,6 +26,13 @@ export interface AuthUser {
   agentId: string | null;
   /** The user must set their own password before doing anything else. */
   mustChangePassword: boolean;
+  /** Their role, e.g. "Operations"; null for super admins. */
+  roleId: string | null;
+  roleName: string | null;
+  /** What they can do in each area (role plus their own overrides). */
+  permissions: Permissions;
+  /** Branches they are limited to; empty means all. */
+  branchIds: string[];
 }
 
 export interface AuthTokens {

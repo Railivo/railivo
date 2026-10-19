@@ -5,13 +5,24 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  canManageRoles,
+  accountRoleFor,
+  areasAbove,
+  can,
+  effectivePermissions,
+  FULL_ACCESS,
+  PERMISSION_AREAS,
+  type PermissionOverrides,
   type Role,
-  USER_ADMIN_ROLES,
   type UserCreateInput,
   type UserDto,
   type UserUpdateInput,
 } from '@railivo/shared';
+import {
+  AccessService,
+  isSuperAdmin,
+  rolePermissions,
+  userOverrides,
+} from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { hashPassword } from '../auth/password';
@@ -19,8 +30,18 @@ import type { Prisma } from '../generated/prisma/client';
 import { rethrowUnique } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
 
-const userInclude = { agent: { select: { id: true, name: true } } } satisfies Prisma.UserInclude;
+const userInclude = {
+  agent: { select: { id: true, name: true } },
+  accessRole: true,
+} satisfies Prisma.UserInclude;
 type UserRow = Prisma.UserGetPayload<{ include: typeof userInclude }>;
+type Db = Prisma.TransactionClient;
+
+function permissionsOf(u: UserRow) {
+  return isSuperAdmin(u)
+    ? FULL_ACCESS
+    : effectivePermissions(rolePermissions(u.accessRole), userOverrides(u));
+}
 
 function toUserDto(u: UserRow): UserDto {
   return {
@@ -28,7 +49,13 @@ function toUserDto(u: UserRow): UserDto {
     name: u.name,
     email: u.email,
     phone: u.phone,
-    roles: u.roles,
+    superAdmin: isSuperAdmin(u),
+    accessRole: u.accessRole
+      ? { id: u.accessRole.id, name: u.accessRole.name, kind: u.accessRole.kind }
+      : null,
+    permissionOverrides: userOverrides(u),
+    permissions: permissionsOf(u),
+    branchIds: u.branchIds,
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
     agent: u.agent,
@@ -38,22 +65,26 @@ function toUserDto(u: UserRow): UserDto {
 }
 
 /** What the audit log records about a user (never the password). */
-function snapshot(u: {
-  name: string;
-  email: string | null;
-  phone: string | null;
-  roles: Role[];
-  isActive: boolean;
-  agentId: string | null;
-}) {
+function snapshot(u: UserRow) {
   return {
     name: u.name,
     email: u.email,
     phone: u.phone,
     roles: u.roles,
+    accessRole: u.accessRole?.name ?? null,
+    permissionOverrides: userOverrides(u),
+    branchIds: u.branchIds,
     isActive: u.isActive,
     agentId: u.agentId,
   };
+}
+
+function sameSet(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+function sameOverrides(a: PermissionOverrides, b: PermissionOverrides) {
+  return PERMISSION_AREAS.every((area) => a[area] === b[area]);
 }
 
 @Injectable()
@@ -61,9 +92,11 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly access: AccessService,
   ) {}
 
   async list(tenantId: string): Promise<UserDto[]> {
+    await this.access.ensureBuiltIns(tenantId);
     const users = await this.prisma.user.findMany({
       where: { tenantId },
       include: userInclude,
@@ -73,22 +106,21 @@ export class UsersService {
   }
 
   async get(tenantId: string, id: string): Promise<UserDto> {
+    await this.access.ensureBuiltIns(tenantId);
     return toUserDto(await this.findInTenant(this.prisma, tenantId, id));
   }
 
   async create(actor: CurrentUserContext, input: UserCreateInput): Promise<UserDto> {
-    this.assertCanManage(actor, input.roles);
     try {
       const user = await this.prisma.$transaction(async (tx) => {
-        await this.assertAgentInTenant(tx, actor.tenantId, input.agentId);
+        const fields = await this.accessFields(tx, actor, input);
         const created = await tx.user.create({
           data: {
             tenantId: actor.tenantId,
             name: input.name,
             email: input.email,
             phone: input.phone ?? null,
-            roles: input.roles,
-            agentId: input.agentId ?? null,
+            ...fields,
             passwordHash: await hashPassword(input.password),
             mustChangePassword: true,
           },
@@ -117,21 +149,25 @@ export class UsersService {
     try {
       const user = await this.prisma.$transaction(async (tx) => {
         const before = await this.findInTenant(tx, actor.tenantId, id);
-        this.assertCanManage(actor, before.roles);
-        this.assertCanManage(actor, input.roles);
-        await this.assertAgentInTenant(tx, actor.tenantId, input.agentId);
+        this.assertCanManage(actor, before);
+        const fields = await this.accessFields(tx, actor, input, before);
+
+        const accessChanged =
+          before.isActive !== input.isActive ||
+          before.agentId !== fields.agentId ||
+          before.accessRoleId !== fields.accessRoleId ||
+          !sameSet(before.roles, fields.roles) ||
+          !sameSet(before.branchIds, fields.branchIds) ||
+          !sameOverrides(userOverrides(before), fields.permissionOverrides);
 
         if (id === actor.userId) {
-          if (!input.isActive)
+          if (!input.isActive) {
             throw new BadRequestException("You can't deactivate your own account");
-          if (!input.roles.some((r) => USER_ADMIN_ROLES.includes(r))) {
-            throw new BadRequestException("You can't remove your own admin access");
           }
+          if (accessChanged) throw new BadRequestException("You can't change your own access");
         }
         const losesSuperAdmin =
-          before.roles.includes('SUPER_ADMIN') &&
-          before.isActive &&
-          (!input.roles.includes('SUPER_ADMIN') || !input.isActive);
+          isSuperAdmin(before) && before.isActive && (!input.superAdmin || !input.isActive);
         if (losesSuperAdmin) {
           const others = await tx.user.count({
             where: {
@@ -141,8 +177,9 @@ export class UsersService {
               roles: { has: 'SUPER_ADMIN' },
             },
           });
-          if (others === 0)
+          if (others === 0) {
             throw new BadRequestException('There must always be an active super admin');
+          }
         }
 
         const updated = await tx.user.update({
@@ -151,19 +188,13 @@ export class UsersService {
             name: input.name,
             email: input.email,
             phone: input.phone ?? null,
-            roles: input.roles,
-            agentId: input.agentId ?? null,
+            ...fields,
             isActive: input.isActive,
           },
           include: userInclude,
         });
 
-        // New roles, agent or deactivation take effect at once: end existing logins.
-        const accessChanged =
-          before.isActive !== updated.isActive ||
-          before.agentId !== updated.agentId ||
-          before.roles.length !== updated.roles.length ||
-          before.roles.some((r) => !updated.roles.includes(r));
+        // New access takes effect at once: end existing logins.
         if (accessChanged) await this.endSessions(tx, id);
 
         await this.audit.record(
@@ -193,7 +224,7 @@ export class UsersService {
   async resetPassword(actor: CurrentUserContext, id: string, password: string): Promise<UserDto> {
     const user = await this.prisma.$transaction(async (tx) => {
       const target = await this.findInTenant(tx, actor.tenantId, id);
-      this.assertCanManage(actor, target.roles);
+      this.assertCanManage(actor, target);
       const updated = await tx.user.update({
         where: { id },
         data: { passwordHash: await hashPassword(password), mustChangePassword: true },
@@ -215,32 +246,99 @@ export class UsersService {
     return toUserDto(user);
   }
 
-  private assertCanManage(actor: CurrentUserContext, targetRoles: readonly Role[]) {
-    if (!canManageRoles(actor.roles, targetRoles)) {
+  /**
+   * Checks the role, overrides, branches and agent link someone wants to give, and returns the
+   * columns to save. Only super admins manage super admins; nobody gives more than they have.
+   */
+  private async accessFields(
+    db: Db,
+    actor: CurrentUserContext,
+    input: UserCreateInput | UserUpdateInput,
+    before?: UserRow,
+  ) {
+    if (input.superAdmin) {
+      if (!isSuperAdmin(actor)) {
+        throw new ForbiddenException('Only a super admin can manage super admin accounts');
+      }
+      return {
+        roles: ['SUPER_ADMIN'] as Role[],
+        accessRoleId: null,
+        agentId: null,
+        permissionOverrides: {},
+        branchIds: [],
+      };
+    }
+
+    const role = await db.accessRole.findFirst({
+      where: { id: input.accessRoleId ?? '', tenantId: actor.tenantId },
+    });
+    if (!role) throw new NotFoundException('Role not found');
+
+    const overrides = input.permissionOverrides;
+    const overridesChanged = !sameOverrides(before ? userOverrides(before) : {}, overrides);
+    if (overridesChanged && !can(actor.permissions, 'users', 'FULL')) {
+      throw new ForbiddenException(
+        'Changing permissions for one person needs full access to users',
+      );
+    }
+    const wanted = effectivePermissions(rolePermissions(role), overrides);
+    this.access.assertNotAbove(actor, wanted);
+
+    // Agents are limited by their stations instead of branches.
+    const branchIds = role.kind === 'AGENT' ? [] : [...new Set(input.branchIds)];
+    if (branchIds.length) {
+      const found = await db.branch.count({
+        where: { tenantId: actor.tenantId, id: { in: branchIds } },
+      });
+      if (found !== branchIds.length) throw new NotFoundException('Branch not found');
+    }
+    if (actor.branchIds.length && role.kind === 'STAFF') {
+      // Someone limited to some branches can only give those branches.
+      if (!branchIds.length || branchIds.some((b) => !actor.branchIds.includes(b))) {
+        throw new ForbiddenException('You can only give access to branches you have yourself');
+      }
+    }
+
+    let agentId: string | null = null;
+    if (role.kind === 'AGENT') {
+      if (!input.agentId) throw new BadRequestException('Choose the agent this person works for');
+      const agent = await db.agent.findFirst({
+        where: { id: input.agentId, tenantId: actor.tenantId },
+        select: { id: true },
+      });
+      if (!agent) throw new NotFoundException('Agent not found');
+      agentId = agent.id;
+    }
+
+    return {
+      roles: [accountRoleFor(role)],
+      accessRoleId: role.id,
+      agentId,
+      permissionOverrides: overrides,
+      branchIds,
+    };
+  }
+
+  /** A super admin, or someone with more access than the actor, can only be changed by those above. */
+  private assertCanManage(actor: CurrentUserContext, target: UserRow) {
+    if (isSuperAdmin(actor)) return;
+    if (isSuperAdmin(target)) {
       throw new ForbiddenException('Only a super admin can manage super admin accounts');
+    }
+    if (target.id !== actor.userId && areasAbove(permissionsOf(target), actor.permissions).length) {
+      throw new ForbiddenException(
+        'This person has more access than you, so you cannot change their account',
+      );
     }
   }
 
-  private async findInTenant(db: Prisma.TransactionClient, tenantId: string, id: string) {
+  private async findInTenant(db: Db, tenantId: string, id: string) {
     const user = await db.user.findFirst({ where: { id, tenantId }, include: userInclude });
     if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
-  private async assertAgentInTenant(
-    db: Prisma.TransactionClient,
-    tenantId: string,
-    agentId: string | null | undefined,
-  ) {
-    if (!agentId) return;
-    const agent = await db.agent.findFirst({
-      where: { id: agentId, tenantId },
-      select: { id: true },
-    });
-    if (!agent) throw new NotFoundException('Agent not found');
-  }
-
-  private async endSessions(db: Prisma.TransactionClient, userId: string) {
+  private async endSessions(db: Db, userId: string) {
     await db.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: 'LOGOUT' },

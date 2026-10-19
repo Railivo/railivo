@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ENV, Env } from '../config/env';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard, RolesGuard } from './guards';
+import { JwtAuthGuard, PermissionsGuard, RolesGuard } from './guards';
 
 @Module({
   imports: [
@@ -20,9 +20,10 @@ import { JwtAuthGuard, RolesGuard } from './guards';
   controllers: [AuthController],
   providers: [
     AuthService,
-    // Order matters: authenticate first, then check roles.
+    // Order matters: authenticate first, then check roles, then permissions.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AuthModule {}

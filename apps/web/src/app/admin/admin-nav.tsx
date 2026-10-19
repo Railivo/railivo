@@ -1,25 +1,69 @@
 'use client';
 
+import { type AccessLevel, can, type PermissionArea, type Permissions } from '@railivo/shared';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+interface NavItem {
+  label: string;
+  href?: string;
+  milestone?: number;
+  group?: string;
+  /** Shown if the user has any of these (docs/PLAN.md section 9b). */
+  need?: [PermissionArea, AccessLevel][];
+}
+
 /** Sections arrive milestone by milestone (docs/PLAN.md section 12). */
-const NAV: { label: string; href?: string; milestone?: number; group?: string }[] = [
+const NAV: NavItem[] = [
   { label: 'Overview', href: '/admin' },
-  { label: 'Tasks', href: '/admin/tasks', group: 'Operations' },
-  { label: 'Bilties', href: '/admin/bilties', group: 'Operations' },
-  { label: 'Loads', href: '/admin/loads', group: 'Operations' },
-  { label: 'Parties', href: '/admin/parties', group: 'Operations' },
-  { label: 'Rate lookup', href: '/admin/rate-lookup', group: 'Operations' },
-  { label: 'Rates', href: '/admin/rates', group: 'Masters' },
-  { label: 'Stations', href: '/admin/stations', group: 'Masters' },
-  { label: 'Agents', href: '/admin/agents', group: 'Masters' },
-  { label: 'Leaseholders', href: '/admin/leaseholders', group: 'Masters' },
-  { label: 'Company', href: '/admin/settings/company', group: 'Settings' },
-  { label: 'Branches', href: '/admin/settings/branches', group: 'Settings' },
-  { label: 'Transport modes', href: '/admin/settings/modes', group: 'Settings' },
-  { label: 'Charge types', href: '/admin/settings/charges', group: 'Settings' },
-  { label: 'Users', href: '/admin/settings/users', group: 'Settings' },
+  { label: 'Tasks', href: '/admin/tasks', group: 'Operations', need: [['tasks', 'VIEW']] },
+  { label: 'Bilties', href: '/admin/bilties', group: 'Operations', need: [['bilties', 'VIEW']] },
+  { label: 'Loads', href: '/admin/loads', group: 'Operations', need: [['loads', 'VIEW']] },
+  { label: 'Parties', href: '/admin/parties', group: 'Operations', need: [['parties', 'VIEW']] },
+  {
+    label: 'Rate lookup',
+    href: '/admin/rate-lookup',
+    group: 'Operations',
+    need: [
+      ['rates', 'VIEW'],
+      ['bilties', 'EDIT'],
+    ],
+  },
+  { label: 'Rates', href: '/admin/rates', group: 'Masters', need: [['rates', 'VIEW']] },
+  { label: 'Stations', href: '/admin/stations', group: 'Masters', need: [['masters', 'VIEW']] },
+  { label: 'Agents', href: '/admin/agents', group: 'Masters', need: [['masters', 'VIEW']] },
+  {
+    label: 'Leaseholders',
+    href: '/admin/leaseholders',
+    group: 'Masters',
+    need: [['masters', 'VIEW']],
+  },
+  {
+    label: 'Company',
+    href: '/admin/settings/company',
+    group: 'Settings',
+    need: [['settings', 'VIEW']],
+  },
+  {
+    label: 'Branches',
+    href: '/admin/settings/branches',
+    group: 'Settings',
+    need: [['settings', 'VIEW']],
+  },
+  {
+    label: 'Transport modes',
+    href: '/admin/settings/modes',
+    group: 'Settings',
+    need: [['settings', 'VIEW']],
+  },
+  {
+    label: 'Charge types',
+    href: '/admin/settings/charges',
+    group: 'Settings',
+    need: [['settings', 'VIEW']],
+  },
+  { label: 'Users', href: '/admin/settings/users', group: 'Settings', need: [['users', 'VIEW']] },
+  { label: 'Roles', href: '/admin/settings/roles', group: 'Settings', need: [['users', 'VIEW']] },
   { label: 'Deliveries & To Pay', milestone: 3, group: 'Coming next' },
   { label: 'WhatsApp updates', milestone: 4, group: 'Coming next' },
   { label: 'Online booking', milestone: 6, group: 'Coming next' },
@@ -31,13 +75,16 @@ function isActive(pathname: string, href: string) {
   return href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
 }
 
-export function AdminNav() {
+export function AdminNav({ permissions }: { permissions: Permissions }) {
   const pathname = usePathname();
   let lastGroup: string | undefined;
+  const items = NAV.filter(
+    (item) => !item.need || item.need.some(([area, level]) => can(permissions, area, level)),
+  );
 
   return (
     <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible">
-      {NAV.map((item) => {
+      {items.map((item) => {
         const heading =
           item.group && item.group !== lastGroup ? (
             <p className="hidden px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:block">

@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { createTestApp, loginAs, resetDatabase } from './helpers';
+import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
 
 const NAAD_GSTIN = '24HNBPK4914G2Z4';
 
@@ -12,6 +12,7 @@ let superAdmin: Awaited<ReturnType<typeof loginAs>>;
 let admin: Awaited<ReturnType<typeof loginAs>>;
 let ops: Awaited<ReturnType<typeof loginAs>>;
 let tenant: { id: string; slug: string };
+let roles: Record<string, string>;
 
 beforeAll(async () => {
   ({ app, prisma } = await createTestApp());
@@ -27,6 +28,7 @@ beforeEach(async () => {
   superAdmin = await loginAs(app, prisma, tenant, ['SUPER_ADMIN']);
   admin = await loginAs(app, prisma, tenant, ['ADMIN']);
   ops = await loginAs(app, prisma, tenant, ['OPS']);
+  roles = await roleIds(admin);
 });
 
 function login(email: string, password: string) {
@@ -53,11 +55,17 @@ describe('managing users', () => {
     const res = await admin.post('/users', {
       name: 'Ravi Ops',
       email: 'ravi@naad.example',
-      roles: ['OPS'],
+      accessRoleId: roles.OPS,
       password: 'temporary-123',
     });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ roles: ['OPS'], mustChangePassword: true, isActive: true });
+    expect(res.body).toMatchObject({
+      accessRole: { name: 'Operations' },
+      superAdmin: false,
+      mustChangePassword: true,
+      isActive: true,
+    });
+    expect(res.body.permissions).toMatchObject({ bilties: 'EDIT', rates: 'VIEW', users: 'NONE' });
     expect(JSON.stringify(res.body)).not.toContain('password-123');
 
     const first = await login('ravi@naad.example', 'temporary-123');
@@ -83,7 +91,7 @@ describe('managing users', () => {
     await admin.post('/users', {
       name: 'X',
       email: 'x@naad.example',
-      roles: ['OPS'],
+      accessRoleId: roles.OPS,
       password: 'temporary-123',
     });
     const first = await login('x@naad.example', 'temporary-123');
@@ -97,15 +105,15 @@ describe('managing users', () => {
   it('keeps user management to admins, and super admin accounts to super admins', async () => {
     const body = { name: 'Boss', email: 'boss@naad.example', password: 'temporary-123' };
     expect((await ops.get('/users')).status).toBe(403);
-    expect((await admin.post('/users', { ...body, roles: ['SUPER_ADMIN'] })).status).toBe(403);
-    expect((await superAdmin.post('/users', { ...body, roles: ['SUPER_ADMIN'] })).status).toBe(201);
+    expect((await admin.post('/users', { ...body, superAdmin: true })).status).toBe(403);
+    expect((await superAdmin.post('/users', { ...body, superAdmin: true })).status).toBe(201);
   });
 
   it('refuses duplicate emails', async () => {
     const body = {
       name: 'A',
       email: 'dup@naad.example',
-      roles: ['OPS'],
+      accessRoleId: roles.OPS,
       password: 'temporary-123',
     };
     await admin.post('/users', body);
@@ -118,7 +126,7 @@ describe('managing users', () => {
       await admin.post('/users', {
         name: 'Temp',
         email: 'temp@naad.example',
-        roles: ['OPS'],
+        accessRoleId: roles.OPS,
         password: 'temporary-123',
       })
     ).body;
@@ -127,7 +135,7 @@ describe('managing users', () => {
     const res = await admin.put(`/users/${created.id}`, {
       name: 'Temp',
       email: 'temp@naad.example',
-      roles: ['OPS'],
+      accessRoleId: roles.OPS,
       isActive: false,
     });
     expect(res.status).toBe(200);
@@ -142,22 +150,26 @@ describe('managing users', () => {
     const users = (await superAdmin.get('/users')).body as {
       id: string;
       email: string;
-      roles: string[];
+      superAdmin: boolean;
+      accessRole: { name: string } | null;
     }[];
-    const me = users.find((u) => u.roles.includes('SUPER_ADMIN')) as { id: string; email: string };
+    const me = users.find((u) => u.superAdmin) as { id: string; email: string };
     const deactivateSelf = await superAdmin.put(`/users/${me.id}`, {
       name: 'Me',
       email: me.email,
-      roles: ['SUPER_ADMIN'],
+      superAdmin: true,
       isActive: false,
     });
     expect(deactivateSelf.status).toBe(400);
 
-    const adminMe = users.find((u) => u.roles.includes('ADMIN')) as { id: string; email: string };
+    const adminMe = users.find((u) => u.accessRole?.name === 'Admin') as {
+      id: string;
+      email: string;
+    };
     const dropOwnAdmin = await admin.put(`/users/${adminMe.id}`, {
       name: 'Me',
       email: adminMe.email,
-      roles: ['OPS'],
+      accessRoleId: roles.OPS,
       isActive: true,
     });
     expect(dropOwnAdmin.status).toBe(400);
@@ -167,20 +179,20 @@ describe('managing users', () => {
       await superAdmin.post('/users', {
         name: 'Second',
         email: 'second@naad.example',
-        roles: ['SUPER_ADMIN'],
+        superAdmin: true,
         password: 'temporary-123',
       })
     ).body;
     await superAdmin.put(`/users/${second.id}`, {
       name: 'Second',
       email: 'second@naad.example',
-      roles: ['ADMIN'],
+      accessRoleId: roles.ADMIN,
       isActive: true,
     });
     const removeLast = await admin.put(`/users/${me.id}`, {
       name: 'Me',
       email: me.email,
-      roles: ['ADMIN'],
+      accessRoleId: roles.ADMIN,
       isActive: true,
     });
     expect(removeLast.status).toBe(403);
@@ -191,7 +203,7 @@ describe('managing users', () => {
       await admin.post('/users', {
         name: 'R',
         email: 'r@naad.example',
-        roles: ['OPS'],
+        accessRoleId: roles.OPS,
         password: 'temporary-123',
       })
     ).body;
@@ -208,7 +220,7 @@ describe('managing users', () => {
     const noAgent = await admin.post('/users', {
       name: 'Agent',
       email: 'agent@naad.example',
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       password: 'temporary-123',
     });
     expect(noAgent.status).toBe(400);
@@ -220,7 +232,7 @@ describe('managing users', () => {
     const res = await admin.post('/users', {
       name: 'Agent',
       email: 'agent@naad.example',
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       agentId: foreignAgent.id,
       password: 'temporary-123',
     });
@@ -276,14 +288,14 @@ describe('agent area', () => {
     await admin.post('/users', {
       name: 'Howrah Agent Login',
       email: 'hwh@naad.example',
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       agentId: howrahAgent.id,
       password: 'temporary-123',
     });
     await admin.post('/users', {
       name: 'Rajkot Agent Login',
       email: 'rjt@naad.example',
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       agentId: rajkotAgent.id,
       password: 'temporary-123',
     });
@@ -320,7 +332,7 @@ describe('agent area', () => {
     await admin.post('/users', {
       name: 'Both',
       email: 'both@naad.example',
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       agentId: both.id,
       password: 'temporary-123',
     });

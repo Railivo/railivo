@@ -3,23 +3,23 @@
 import { passwordResetSchema, userCreateSchema, userUpdateSchema } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
-
-function roles(form: FormData) {
-  return form.getAll('roles').filter((v): v is string => typeof v === 'string');
-}
+import { checkbox, errorState, type FormState, readGrid, text, zodFieldErrors } from '@/lib/forms';
 
 export async function saveUserAction(
   id: string | null,
   _prev: FormState,
   form: FormData,
 ): Promise<FormState> {
+  const superAdmin = checkbox(form, 'superAdmin');
   const fields = {
     name: text(form, 'name'),
     email: text(form, 'email'),
     phone: text(form, 'phone'),
-    roles: roles(form),
+    superAdmin,
+    accessRoleId: superAdmin ? null : text(form, 'accessRoleId'),
     agentId: text(form, 'agentId'),
+    branchIds: form.getAll('branchId').map(String),
+    permissionOverrides: readGrid(form, 'override'),
   };
   const parsed = id
     ? userUpdateSchema.safeParse({ ...fields, isActive: checkbox(form, 'isActive') })

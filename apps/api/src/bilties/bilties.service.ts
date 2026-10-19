@@ -20,6 +20,7 @@ import {
   TRANSPORT_MODE_LABELS,
   type TransportMode,
 } from '@railivo/shared';
+import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
@@ -65,11 +66,16 @@ export class BiltiesService {
     private readonly events: ShipmentEventsService,
   ) {}
 
-  async list(tenantId: string, filter: BiltyListFilter = {}): Promise<BiltyListItem[]> {
+  async list(
+    tenantId: string,
+    filter: BiltyListFilter = {},
+    branchIds: readonly string[] = [],
+  ): Promise<BiltyListItem[]> {
     const term = filter.search?.trim();
     const rows = await this.prisma.bilty.findMany({
       where: {
         tenantId,
+        ...branchScope(branchIds),
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.mode ? { mode: filter.mode } : {}),
         ...(filter.from || filter.to
@@ -119,9 +125,9 @@ export class BiltiesService {
     }));
   }
 
-  async get(tenantId: string, id: string): Promise<BiltyDto> {
+  async get(tenantId: string, id: string, branchIds: readonly string[] = []): Promise<BiltyDto> {
     const bilty = await this.prisma.bilty.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...branchScope(branchIds) },
       include: biltyInclude,
     });
     if (!bilty) throw new NotFoundException('Bilty not found');
@@ -149,6 +155,7 @@ export class BiltiesService {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
+          assertBranchAllowed(user, input.branchId);
           const prepared = await this.prepare(tx, user.tenantId, input, null);
           const { profile, branch, modeSetting } = prepared;
 
@@ -241,7 +248,7 @@ export class BiltiesService {
     return this.prisma.$transaction(
       async (tx) => {
         const before = await tx.bilty.findFirst({
-          where: { id, tenantId: user.tenantId },
+          where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
           include: biltyInclude,
         });
         if (!before) throw new NotFoundException('Bilty not found');
@@ -289,7 +296,9 @@ export class BiltiesService {
 
   async cancel(user: CurrentUserContext, id: string, reason: string): Promise<BiltyDto> {
     return this.prisma.$transaction(async (tx) => {
-      const bilty = await tx.bilty.findFirst({ where: { id, tenantId: user.tenantId } });
+      const bilty = await tx.bilty.findFirst({
+        where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+      });
       if (!bilty) throw new NotFoundException('Bilty not found');
       if (!canTransition(bilty.status, 'CANCELLED', bilty.heldFrom ?? undefined)) {
         throw new BadRequestException(

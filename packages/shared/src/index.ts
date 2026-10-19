@@ -6,6 +6,7 @@ export * from './loads';
 export * from './masters';
 export * from './money';
 export * from './numbering';
+export * from './permissions';
 export * from './rate-chart';
 export * from './roles';
 export * from './statuses';

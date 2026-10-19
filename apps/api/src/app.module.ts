@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AccessModule } from './access/access.module';
 import { AdminController } from './admin/admin.controller';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -25,6 +26,7 @@ import { UsersModule } from './users/users.module';
     }),
     PrismaModule,
     AuditModule,
+    AccessModule,
     AuthModule,
     MastersModule,
     BiltiesModule,

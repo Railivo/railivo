@@ -1,10 +1,4 @@
-import {
-  BILTY_EDITOR_ROLES,
-  formatInr,
-  hasAnyRole,
-  type LoadDto,
-  PAYMENT_TYPE_LABELS,
-} from '@railivo/shared';
+import { can, formatInr, type LoadDto, PAYMENT_TYPE_LABELS } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -108,7 +102,8 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   });
-  const canEdit = hasAnyRole(user.roles, BILTY_EDITOR_ROLES);
+  const canEdit = can(user.permissions, 'loads', 'EDIT');
+  const canCancel = can(user.permissions, 'loads', 'FULL');
   const open = load.status === 'OPEN';
   const eligible =
     open && canEdit ? await adminFetch<EligibleBilty[]>(`/loads/${id}/eligible-bilties`) : [];
@@ -314,7 +309,7 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
         </section>
       ) : null}
 
-      {open && canEdit ? (
+      {open && canCancel ? (
         <section className="max-w-md">
           <h2 className="mb-2 font-semibold text-slate-900">Cancel this load</h2>
           <p className="mb-3 text-sm text-slate-500">Its bilties go back to waiting for a load.</p>

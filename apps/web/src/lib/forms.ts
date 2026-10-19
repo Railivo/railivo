@@ -1,3 +1,4 @@
+import { PERMISSION_AREAS, type PermissionArea } from '@railivo/shared';
 import { unstable_rethrow } from 'next/navigation';
 import type { z } from 'zod';
 import { ApiError, isApiUnavailable } from './api';
@@ -52,4 +53,14 @@ export function errorState(error: unknown): FormState {
   }
   console.error('Unexpected error in form action', error);
   return { error: 'Something went wrong on our side. Please try again.' };
+}
+
+/** Reads a permission grid from a submitted form. Blank ("As role") areas are left out. */
+export function readGrid(form: FormData, prefix = 'perm'): Partial<Record<PermissionArea, string>> {
+  const out: Partial<Record<PermissionArea, string>> = {};
+  for (const area of PERMISSION_AREAS) {
+    const v = form.get(`${prefix}.${area}`);
+    if (typeof v === 'string' && v) out[area] = v;
+  }
+  return out;
 }

@@ -12,6 +12,7 @@ import {
   type LoadStatus,
   type OpsTasks,
 } from '@railivo/shared';
+import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
@@ -50,9 +51,13 @@ export class LoadsService {
 
   /* ---------- Reading ---------- */
 
-  async list(tenantId: string, status?: LoadStatus): Promise<LoadListItem[]> {
+  async list(
+    tenantId: string,
+    status?: LoadStatus,
+    branchIds: readonly string[] = [],
+  ): Promise<LoadListItem[]> {
     const loads = await this.prisma.load.findMany({
-      where: { tenantId, ...(status ? { status } : {}) },
+      where: { tenantId, ...branchScope(branchIds), ...(status ? { status } : {}) },
       include: {
         bilties: {
           where: { status: { not: 'CANCELLED' } },
@@ -65,9 +70,9 @@ export class LoadsService {
     return this.toListItems(tenantId, loads);
   }
 
-  async get(tenantId: string, id: string): Promise<LoadDto> {
+  async get(tenantId: string, id: string, branchIds: readonly string[] = []): Promise<LoadDto> {
     const load = await this.prisma.load.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...branchScope(branchIds) },
       include: loadInclude,
     });
     if (!load) throw new NotFoundException('Load not found');
@@ -75,8 +80,10 @@ export class LoadsService {
   }
 
   /** Bilties that can go on this load: issued, rail, from the load's station, not on a load. */
-  async eligibleBilties(tenantId: string, loadId: string) {
-    const load = await this.prisma.load.findFirst({ where: { id: loadId, tenantId } });
+  async eligibleBilties(tenantId: string, loadId: string, branchIds: readonly string[] = []) {
+    const load = await this.prisma.load.findFirst({
+      where: { id: loadId, tenantId, ...branchScope(branchIds) },
+    });
     if (!load) throw new NotFoundException('Load not found');
     const bilties = await this.prisma.bilty.findMany({
       where: {
@@ -116,6 +123,7 @@ export class LoadsService {
             where: { id: input.branchId, tenantId: user.tenantId },
           });
           if (!branch) throw new NotFoundException('Branch not found');
+          assertBranchAllowed(user, branch.id);
           await this.assertRefs(tx, user.tenantId, input);
 
           const fy = financialYear(input.departureDate ?? new Date());
@@ -163,7 +171,7 @@ export class LoadsService {
 
   async update(user: CurrentUserContext, id: string, input: LoadInput): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
-      const before = await this.findLoad(tx, user.tenantId, id);
+      const before = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (before.status === 'CANCELLED') throw new BadRequestException('This load is cancelled');
       if (before.branchId !== input.branchId) {
         throw new BadRequestException('The branch decides the load number and cannot be changed');
@@ -211,7 +219,7 @@ export class LoadsService {
 
   async addBilties(user: CurrentUserContext, id: string, biltyIds: string[]): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (load.status !== 'OPEN')
         throw new BadRequestException('Bilties can only be added before loading');
       const actor = await this.events.actorFor(user, 'OFFICE', tx);
@@ -230,13 +238,13 @@ export class LoadsService {
           ...(load.trainNumber ? { vehicleNumber: load.trainNumber } : {}),
         });
       }
-      return this.toDto(await this.findLoad(tx, user.tenantId, id), tx);
+      return this.toDto(await this.findLoad(tx, user.tenantId, id, user.branchIds), tx);
     });
   }
 
   async removeBilty(user: CurrentUserContext, id: string, biltyId: string): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       const bilty = await tx.bilty.findFirst({
         where: { id: biltyId, tenantId: user.tenantId, loadId: id },
         select: biltyForStatus,
@@ -255,13 +263,13 @@ export class LoadsService {
           load: { disconnect: true },
         },
       );
-      return this.toDto(await this.findLoad(tx, user.tenantId, id), tx);
+      return this.toDto(await this.findLoad(tx, user.tenantId, id, user.branchIds), tx);
     });
   }
 
   async cancel(user: CurrentUserContext, id: string): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (load.status !== 'OPEN')
         throw new BadRequestException('Only a load that has not been loaded can be cancelled');
       const actor = await this.events.actorFor(user, 'OFFICE', tx);
@@ -310,7 +318,7 @@ export class LoadsService {
   ): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') await this.assertAgentStation(tx, actor, [load.originStationId]);
       if (load.status !== 'OPEN')
         throw new BadRequestException(`${load.number} is already marked loaded`);
@@ -348,7 +356,7 @@ export class LoadsService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') await this.assertAgentStation(tx, actor, [load.originStationId]);
       if (load.status !== 'LOADED')
         throw new BadRequestException(`${load.number} is not waiting to depart`);
@@ -374,7 +382,7 @@ export class LoadsService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') {
         await this.assertAgentStation(tx, actor, await this.destinationsOf(load));
       }
@@ -414,7 +422,7 @@ export class LoadsService {
   ): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
-      const load = await this.findLoad(tx, user.tenantId, id);
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       let agentStations: string[] | null = null;
       if (source === 'AGENT') agentStations = await this.agentStationIds(tx, actor);
       const bilties = await tx.bilty.findMany({
@@ -434,13 +442,18 @@ export class LoadsService {
         bilties: bilties.map((b) => b.number),
         note,
       });
-      return this.toDto(await this.findLoad(tx, user.tenantId, id), tx);
+      return this.toDto(await this.findLoad(tx, user.tenantId, id, user.branchIds), tx);
     });
   }
 
   async markEwayUpdated(user: CurrentUserContext, biltyIds: string[]) {
     const bilties = await this.prisma.bilty.findMany({
-      where: { tenantId: user.tenantId, id: { in: biltyIds }, ewayBillNumber: { not: null } },
+      where: {
+        tenantId: user.tenantId,
+        ...branchScope(user.branchIds),
+        id: { in: biltyIds },
+        ewayBillNumber: { not: null },
+      },
       select: { id: true, number: true },
     });
     if (bilties.length !== new Set(biltyIds).size) {
@@ -508,7 +521,8 @@ export class LoadsService {
 
   /* ---------- Ops task lists ---------- */
 
-  async tasks(tenantId: string): Promise<OpsTasks> {
+  async tasks(tenantId: string, branchIds: readonly string[] = []): Promise<OpsTasks> {
+    const scope = branchScope(branchIds);
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const listInclude = {
       bilties: {
@@ -518,18 +532,19 @@ export class LoadsService {
     };
     const [needsTrain, staleOpen, eway, waiting, arrived] = await Promise.all([
       this.prisma.load.findMany({
-        where: { tenantId, status: 'LOADED', trainNumber: null },
+        where: { tenantId, ...scope, status: 'LOADED', trainNumber: null },
         include: listInclude,
         orderBy: { loadedAt: 'asc' },
       }),
       this.prisma.load.findMany({
-        where: { tenantId, status: 'OPEN', createdAt: { lt: dayAgo } },
+        where: { tenantId, ...scope, status: 'OPEN', createdAt: { lt: dayAgo } },
         include: listInclude,
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.bilty.findMany({
         where: {
           tenantId,
+          ...scope,
           status: { in: [...MOVING] },
           ewayBillNumber: { not: null },
           ewayUpdatedAt: null,
@@ -546,6 +561,7 @@ export class LoadsService {
       this.prisma.bilty.findMany({
         where: {
           tenantId,
+          ...scope,
           mode: 'RAIL',
           status: 'LR_GENERATED',
           loadId: null,
@@ -556,7 +572,7 @@ export class LoadsService {
         take: 200,
       }),
       this.prisma.bilty.findMany({
-        where: { tenantId, status: 'ARRIVED_AT_DESTINATION' },
+        where: { tenantId, ...scope, status: 'ARRIVED_AT_DESTINATION' },
         select: {
           id: true,
           number: true,
@@ -611,8 +627,12 @@ export class LoadsService {
     db: Prisma.TransactionClient,
     tenantId: string,
     id: string,
+    branchIds: readonly string[] = [],
   ): Promise<LoadRow> {
-    const load = await db.load.findFirst({ where: { id, tenantId }, include: loadInclude });
+    const load = await db.load.findFirst({
+      where: { id, tenantId, ...branchScope(branchIds) },
+      include: loadInclude,
+    });
     if (!load) throw new NotFoundException('Load not found');
     return load;
   }

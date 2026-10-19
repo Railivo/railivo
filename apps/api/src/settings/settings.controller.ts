@@ -13,10 +13,9 @@ import {
   type ModeSettingDto,
   type ModeSettingInput,
   modeSettingInputSchema,
-  SETTINGS_EDITOR_ROLES,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SettingsService } from './settings.service';
 
@@ -32,7 +31,7 @@ export class SettingsController {
   }
 
   @Put('settings/company')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   updateProfile(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(companyProfileSchema)) body: CompanyProfileInput,
@@ -46,7 +45,7 @@ export class SettingsController {
   }
 
   @Put('settings/modes')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   updateMode(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(modeSettingInputSchema)) body: ModeSettingInput,
@@ -60,7 +59,7 @@ export class SettingsController {
   }
 
   @Post('settings/charge-types')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   createChargeType(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(chargeTypeInputSchema)) body: ChargeTypeInput,
@@ -69,7 +68,7 @@ export class SettingsController {
   }
 
   @Put('settings/charge-types/:id')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   updateChargeType(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,7 +79,7 @@ export class SettingsController {
 
   @Get('branches')
   listBranches(@CurrentUser() user: CurrentUserContext): Promise<BranchDto[]> {
-    return this.settings.listBranches(user.tenantId);
+    return this.settings.listBranches(user.tenantId, user.branchIds);
   }
 
   @Get('branches/:id')
@@ -92,7 +91,7 @@ export class SettingsController {
   }
 
   @Post('branches')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   createBranch(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(branchInputSchema)) body: BranchInput,
@@ -101,7 +100,7 @@ export class SettingsController {
   }
 
   @Put('branches/:id')
-  @Roles(...SETTINGS_EDITOR_ROLES)
+  @Can('settings:EDIT')
   updateBranch(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

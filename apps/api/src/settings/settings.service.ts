@@ -330,9 +330,10 @@ export class SettingsService {
 
   /* ----- Branches ----- */
 
-  async listBranches(tenantId: string): Promise<BranchDto[]> {
+  /** Branches, limited to the ones a branch-limited user may use. */
+  async listBranches(tenantId: string, branchIds: readonly string[] = []): Promise<BranchDto[]> {
     const branches = await this.prisma.branch.findMany({
-      where: { tenantId },
+      where: { tenantId, ...(branchIds.length ? { id: { in: [...branchIds] } } : {}) },
       orderBy: { code: 'asc' },
     });
     return branches.map(toBranchDto);

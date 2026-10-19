@@ -1,34 +1,42 @@
-import { ROLE_LABELS, type UserDto } from '@railivo/shared';
+import { type BranchDto, PERMISSION_AREAS, type UserDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Badge, LinkButton, NoPermission, PageHeader, Table, Td, Th } from '@/components/ui';
+import { Badge, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
-import { canEditSettings } from '../settings-editor';
+import { userCan } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'Users' };
 
 export default async function UsersPage() {
-  if (!(await canEditSettings())) {
-    return (
-      <>
-        <PageHeader title="Users" />
-        <NoPermission>Only admins can manage users.</NoPermission>
-      </>
-    );
-  }
-  const users = await adminFetch<UserDto[]>('/users');
+  const [users, branches, canEdit] = await Promise.all([
+    adminFetch<UserDto[]>('/users'),
+    adminFetch<BranchDto[]>('/branches'),
+    userCan('users', 'EDIT'),
+  ]);
+  const branchCode = new Map(branches.map((b) => [b.id, b.code]));
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-6xl">
       <PageHeader
         title="Users"
-        description="Staff and agent logins. Agents only see bilties at their own stations."
-        actions={<LinkButton href="/admin/settings/users/new">Add user</LinkButton>}
+        description={
+          <>
+            Staff and agent logins. What each person can do comes from their{' '}
+            <Link href="/admin/settings/roles" className="font-medium text-brand-700">
+              role
+            </Link>
+            , plus any changes made for them.
+          </>
+        }
+        actions={
+          canEdit ? <LinkButton href="/admin/settings/users/new">Add user</LinkButton> : null
+        }
       />
       <Table>
         <thead>
           <tr>
             <Th>Name</Th>
-            <Th>Roles</Th>
+            <Th>Role</Th>
+            <Th>Branches</Th>
             <Th>Agent</Th>
             <Th>Last login</Th>
             <Th>Status</Th>
@@ -36,36 +44,55 @@ export default async function UsersPage() {
           </tr>
         </thead>
         <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <Td>
-                <p className="font-medium text-slate-900">{u.name}</p>
-                <p className="text-xs text-slate-500">{u.email}</p>
-              </Td>
-              <Td>{u.roles.map((r) => ROLE_LABELS[r]).join(', ')}</Td>
-              <Td>{u.agent?.name ?? '–'}</Td>
-              <Td className="whitespace-nowrap">
-                {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-IN') : 'Never'}
-              </Td>
-              <Td>
-                {!u.isActive ? (
-                  <Badge>Inactive</Badge>
-                ) : u.mustChangePassword ? (
-                  <Badge tone="amber">Must set password</Badge>
-                ) : (
-                  <Badge tone="green">Active</Badge>
-                )}
-              </Td>
-              <Td className="text-right">
-                <Link
-                  href={`/admin/settings/users/${u.id}`}
-                  className="font-medium text-brand-700 hover:underline"
-                >
-                  Edit
-                </Link>
-              </Td>
-            </tr>
-          ))}
+          {users.map((u) => {
+            const customised = PERMISSION_AREAS.some((a) => u.permissionOverrides[a]);
+            return (
+              <tr key={u.id}>
+                <Td>
+                  <p className="font-medium text-slate-900">{u.name}</p>
+                  <p className="text-xs text-slate-500">{u.email}</p>
+                </Td>
+                <Td>
+                  {u.superAdmin ? (
+                    <Badge tone="blue">Super admin</Badge>
+                  ) : (
+                    (u.accessRole?.name ?? <span className="text-amber-700">No role</span>)
+                  )}
+                  {customised ? (
+                    <span className="block text-xs text-amber-700">Customised</span>
+                  ) : null}
+                </Td>
+                <Td className="font-mono text-xs">
+                  {u.agent
+                    ? '–'
+                    : u.branchIds.length
+                      ? u.branchIds.map((id) => branchCode.get(id) ?? '?').join(', ')
+                      : 'All'}
+                </Td>
+                <Td>{u.agent?.name ?? '–'}</Td>
+                <Td className="whitespace-nowrap">
+                  {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-IN') : 'Never'}
+                </Td>
+                <Td>
+                  {!u.isActive ? (
+                    <Badge>Inactive</Badge>
+                  ) : u.mustChangePassword ? (
+                    <Badge tone="amber">Must set password</Badge>
+                  ) : (
+                    <Badge tone="green">Active</Badge>
+                  )}
+                </Td>
+                <Td className="text-right">
+                  <Link
+                    href={`/admin/settings/users/${u.id}`}
+                    className="font-medium text-brand-700 hover:underline"
+                  >
+                    {canEdit ? 'Edit' : 'View'}
+                  </Link>
+                </Td>
+              </tr>
+            );
+          })}
         </tbody>
       </Table>
     </div>

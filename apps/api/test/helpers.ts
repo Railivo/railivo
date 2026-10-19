@@ -19,7 +19,7 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE "AuditLog", "Session", "BiltyEvent", "Load", "LoadSequence", "BiltyCharge", "Bilty", "BiltySequence", "Party",
       "ChargeType", "ModeSetting", "Branch", "CompanyProfile", "Rate", "Lease", "Leaseholder",
-      "AgentStation", "Agent", "Station", "City", "User", "Tenant" RESTART IDENTITY CASCADE`,
+      "AgentStation", "Agent", "Station", "City", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 
@@ -65,4 +65,17 @@ export async function loginAs(
       request(server).put(path).set('Authorization', `Bearer ${token}`).send(body),
     delete: (path: string) => request(server).delete(path).set('Authorization', `Bearer ${token}`),
   };
+}
+
+type Client = Awaited<ReturnType<typeof loginAs>>;
+
+/** Ids of the tenant's roles, by built-in key (ADMIN, OPS, ACCOUNTS, AGENT, WAREHOUSE_STAFF) and name. */
+export async function roleIds(client: Client): Promise<Record<string, string>> {
+  const res = await client.get('/roles');
+  if (res.status !== 200) throw new Error(`Listing roles failed: ${res.status}`);
+  const out: Record<string, string> = {};
+  for (const r of res.body as { id: string; name: string; builtInKey: string | null }[]) {
+    out[r.builtInKey ?? r.name] = r.id;
+  }
+  return out;
 }

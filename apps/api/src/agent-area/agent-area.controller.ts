@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
 import { AGENT_AREA_ROLES, type AgentAreaSummary } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
  */
 @Controller('agent')
 @Roles(...AGENT_AREA_ROLES)
+@Can('bilties:VIEW')
 export class AgentAreaController {
   constructor(private readonly prisma: PrismaService) {}
 

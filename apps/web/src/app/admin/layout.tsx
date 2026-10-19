@@ -1,4 +1,3 @@
-import { ROLE_LABELS } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireAdminUser } from '@/lib/session';
@@ -21,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             Admin
           </p>
         </div>
-        <AdminNav />
+        <AdminNav permissions={user.permissions} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -29,7 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="text-right">
             <p className="text-sm font-medium text-slate-900">{user.name}</p>
             <p className="text-xs text-slate-500">
-              {user.roles.map((role) => ROLE_LABELS[role]).join(', ')}
+              {user.roles.includes('SUPER_ADMIN') ? 'Super admin' : (user.roleName ?? 'No role')}
             </p>
           </div>
           <Link href="/account/password" className="text-sm text-slate-600 hover:text-slate-900">

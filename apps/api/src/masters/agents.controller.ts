@@ -4,15 +4,15 @@ import {
   type AgentDto,
   type AgentInput,
   agentInputSchema,
-  MASTER_EDITOR_ROLES,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AgentsService } from './agents.service';
 
 @Controller('agents')
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('masters:VIEW', 'bilties:EDIT', 'loads:VIEW')
 export class AgentsController {
   constructor(private readonly agents: AgentsService) {}
 
@@ -33,7 +33,7 @@ export class AgentsController {
   }
 
   @Post()
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(agentInputSchema)) body: AgentInput,
@@ -42,7 +42,7 @@ export class AgentsController {
   }
 
   @Put(':id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

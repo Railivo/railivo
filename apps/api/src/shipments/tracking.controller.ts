@@ -17,7 +17,7 @@ import {
   trackQuerySchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Public, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipmentEventsService } from './shipment-events.service';
@@ -34,6 +34,7 @@ export class TrackingController {
   /** The status history of one bilty, for the office. */
   @Get('bilties/:id/events')
   @Roles(...ADMIN_PANEL_ROLES)
+  @Can('bilties:VIEW')
   async biltyEvents(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

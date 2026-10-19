@@ -1,18 +1,18 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
-  MASTER_EDITOR_ROLES,
   type PartyDto,
   type PartyInput,
   partyInputSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PartiesService } from './parties.service';
 
 @Controller('parties')
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('parties:VIEW', 'bilties:EDIT')
 export class PartiesController {
   constructor(private readonly parties: PartiesService) {}
 
@@ -34,7 +34,7 @@ export class PartiesController {
   }
 
   @Post()
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('parties:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(partyInputSchema)) body: PartyInput,
@@ -43,7 +43,7 @@ export class PartiesController {
   }
 
   @Put(':id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('parties:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

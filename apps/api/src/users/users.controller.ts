@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import {
+  ADMIN_PANEL_ROLES,
   passwordResetSchema,
-  USER_ADMIN_ROLES,
   type UserCreateInput,
   type UserDto,
   type UserUpdateInput,
@@ -9,13 +9,14 @@ import {
   userUpdateSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { UsersService } from './users.service';
 
-/** Staff and agent accounts. Only admins manage them. */
+/** Staff and agent accounts (docs/PLAN.md section 9b). */
 @Controller('users')
-@Roles(...USER_ADMIN_ROLES)
+@Roles(...ADMIN_PANEL_ROLES)
+@Can('users:VIEW')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
@@ -33,6 +34,7 @@ export class UsersController {
   }
 
   @Post()
+  @Can('users:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(userCreateSchema)) body: UserCreateInput,
@@ -41,6 +43,7 @@ export class UsersController {
   }
 
   @Put(':id')
+  @Can('users:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -50,6 +53,7 @@ export class UsersController {
   }
 
   @Post(':id/reset-password')
+  @Can('users:EDIT')
   @HttpCode(200)
   resetPassword(
     @CurrentUser() user: CurrentUserContext,

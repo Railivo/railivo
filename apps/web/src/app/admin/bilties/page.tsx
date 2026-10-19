@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { EmptyState, LinkButton, PageHeader, SearchForm, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
+import { userCan } from '@/lib/session';
 import { StatusBadge } from './status-badge';
 
 export const metadata: Metadata = { title: 'Bilties' };
@@ -38,6 +39,7 @@ export default async function BiltiesPage({
 }: {
   searchParams: Promise<{ q?: string; mode?: string; status?: string }>;
 }) {
+  const canEdit = await userCan('bilties', 'EDIT');
   const { q, mode, status } = await searchParams;
   const query = new URLSearchParams();
   if (q) query.set('search', q);
@@ -51,7 +53,7 @@ export default async function BiltiesPage({
       <PageHeader
         title="Bilties"
         description="Lorry receipts / bilties for rail, road and air."
-        actions={<LinkButton href="/admin/bilties/new">New bilty</LinkButton>}
+        actions={canEdit ? <LinkButton href="/admin/bilties/new">New bilty</LinkButton> : null}
       />
       <SearchForm defaultValue={q} placeholder="Search bilty no., party, mobile or train no.">
         <select
