@@ -535,3 +535,22 @@ export interface BiltyListItem {
   paymentType: PaymentType;
   grandTotalPaise: number;
 }
+
+/** A bilty as an agent sees it: only from or to one of their stations. */
+export interface AgentBiltyItem extends BiltyListItem {
+  /** Leaves from one of the agent's stations. */
+  isOutgoing: boolean;
+  /** Arrives at one of the agent's stations. Both are true when the agent works both ends. */
+  isIncoming: boolean;
+  vehicleNumber: string | null;
+  consigneeMobile: string | null;
+  consignorMobile: string | null;
+  balancePaise: number;
+  deliveryType: DeliveryType;
+}
+
+export interface AgentAreaSummary {
+  agent: { id: string; name: string };
+  stations: { id: string; code: string; name: string }[];
+  bilties: AgentBiltyItem[];
+}

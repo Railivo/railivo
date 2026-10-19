@@ -17,12 +17,13 @@ const NAV: { label: string; href?: string; milestone?: number; group?: string }[
   { label: 'Branches', href: '/admin/settings/branches', group: 'Settings' },
   { label: 'Transport modes', href: '/admin/settings/modes', group: 'Settings' },
   { label: 'Charge types', href: '/admin/settings/charges', group: 'Settings' },
-  { label: 'Online booking', milestone: 2, group: 'Coming next' },
-  { label: 'Pickups', milestone: 3, group: 'Coming next' },
-  { label: 'Loads & rail movement', milestone: 4, group: 'Coming next' },
-  { label: 'Deliveries & exceptions', milestone: 5, group: 'Coming next' },
-  { label: 'Business clients', milestone: 8, group: 'Coming next' },
-  { label: 'Settlements', milestone: 9, group: 'Coming next' },
+  { label: 'Users', href: '/admin/settings/users', group: 'Settings' },
+  { label: 'Loads & tracking', milestone: 3, group: 'Coming next' },
+  { label: 'Deliveries & To Pay', milestone: 3, group: 'Coming next' },
+  { label: 'WhatsApp updates', milestone: 4, group: 'Coming next' },
+  { label: 'Online booking', milestone: 6, group: 'Coming next' },
+  { label: 'Pickups & Partner app', milestone: 7, group: 'Coming next' },
+  { label: 'Business clients & settlements', milestone: 9, group: 'Coming next' },
 ];
 
 function isActive(pathname: string, href: string) {

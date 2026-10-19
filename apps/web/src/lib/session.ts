@@ -1,5 +1,11 @@
 import 'server-only';
-import { ADMIN_PANEL_ROLES, type AuthTokens, type AuthUser, hasAnyRole } from '@railivo/shared';
+import {
+  ADMIN_PANEL_ROLES,
+  AGENT_AREA_ROLES,
+  type AuthTokens,
+  type AuthUser,
+  hasAnyRole,
+} from '@railivo/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
@@ -35,12 +41,20 @@ export function safeNextPath(next: string | null | undefined, fallback = '/admin
   return next;
 }
 
+/** Where a user lands after logging in, based on their roles. */
+export function homePathFor(user: AuthUser): string {
+  if (user.mustChangePassword) return '/account/password';
+  if (hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) return '/admin';
+  if (user.agentId && hasAnyRole(user.roles, AGENT_AREA_ROLES)) return '/agent';
+  return '/no-access';
+}
+
 /**
- * Returns the logged-in admin-panel user, or redirects to log in (or to /no-access for other roles).
- * An expired access token is renewed via /auth/refresh, then the user comes back to `returnTo`.
+ * Returns the logged-in user (any role), or redirects to log in. An expired access token is
+ * renewed via /auth/refresh, then the user comes back to `returnTo`.
  * Cached per request, so a layout and page can both call it with one API call.
  */
-export const requireAdminUser = cache(async (returnTo = '/admin') => {
+export const requireUser = cache(async (returnTo = '/admin') => {
   const store = await cookies();
   const accessToken = store.get(ACCESS_COOKIE)?.value;
   const hasRefresh = Boolean(store.get(REFRESH_COOKIE)?.value);
@@ -59,10 +73,24 @@ export const requireAdminUser = cache(async (returnTo = '/admin') => {
     }
     throw error;
   }
-
-  if (!hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) {
-    redirect('/no-access');
-  }
-
   return { user, accessToken };
+});
+
+/** The logged-in admin-panel user; anyone else is sent to their own area. */
+export const requireAdminUser = cache(async () => {
+  const session = await requireUser('/admin');
+  if (session.user.mustChangePassword || !hasAnyRole(session.user.roles, ADMIN_PANEL_ROLES)) {
+    redirect(homePathFor(session.user));
+  }
+  return session;
+});
+
+/** The logged-in agent or station-staff user; anyone else is sent to their own area. */
+export const requireAgentUser = cache(async () => {
+  const session = await requireUser('/agent');
+  const { user } = session;
+  if (user.mustChangePassword || !user.agentId || !hasAnyRole(user.roles, AGENT_AREA_ROLES)) {
+    redirect(homePathFor(user));
+  }
+  return session;
 });

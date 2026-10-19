@@ -32,6 +32,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               {user.roles.map((role) => ROLE_LABELS[role]).join(', ')}
             </p>
           </div>
+          <Link href="/account/password" className="text-sm text-slate-600 hover:text-slate-900">
+            Password
+          </Link>
           <form action={logoutAction}>
             <button
               type="submit"

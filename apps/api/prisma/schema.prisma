@@ -50,21 +50,26 @@ model Tenant {
 }
 
 model User {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @db.Uuid
-  name         String
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenantId           String    @db.Uuid
+  name               String
   /// Stored lowercase.
-  email        String?
+  email              String?
   /// E.164 format, e.g. +919876543210.
-  phone        String?
-  passwordHash String?
-  roles        Role[]
-  isActive     Boolean   @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  phone              String?
+  passwordHash       String?
+  roles              Role[]
+  isActive           Boolean   @default(true)
+  /// Set when an admin creates the account or resets the password; cleared when the user sets their own.
+  mustChangePassword Boolean   @default(false)
+  /// For agent and station-staff logins: the agent they work for. They only see that agent's stations.
+  agentId            String?   @db.Uuid
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  agent     Agent?     @relation(fields: [agentId], references: [id], onDelete: SetNull)
   sessions  Session[]
   auditLogs AuditLog[]
   bilties   Bilty[]
@@ -179,6 +184,7 @@ model Agent {
   tenant       Tenant         @relation(fields: [tenantId], references: [id])
   stations     AgentStation[]
   leaseholders Leaseholder[]
+  users        User[]
 
   @@index([tenantId, name])
 }

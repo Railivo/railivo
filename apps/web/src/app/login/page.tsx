@@ -18,8 +18,8 @@ export default async function LoginPage() {
           Railivo
         </Link>
         <div className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <h1 className="text-lg font-semibold text-slate-900">Staff login</h1>
-          <p className="mt-1 text-sm text-slate-500">Admin and operations team only.</p>
+          <h1 className="text-lg font-semibold text-slate-900">Staff and agent login</h1>
+          <p className="mt-1 text-sm text-slate-500">For Railivo staff and partner agents.</p>
           <div className="mt-6">
             <LoginForm />
           </div>

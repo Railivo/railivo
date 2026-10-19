@@ -1,7 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { AuthUser, LoginInput, LoginResponse } from '@railivo/shared';
+import type { AuthUser, ChangePasswordInput, LoginInput, LoginResponse } from '@railivo/shared';
 import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../common/request-meta';
 import type { User } from '../generated/prisma/client';
@@ -11,7 +17,7 @@ import {
   type AccessTokenPayload,
   REFRESH_TOKEN_TTL_SECONDS,
 } from './auth.types';
-import { verifyPassword } from './password';
+import { hashPassword, verifyPassword } from './password';
 
 /** A replaced refresh token used again within this window is treated as a harmless race, not theft. */
 const ROTATION_GRACE_MS = 10_000;
@@ -32,6 +38,8 @@ export function toAuthUser(user: User): AuthUser {
     email: user.email,
     phone: user.phone,
     roles: user.roles,
+    agentId: user.agentId,
+    mustChangePassword: user.mustChangePassword,
   };
 }
 
@@ -153,6 +161,48 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.isActive) throw new UnauthorizedException();
     return toAuthUser(user);
+  }
+
+  /**
+   * Changes the caller's own password. Every existing session ends (so a leaked old login
+   * stops working) and the caller gets a fresh session.
+   */
+  async changePassword(
+    userId: string,
+    input: ChangePasswordInput,
+    meta: RequestMeta,
+  ): Promise<LoginResponse> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user?.isActive) throw new UnauthorizedException();
+    if (!(await verifyPassword(user.passwordHash, input.currentPassword))) {
+      throw new BadRequestException('Your current password is not correct');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date(), revokedReason: 'LOGOUT' },
+      });
+      const saved = await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: await hashPassword(input.newPassword), mustChangePassword: false },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: userId,
+          action: 'auth.password_changed',
+          entityType: 'User',
+          entityId: userId,
+          ip: meta.ip,
+        },
+        tx,
+      );
+      return saved;
+    });
+
+    const tokens = await this.startSession(updated, meta);
+    return { ...tokens, user: toAuthUser(updated) };
   }
 
   /** Failed logins since the later of the lockout window start and the last successful login. */
