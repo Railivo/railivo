@@ -1,4 +1,10 @@
-import { can, formatInr, type InvoiceDto, PAYMENT_MODE_LABELS } from '@railivo/shared';
+import {
+  can,
+  formatInr,
+  type InvoiceDto,
+  PAYMENT_MODE_LABELS,
+  PAYMENT_TYPE_LABELS,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -29,6 +35,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     throw error;
   });
   const t = inv.totals;
+  const alreadyPaid = Math.max(0, t.grandTotalPaise - t.advancePaise - t.billedPaise);
   const canPay =
     can(user.permissions, 'deliveries', 'EDIT') && inv.status !== 'CANCELLED' && t.duePaise > 0;
   const canCancel =
@@ -94,6 +101,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <Th>Bilty no.</Th>
                 <Th>Date</Th>
                 <Th>Route</Th>
+                <Th>Payment</Th>
                 <Th className="text-right">Taxable</Th>
                 <Th className="text-right">GST</Th>
                 <Th className="text-right">Billed</Th>
@@ -113,6 +121,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   </Td>
                   <Td>{formatDay(l.biltyDate)}</Td>
                   <Td className="text-xs">{l.route}</Td>
+                  <Td className="text-xs">{PAYMENT_TYPE_LABELS[l.paymentType]}</Td>
                   <Td className="text-right tabular-nums">{formatInr(l.subtotalPaise)}</Td>
                   <Td className="text-right tabular-nums">{formatInr(l.totalTaxPaise)}</Td>
                   <Td className="text-right tabular-nums">{formatInr(l.billedPaise)}</Td>
@@ -133,6 +142,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <Row label="Total of bilties">{formatInr(t.grandTotalPaise)}</Row>
               {t.advancePaise ? (
                 <Row label="Advance received at booking">− {formatInr(t.advancePaise)}</Row>
+              ) : null}
+              {alreadyPaid ? (
+                <Row label="Already paid before this bill">− {formatInr(alreadyPaid)}</Row>
               ) : null}
               <Row label="Billed">
                 <strong>{formatInr(t.billedPaise)}</strong>

@@ -1,6 +1,6 @@
 'use client';
 
-import { type BillableBilty, formatInr } from '@railivo/shared';
+import { type BillableBilty, formatInr, PAYMENT_TYPE_LABELS } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { BiltyChecklist } from '@/components/action-forms';
@@ -15,12 +15,15 @@ export function InvoiceForm({
   from,
   to,
   bilties,
+  credit,
 }: {
   branchId: string;
   partyId: string;
   from: string;
   to: string;
   bilties: BillableBilty[];
+  /** A credit customer's bill usually takes the whole period; anyone else ticks what they need. */
+  credit: boolean;
 }) {
   const [state, action] = useActionState<FormState, FormData>(createInvoiceAction, {});
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -36,11 +39,11 @@ export function InvoiceForm({
       <Card className="space-y-3 p-5">
         <FormAlert state={state} />
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Unbilled TBB bilties ({bilties.length} · {formatInr(total)} due)
+          Bilties not on a bill ({bilties.length} · {formatInr(total)} still due)
         </h2>
         <BiltyChecklist
           rows={bilties}
-          defaultChecked
+          defaultChecked={credit}
           render={(row) => {
             const b = byId.get(row.id) as BillableBilty;
             return (
@@ -52,10 +55,17 @@ export function InvoiceForm({
                       day: 'numeric',
                       month: 'short',
                     })}{' '}
-                    · {b.route} · {b.packages} pkg
+                    · {b.route} · {b.packages} pkg · {PAYMENT_TYPE_LABELS[b.paymentType]}
                   </span>
                 </span>
-                <span className="tabular-nums font-medium">{formatInr(b.duePaise)}</span>
+                <span className="text-right tabular-nums font-medium">
+                  {formatInr(b.grandTotalPaise)}
+                  <span
+                    className={`block text-xs font-normal ${b.duePaise ? 'text-amber-700' : 'text-green-700'}`}
+                  >
+                    {b.duePaise ? `${formatInr(b.duePaise)} due` : 'Paid'}
+                  </span>
+                </span>
               </span>
             );
           }}
@@ -86,7 +96,7 @@ export function InvoiceForm({
           <div className="flex flex-col gap-2">
             <SubmitButton
               pendingText="Making the bill…"
-              hint="Gives the bill the next number for this branch and year and marks the ticked bilties as billed, so they can't be billed twice."
+              hint="Gives the bill the next number for this branch and year and marks the ticked bilties as billed, so they can't be billed twice. Bilties already paid show as paid on the bill."
             >
               Make bill
             </SubmitButton>

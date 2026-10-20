@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import type { PaymentType } from './bilty';
 import { PAYMENT_MODES, type PaymentMode } from './delivery';
 
-/** Bills to credit (TBB) customers, covering their bilties for a period (docs/PLAN.md 5.11). */
+/**
+ * GST bills to customers for one or more of their bilties (docs/PLAN.md 5.11): a consolidated bill
+ * for a credit (TBB) customer's period, or an invoice for Paid or To Pay bilties on request.
+ */
 
 export const INVOICE_STATUSES = ['ISSUED', 'PART_PAID', 'PAID', 'CANCELLED'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
@@ -21,7 +25,7 @@ const paise = z.number().int().min(0).max(100_000_000_00);
 export const invoiceInputSchema = z
   .object({
     branchId: z.uuid('Choose a branch'),
-    partyId: z.uuid('Choose the credit customer'),
+    partyId: z.uuid('Choose the customer'),
     invoiceDate: z.iso.date('Enter the bill date'),
     periodFrom: z.iso.date(),
     periodTo: z.iso.date(),
@@ -51,13 +55,16 @@ export const invoiceCancelSchema = z.object({
   reason: z.string().trim().min(3, 'Give a reason').max(300),
 });
 
-/** A TBB bilty that can go on a bill. */
+/** A bilty that can go on a bill: not billed yet, and billed to this customer. */
 export interface BillableBilty {
   id: string;
   number: string;
   biltyDate: string;
   route: string;
   packages: number;
+  paymentType: PaymentType;
+  /** The bilty total, with GST. */
+  grandTotalPaise: number;
   /** Still to be paid on the bilty. */
   duePaise: number;
 }
@@ -70,6 +77,7 @@ export interface InvoiceLineDto {
   consignorName: string;
   consigneeName: string;
   packages: number;
+  paymentType: PaymentType;
   chargeableWeightGrams: number;
   /** The bilty's taxable value, tax and total, as stored on it. */
   subtotalPaise: number;
@@ -147,6 +155,8 @@ export function invoiceStatusFor(
   billedPaise: number,
   receivedPaise: number,
 ): Exclude<InvoiceStatus, 'CANCELLED'> {
+  // A bill for bilties that were already paid is settled from the start.
+  if (billedPaise <= 0) return 'PAID';
   if (receivedPaise <= 0) return 'ISSUED';
   return receivedPaise >= billedPaise ? 'PAID' : 'PART_PAID';
 }
