@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
-  RATE_EDITOR_ROLES,
   type RateDto,
   type RateImportInput,
   type RateImportPreview,
@@ -23,12 +22,13 @@ import {
   rateQuoteQuerySchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { RatesService } from './rates.service';
 
 @Controller('rates')
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('rates:VIEW', 'bilties:EDIT')
 export class RatesController {
   constructor(private readonly rates: RatesService) {}
 
@@ -61,7 +61,7 @@ export class RatesController {
   }
 
   @Post()
-  @Roles(...RATE_EDITOR_ROLES)
+  @Can('rates:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(rateInputSchema)) body: RateInput,
@@ -70,7 +70,7 @@ export class RatesController {
   }
 
   @Put(':id')
-  @Roles(...RATE_EDITOR_ROLES)
+  @Can('rates:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,7 +80,7 @@ export class RatesController {
   }
 
   @Post('import/preview')
-  @Roles(...RATE_EDITOR_ROLES)
+  @Can('rates:FULL')
   @HttpCode(200)
   previewImport(
     @CurrentUser() user: CurrentUserContext,
@@ -90,7 +90,7 @@ export class RatesController {
   }
 
   @Post('import')
-  @Roles(...RATE_EDITOR_ROLES)
+  @Can('rates:FULL')
   @HttpCode(200)
   applyImport(
     @CurrentUser() user: CurrentUserContext,

@@ -5,6 +5,7 @@ import { EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { formatDay } from '@/lib/dates';
+import { userCan } from '@/lib/session';
 import { LoadStatusBadge } from './status-badge';
 
 export const metadata: Metadata = { title: 'Loads' };
@@ -14,6 +15,7 @@ export default async function LoadsPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
+  const canEdit = await userCan('loads', 'EDIT');
   const { status } = await searchParams;
   const loads = await adminFetch<LoadListItem[]>(
     `/loads${status ? `?status=${encodeURIComponent(status)}` : ''}`,
@@ -39,7 +41,7 @@ export default async function LoadsPage({
       <PageHeader
         title="Loads"
         description="Bilties grouped onto a train: loading, transit and arrival."
-        actions={<LinkButton href="/admin/loads/new">New load</LinkButton>}
+        actions={canEdit ? <LinkButton href="/admin/loads/new">New load</LinkButton> : null}
       />
       <div className="mb-4 flex flex-wrap gap-2">
         {filter(undefined, 'All')}

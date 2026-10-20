@@ -1,13 +1,12 @@
 import {
-  BILTY_CANCEL_ROLES,
   BILTY_EDITABLE_STATUSES,
   type BiltyDto,
   type BiltyEventDto,
+  can,
   canTransition,
   DELIVERY_TYPE_LABELS,
   formatGstRate,
   formatInr,
-  hasAnyRole,
   PAYMENT_TYPE_LABELS,
   SHIPMENT_STATUS_LABELS,
   stateByCode,
@@ -72,9 +71,10 @@ export default async function BiltyPage({
     adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
   ]);
   const t = bilty.totals;
-  const canEdit = BILTY_EDITABLE_STATUSES.includes(bilty.status);
+  const canEdit =
+    can(user.permissions, 'bilties', 'EDIT') && BILTY_EDITABLE_STATUSES.includes(bilty.status);
   const canCancel =
-    hasAnyRole(user.roles, BILTY_CANCEL_ROLES) && canTransition(bilty.status, 'CANCELLED');
+    can(user.permissions, 'bilties', 'FULL') && canTransition(bilty.status, 'CANCELLED');
   const half = formatGstRate(bilty.gstRateBps / 2);
 
   return (

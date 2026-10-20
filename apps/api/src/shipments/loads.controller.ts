@@ -13,7 +13,6 @@ import {
 import {
   ADMIN_PANEL_ROLES,
   AGENT_AREA_ROLES,
-  BILTY_EDITOR_ROLES,
   ewayUpdatedSchema,
   LOAD_STATUSES,
   type LoadDto,
@@ -28,13 +27,14 @@ import {
   statusNoteSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { LoadsService } from './loads.service';
 
 /** Loads managed from the office (admin panel). */
 @Controller()
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('loads:VIEW')
 export class LoadsController {
   constructor(private readonly loads: LoadsService) {}
 
@@ -44,7 +44,7 @@ export class LoadsController {
     @Query('status') status?: string,
   ): Promise<LoadListItem[]> {
     const valid = LOAD_STATUSES.includes(status as LoadStatus) ? (status as LoadStatus) : undefined;
-    return this.loads.list(user.tenantId, valid);
+    return this.loads.list(user.tenantId, valid, user.branchIds);
   }
 
   @Get('loads/:id')
@@ -52,16 +52,17 @@ export class LoadsController {
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<LoadDto> {
-    return this.loads.get(user.tenantId, id);
+    return this.loads.get(user.tenantId, id, user.branchIds);
   }
 
   @Get('loads/:id/eligible-bilties')
+  @Can('loads:EDIT')
   eligible(@CurrentUser() user: CurrentUserContext, @Param('id', ParseUUIDPipe) id: string) {
-    return this.loads.eligibleBilties(user.tenantId, id);
+    return this.loads.eligibleBilties(user.tenantId, id, user.branchIds);
   }
 
   @Post('loads')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(loadInputSchema)) body: LoadInput,
@@ -70,7 +71,7 @@ export class LoadsController {
   }
 
   @Put('loads/:id')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,7 +81,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/bilties')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(200)
   addBilties(
     @CurrentUser() user: CurrentUserContext,
@@ -91,7 +92,7 @@ export class LoadsController {
   }
 
   @Delete('loads/:id/bilties/:biltyId')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   removeBilty(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -101,7 +102,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/cancel')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:FULL')
   @HttpCode(200)
   cancel(
     @CurrentUser() user: CurrentUserContext,
@@ -111,7 +112,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/loaded')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(200)
   loaded(
     @CurrentUser() user: CurrentUserContext,
@@ -122,7 +123,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/departed')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(200)
   departed(
     @CurrentUser() user: CurrentUserContext,
@@ -133,7 +134,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/arrived')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(200)
   arrived(
     @CurrentUser() user: CurrentUserContext,
@@ -144,7 +145,7 @@ export class LoadsController {
   }
 
   @Post('loads/:id/receive')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(200)
   receive(
     @CurrentUser() user: CurrentUserContext,
@@ -155,7 +156,7 @@ export class LoadsController {
   }
 
   @Post('bilties/eway-updated')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('loads:EDIT')
   @HttpCode(204)
   async ewayUpdated(
     @CurrentUser() user: CurrentUserContext,
@@ -165,14 +166,16 @@ export class LoadsController {
   }
 
   @Get('tasks')
+  @Can('tasks:VIEW')
   tasks(@CurrentUser() user: CurrentUserContext): Promise<OpsTasks> {
-    return this.loads.tasks(user.tenantId);
+    return this.loads.tasks(user.tenantId, user.branchIds);
   }
 }
 
 /** What agents can do with loads at their stations, from the agent area. */
 @Controller('agent/loads')
 @Roles(...AGENT_AREA_ROLES)
+@Can('loads:VIEW')
 export class AgentLoadsController {
   constructor(private readonly loads: LoadsService) {}
 
@@ -190,6 +193,7 @@ export class AgentLoadsController {
   }
 
   @Post(':id/loaded')
+  @Can('loads:EDIT')
   @HttpCode(200)
   loaded(
     @CurrentUser() user: CurrentUserContext,
@@ -200,6 +204,7 @@ export class AgentLoadsController {
   }
 
   @Post(':id/arrived')
+  @Can('loads:EDIT')
   @HttpCode(200)
   arrived(
     @CurrentUser() user: CurrentUserContext,
@@ -210,6 +215,7 @@ export class AgentLoadsController {
   }
 
   @Post(':id/receive')
+  @Can('loads:EDIT')
   @HttpCode(200)
   receive(
     @CurrentUser() user: CurrentUserContext,

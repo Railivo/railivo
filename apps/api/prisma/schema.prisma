@@ -47,35 +47,72 @@ model Tenant {
   chargeTypes    ChargeType[]
   parties        Party[]
   bilties        Bilty[]
+  accessRoles    AccessRole[]
 }
 
 model User {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  tenantId           String    @db.Uuid
-  name               String
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  tenantId            String    @db.Uuid
+  name                String
   /// Stored lowercase.
-  email              String?
+  email               String?
   /// E.164 format, e.g. +919876543210.
-  phone              String?
-  passwordHash       String?
-  roles              Role[]
-  isActive           Boolean   @default(true)
+  phone               String?
+  passwordHash        String?
+  roles               Role[]
+  isActive            Boolean   @default(true)
   /// Set when an admin creates the account or resets the password; cleared when the user sets their own.
-  mustChangePassword Boolean   @default(false)
+  mustChangePassword  Boolean   @default(false)
   /// For agent and station-staff logins: the agent they work for. They only see that agent's stations.
-  agentId            String?   @db.Uuid
-  lastLoginAt        DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  agentId             String?   @db.Uuid
+  /// What they can do (docs/PLAN.md section 9b). Null for super admins, and for users from before
+  /// roles were editable until their next login links them to the matching built-in role.
+  accessRoleId        String?   @db.Uuid
+  /// Areas where this user differs from their role: { "rates": "EDIT" }.
+  permissionOverrides Json      @default("{}")
+  /// Branches this user is limited to. Empty means all branches.
+  branchIds           String[]  @default([]) @db.Uuid
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  agent     Agent?     @relation(fields: [agentId], references: [id], onDelete: SetNull)
-  sessions  Session[]
-  auditLogs AuditLog[]
-  bilties   Bilty[]
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  agent      Agent?      @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  accessRole AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
+  sessions   Session[]
+  auditLogs  AuditLog[]
+  bilties    Bilty[]
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
+}
+
+enum RoleKind {
+  /// Office staff, using the admin panel.
+  STAFF
+  /// Agents and station staff, using the agent area.
+  AGENT
+}
+
+/// An editable set of permissions given to users (docs/PLAN.md section 9b).
+model AccessRole {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  description String?
+  kind        RoleKind
+  /// Set for the roles every tenant starts with (ADMIN, OPS, ACCOUNTS, AGENT, WAREHOUSE_STAFF).
+  builtInKey  String?
+  /// { "bilties": "EDIT", ... } for every area in packages/shared/src/permissions.ts.
+  permissions Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  users  User[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, builtInKey])
 }
 
 enum SessionEndReason {

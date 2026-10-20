@@ -1,8 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
-  BILTY_CANCEL_ROLES,
-  BILTY_EDITOR_ROLES,
   type BiltyDto,
   type BiltyInput,
   type BiltyListItem,
@@ -14,7 +12,7 @@ import {
   type TransportMode,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { BiltiesService } from './bilties.service';
 
@@ -22,6 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 @Controller('bilties')
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('bilties:VIEW')
 export class BiltiesController {
   constructor(private readonly bilties: BiltiesService) {}
 
@@ -34,15 +33,19 @@ export class BiltiesController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ): Promise<BiltyListItem[]> {
-    return this.bilties.list(user.tenantId, {
-      search,
-      status: SHIPMENT_STATUSES.includes(status as ShipmentStatus)
-        ? (status as ShipmentStatus)
-        : undefined,
-      mode: TRANSPORT_MODES.includes(mode as TransportMode) ? (mode as TransportMode) : undefined,
-      from: from && DATE.test(from) ? from : undefined,
-      to: to && DATE.test(to) ? to : undefined,
-    });
+    return this.bilties.list(
+      user.tenantId,
+      {
+        search,
+        status: SHIPMENT_STATUSES.includes(status as ShipmentStatus)
+          ? (status as ShipmentStatus)
+          : undefined,
+        mode: TRANSPORT_MODES.includes(mode as TransportMode) ? (mode as TransportMode) : undefined,
+        from: from && DATE.test(from) ? from : undefined,
+        to: to && DATE.test(to) ? to : undefined,
+      },
+      user.branchIds,
+    );
   }
 
   @Get(':id')
@@ -50,11 +53,11 @@ export class BiltiesController {
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<BiltyDto> {
-    return this.bilties.get(user.tenantId, id);
+    return this.bilties.get(user.tenantId, id, user.branchIds);
   }
 
   @Post()
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('bilties:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(biltyInputSchema)) body: BiltyInput,
@@ -63,7 +66,7 @@ export class BiltiesController {
   }
 
   @Put(':id')
-  @Roles(...BILTY_EDITOR_ROLES)
+  @Can('bilties:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -73,7 +76,7 @@ export class BiltiesController {
   }
 
   @Post(':id/cancel')
-  @Roles(...BILTY_CANCEL_ROLES)
+  @Can('bilties:FULL')
   cancel(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

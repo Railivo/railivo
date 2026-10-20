@@ -1,10 +1,13 @@
 import 'server-only';
 import {
+  type AccessLevel,
   ADMIN_PANEL_ROLES,
   AGENT_AREA_ROLES,
   type AuthTokens,
   type AuthUser,
+  can,
   hasAnyRole,
+  type PermissionArea,
 } from '@railivo/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -94,3 +97,21 @@ export const requireAgentUser = cache(async () => {
   }
   return session;
 });
+
+/** Whether the logged-in admin-panel user has `level` access to `area` (docs/PLAN.md 9b). */
+export async function userCan(area: PermissionArea, level: AccessLevel = 'VIEW') {
+  const { user } = await requireAdminUser();
+  return can(user.permissions, area, level);
+}
+
+/**
+ * For layouts and pages: the admin-panel user, if they have at least one of the given
+ * permissions; anyone else sees the no-access page. The API checks again on every call.
+ */
+export async function requirePermission(...checks: [PermissionArea, AccessLevel][]) {
+  const session = await requireAdminUser();
+  if (!checks.some(([area, level]) => can(session.user.permissions, area, level))) {
+    redirect(`/admin/denied?area=${checks[0]?.[0] ?? ''}`);
+  }
+  return session;
+}

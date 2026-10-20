@@ -1,18 +1,18 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
-  MASTER_EDITOR_ROLES,
   type StationDto,
   type StationInput,
   stationInputSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { StationsService } from './stations.service';
 
 @Controller('stations')
 @Roles(...ADMIN_PANEL_ROLES)
+@Can('masters:VIEW', 'bilties:EDIT', 'loads:VIEW')
 export class StationsController {
   constructor(private readonly stations: StationsService) {}
 
@@ -33,7 +33,7 @@ export class StationsController {
   }
 
   @Post()
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   create(
     @CurrentUser() user: CurrentUserContext,
     @Body(new ZodValidationPipe(stationInputSchema)) body: StationInput,
@@ -42,7 +42,7 @@ export class StationsController {
   }
 
   @Put(':id')
-  @Roles(...MASTER_EDITOR_ROLES)
+  @Can('masters:EDIT')
   update(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,

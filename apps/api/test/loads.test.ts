@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { createTestApp, loginAs, resetDatabase } from './helpers';
+import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
 
 const NAAD_GSTIN = '24HNBPK4914G2Z4';
 
@@ -59,6 +59,7 @@ beforeEach(async () => {
     });
   }
   agents = {};
+  const roles = await roleIds(admin);
   for (const code of ['RJT', 'HWH', 'DEE']) {
     agents[code] = (
       await admin.post('/agents', {
@@ -70,7 +71,7 @@ beforeEach(async () => {
     await admin.post('/users', {
       name: `${code} Agent Login`,
       email: `${code.toLowerCase()}@naad.example`,
-      roles: ['AGENT'],
+      accessRoleId: roles.AGENT,
       agentId: agents[code],
       password: 'temporary-123',
     });

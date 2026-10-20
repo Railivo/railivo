@@ -1,31 +1,18 @@
-import type { AgentDto } from '@railivo/shared';
 import type { Metadata } from 'next';
-import { NoPermission, PageHeader } from '@/components/ui';
-import { adminFetch } from '@/lib/admin';
-import { requireAdminUser } from '@/lib/session';
-import { canEditSettings } from '../../settings-editor';
+import { PageHeader } from '@/components/ui';
+import { requirePermission } from '@/lib/session';
+import { loadUserFormData } from '../form-data';
 import { UserForm } from '../user-form';
 
 export const metadata: Metadata = { title: 'Add user' };
 
 export default async function NewUserPage() {
-  const back = { href: '/admin/settings/users', label: 'Users' };
-  if (!(await canEditSettings())) {
-    return (
-      <>
-        <PageHeader title="Add user" back={back} />
-        <NoPermission>Only admins can add users.</NoPermission>
-      </>
-    );
-  }
-  const [{ user }, agents] = await Promise.all([
-    requireAdminUser(),
-    adminFetch<AgentDto[]>('/agents'),
-  ]);
+  await requirePermission(['users', 'EDIT']);
+  const data = await loadUserFormData();
   return (
     <>
-      <PageHeader title="Add user" back={back} />
-      <UserForm agents={agents} canGrantSuperAdmin={user.roles.includes('SUPER_ADMIN')} />
+      <PageHeader title="Add user" back={{ href: '/admin/settings/users', label: 'Users' }} />
+      <UserForm {...data} />
     </>
   );
 }

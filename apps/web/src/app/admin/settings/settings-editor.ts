@@ -1,9 +1,7 @@
 import 'server-only';
-import { hasAnyRole, SETTINGS_EDITOR_ROLES } from '@railivo/shared';
-import { requireAdminUser } from '@/lib/session';
+import { userCan } from '@/lib/session';
 
-/** Only admins can change settings; operations staff can view them. */
+/** Changing company settings, branches, modes and charges needs settings:EDIT (docs/PLAN.md 9b). */
 export async function canEditSettings(): Promise<boolean> {
-  const { user } = await requireAdminUser();
-  return hasAnyRole(user.roles, SETTINGS_EDITOR_ROLES);
+  return userCan('settings', 'EDIT');
 }

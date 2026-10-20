@@ -1,10 +1,14 @@
-import type { Role } from '@railivo/shared';
+import type { Permissions, Role } from '@railivo/shared';
 
 /** Claims inside the access token. */
 export interface AccessTokenPayload {
   sub: string;
   tid: string;
   roles: Role[];
+  /** What the user can do in each area (role plus overrides), worked out at login and refresh. */
+  perms: Permissions;
+  /** Branches the user is limited to; empty means all. */
+  br: string[];
 }
 
 /** The logged-in user attached to each authenticated request. */
@@ -12,6 +16,9 @@ export interface CurrentUserContext {
   userId: string;
   tenantId: string;
   roles: Role[];
+  permissions: Permissions;
+  /** Branches the user is limited to; empty means all branches. */
+  branchIds: string[];
 }
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;

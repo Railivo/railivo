@@ -7,10 +7,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { hasAnyRole, type Role } from '@railivo/shared';
+import { type AccessLevel, can, hasAnyRole, type PermissionArea, type Role } from '@railivo/shared';
 import type { Request } from 'express';
 import type { AccessTokenPayload, CurrentUserContext } from './auth.types';
-import { IS_PUBLIC_KEY, ROLES_KEY } from './decorators';
+import { IS_PUBLIC_KEY, PERMISSIONS_KEY, type PermissionCheck, ROLES_KEY } from './decorators';
 
 type AuthedRequest = Request & { user?: CurrentUserContext };
 
@@ -37,7 +37,15 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwt.verifyAsync<AccessTokenPayload>(token);
-      request.user = { userId: payload.sub, tenantId: payload.tid, roles: payload.roles };
+      // Tokens from before permissions existed carry none; the client must refresh.
+      if (!payload.perms) throw new UnauthorizedException();
+      request.user = {
+        userId: payload.sub,
+        tenantId: payload.tid,
+        roles: payload.roles,
+        permissions: payload.perms,
+        branchIds: payload.br ?? [],
+      };
       return true;
     } catch {
       throw new UnauthorizedException();
@@ -61,6 +69,28 @@ export class RolesGuard implements CanActivate {
     if (!user || !hasAnyRole(user.roles, required)) {
       throw new ForbiddenException();
     }
+    return true;
+  }
+}
+
+/** Applied to every route after RolesGuard. Enforces @Can(...) when present. */
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const checks = this.reflector.getAllAndOverride<PermissionCheck[] | undefined>(
+      PERMISSIONS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!checks?.length) return true;
+
+    const user = context.switchToHttp().getRequest<AuthedRequest>().user;
+    const allowed = checks.some((check) => {
+      const [area, level] = check.split(':') as [PermissionArea, AccessLevel];
+      return can(user?.permissions, area, level);
+    });
+    if (!allowed) throw new ForbiddenException("You don't have permission to do this");
     return true;
   }
 }
