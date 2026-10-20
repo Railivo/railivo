@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BiltyCopy, upiQrSvg } from '@/components/bilty-copy';
 import { Logo } from '@/components/brand';
+import { QuotationDoc } from '@/components/quotation-doc';
 import { formatKg } from '@/lib/amounts';
 import { ApiError, apiFetch } from '@/lib/api';
 import { count } from '@/lib/text';
@@ -68,9 +69,11 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
               {company.brandName ?? company.legalName}
             </p>
             <p className="text-xs text-slate-500">
-              {load
-                ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
-                : `Bilty ${bilties[0]?.number}`}{' '}
+              {data.quotation
+                ? `Quotation ${data.quotation.number}`
+                : load
+                  ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
+                  : `Bilty ${bilties[0]?.number}`}{' '}
               · link works until{' '}
               {new Date(data.expiresAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
             </p>
@@ -80,6 +83,13 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
       </header>
 
       <div className="space-y-6 py-6 print:space-y-0 print:py-0">
+        {data.quotation ? (
+          <QuotationDoc
+            q={data.quotation}
+            company={company}
+            branch={data.branches.find((b) => b.id === data.quotation?.branch.id)}
+          />
+        ) : null}
         {load ? (
           <section className="share-manifest mx-auto w-full max-w-[200mm] bg-white p-[6mm] text-[10.5px] leading-snug text-black">
             <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-1.5">

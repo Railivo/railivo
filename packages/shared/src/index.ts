@@ -13,6 +13,7 @@ export * from './masters';
 export * from './money';
 export * from './numbering';
 export * from './permissions';
+export * from './quotations';
 export * from './rate-chart';
 export * from './reports';
 export * from './roles';

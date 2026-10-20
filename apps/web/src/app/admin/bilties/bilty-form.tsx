@@ -169,7 +169,7 @@ const PAYMENT_HINTS: Record<PaymentType, string> = {
 
 /* ---------- parties ---------- */
 
-interface PartyState {
+export interface PartyState {
   partyId: string | null;
   name: string;
   address: string;
@@ -316,7 +316,48 @@ export interface BiltyFormProps {
   roundOff?: boolean;
   /** A new bilty starts as a copy of this one ("New bilty like this"). */
   template?: BiltyDto;
+  /** A new bilty made from an accepted quotation route, at its agreed rate. */
+  quoted?: QuotedRate;
 }
+
+/** The agreed rate of one quotation route (docs/PLAN.md 5.11). */
+export interface QuotedRate {
+  lineId: string;
+  number: string;
+  branchId: string;
+  mode: TransportMode;
+  rateBasis: RateBasis;
+  originStationId: string | null;
+  destinationStationId: string | null;
+  originCity: string;
+  destinationCity: string;
+  ratePerKgPaise: number | null;
+  minChargePaise: number | null;
+  fixedAmountPaise: number | null;
+  /** The customer, who becomes the consignor. */
+  customer?: PartyState;
+}
+
+/** On an edit, the bilty's own numbers are the agreed rate it was booked at. */
+function quotedFromBilty(b: BiltyDto): QuotedRate | undefined {
+  if (!b.quotation?.lineId) return undefined;
+  return {
+    lineId: b.quotation.lineId,
+    number: b.quotation.number,
+    branchId: b.branch.id,
+    mode: b.mode,
+    rateBasis: b.rateBasis,
+    originStationId: b.originStation?.id ?? null,
+    destinationStationId: b.destinationStation?.id ?? null,
+    originCity: b.originCity,
+    destinationCity: b.destinationCity,
+    ratePerKgPaise: b.ratePerKgPaise,
+    minChargePaise: b.minChargePaise,
+    fixedAmountPaise: b.fixedAmountPaise,
+  };
+}
+
+const sameCity = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const NO_FIELDS: CustomFieldDto[] = [];
 
@@ -332,9 +373,13 @@ export function BiltyForm({
   customFieldDefs = NO_FIELDS,
   roundOff = false,
   template,
+  quoted,
 }: BiltyFormProps) {
   // Editing uses the bilty; a copy starts from the template, but never its number, dates or money.
   const src = bilty ?? template;
+  const quote = bilty ? quotedFromBilty(bilty) : quoted;
+  // A new bilty from a quotation starts on its route; an edit keeps what was saved.
+  const q = src ? undefined : quoted;
   // Stations added from this form join the list straight away.
   const [stationList, setStationList] = useState(stations);
   const editing = Boolean(bilty);
@@ -345,22 +390,40 @@ export function BiltyForm({
   );
   const errors = state.fieldErrors ?? {};
 
-  const [branchId, setBranchId] = useState(src?.branch.id ?? branches[0]?.id ?? '');
-  const [mode, setMode] = useState<TransportMode>(src?.mode ?? enabledModes[0]?.mode ?? 'RAIL');
+  const [branchId, setBranchId] = useState(src?.branch.id ?? q?.branchId ?? branches[0]?.id ?? '');
+  const [mode, setMode] = useState<TransportMode>(
+    src?.mode ?? q?.mode ?? enabledModes[0]?.mode ?? 'RAIL',
+  );
   const [biltyDate, setBiltyDate] = useState(
     bilty?.biltyDate ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
   );
-  const [originStationId, setOriginStationId] = useState(src?.originStation?.id ?? '');
-  const [destinationStationId, setDestinationStationId] = useState(
-    src?.destinationStation?.id ?? '',
+  const [originStationId, setOriginStationId] = useState(
+    src?.originStation?.id ?? q?.originStationId ?? '',
   );
-  const [originCity, setOriginCity] = useState(src?.mode !== 'RAIL' ? (src?.originCity ?? '') : '');
+  const [destinationStationId, setDestinationStationId] = useState(
+    src?.destinationStation?.id ?? q?.destinationStationId ?? '',
+  );
+  const [originCity, setOriginCity] = useState(
+    src
+      ? src.mode !== 'RAIL'
+        ? src.originCity
+        : ''
+      : q?.mode !== 'RAIL'
+        ? (q?.originCity ?? '')
+        : '',
+  );
   const [destinationCity, setDestinationCity] = useState(
-    src?.mode !== 'RAIL' ? (src?.destinationCity ?? '') : '',
+    src
+      ? src.mode !== 'RAIL'
+        ? src.destinationCity
+        : ''
+      : q?.mode !== 'RAIL'
+        ? (q?.destinationCity ?? '')
+        : '',
   );
   const [vehicleNumber, setVehicleNumber] = useState(src?.vehicleNumber ?? '');
 
-  const [consignor, setConsignor] = useState(toPartyState(src?.consignor));
+  const [consignor, setConsignor] = useState(q?.customer ?? toPartyState(src?.consignor));
   const [consignee, setConsignee] = useState(toPartyState(src?.consignee));
   const [deliveryAddress, setDeliveryAddress] = useState(src?.deliveryAddress ?? '');
 
@@ -380,11 +443,19 @@ export function BiltyForm({
     src ? src.chargeableWeightGrams !== Math.ceil(src.actualWeightGrams / 1000) * 1000 : false,
   );
 
-  const [rateBasis, setRateBasis] = useState<RateBasis>(src?.rateBasis ?? 'PER_KG');
+  const [rateBasis, setRateBasis] = useState<RateBasis>(src?.rateBasis ?? q?.rateBasis ?? 'PER_KG');
   const [manualRate, setManualRate] = useState(
-    src?.mode !== 'RAIL' ? rupeesInput(src?.ratePerKgPaise) : '',
+    src
+      ? src.mode !== 'RAIL'
+        ? rupeesInput(src.ratePerKgPaise)
+        : ''
+      : q?.mode !== 'RAIL'
+        ? rupeesInput(q?.ratePerKgPaise)
+        : '',
   );
-  const [fixedAmount, setFixedAmount] = useState(rupeesInput(src?.fixedAmountPaise));
+  const [fixedAmount, setFixedAmount] = useState(
+    rupeesInput(src?.fixedAmountPaise ?? q?.fixedAmountPaise),
+  );
   const [charges, setCharges] = useState<ChargeRow[]>(
     src?.charges.map((c) => ({
       key: c.id,
@@ -442,6 +513,20 @@ export function BiltyForm({
     };
   }, [mode, originStationId, destinationStationId]);
 
+  /* ----- the quoted rate, while the bilty stays on the quoted route and basis ----- */
+  const [useQuote, setUseQuote] = useState(true);
+  const quoteApplies = Boolean(
+    quote &&
+      useQuote &&
+      mode === quote.mode &&
+      rateBasis === quote.rateBasis &&
+      (mode === 'RAIL'
+        ? originStationId === quote.originStationId &&
+          destinationStationId === quote.destinationStationId
+        : sameCity(originCity, quote.originCity) &&
+          sameCity(destinationCity, quote.destinationCity)),
+  );
+
   /* ----- derived values ----- */
   const branch = branches.find((b) => b.id === branchId);
   const modeSetting = modes.find((m) => m.mode === mode);
@@ -480,7 +565,15 @@ export function BiltyForm({
     let minChargePaise: number | null = null;
     let freightPaise: number | null = null;
     let freightNote = '';
-    if (rateBasis === 'FIXED') {
+    if (quoteApplies && quote) {
+      if (rateBasis === 'FIXED') {
+        freightPaise = quote.fixedAmountPaise;
+        freightNote = `Fixed amount (${quote.number})`;
+      } else {
+        ratePerKgPaise = quote.ratePerKgPaise;
+        minChargePaise = quote.minChargePaise;
+      }
+    } else if (rateBasis === 'FIXED') {
       freightPaise = money(fixedAmount, 'fixedAmountPaise');
       freightNote = 'Fixed amount';
     } else if (mode === 'RAIL') {
@@ -550,6 +643,8 @@ export function BiltyForm({
     rateBasis,
     fixedAmount,
     mode,
+    quoteApplies,
+    quote,
     masterRate,
     manualRate,
     effectiveChargeableGrams,
@@ -622,7 +717,13 @@ export function BiltyForm({
     chargeableWeightGrams: effectiveChargeableGrams ?? 0,
     rateBasis,
     ratePerKgPaise: mode === 'RAIL' ? null : calc.ratePerKgPaise,
-    fixedAmountPaise: rateBasis === 'FIXED' ? readRupees(fixedAmount).paise : null,
+    fixedAmountPaise:
+      rateBasis !== 'FIXED'
+        ? null
+        : quoteApplies
+          ? (quote?.fixedAmountPaise ?? null)
+          : readRupees(fixedAmount).paise,
+    quotationLineId: quoteApplies ? (quote?.lineId ?? null) : null,
     charges: charges.map((c, i) => ({
       chargeTypeId: c.chargeTypeId,
       name: c.name,
@@ -871,11 +972,18 @@ export function BiltyForm({
             options={[
               {
                 value: 'PER_KG',
-                label: mode === 'RAIL' ? 'Per kg from rate master' : 'Per kg',
+                label:
+                  quote && useQuote && quote.rateBasis === 'PER_KG'
+                    ? 'Per kg (quoted)'
+                    : mode === 'RAIL'
+                      ? 'Per kg from rate master'
+                      : 'Per kg',
                 hint:
-                  mode === 'RAIL'
-                    ? 'Freight = chargeable weight × the rate saved for this route (Masters → Rates), at least its minimum charge.'
-                    : 'Freight = chargeable weight × the rate you type.',
+                  quote && useQuote && quote.rateBasis === 'PER_KG'
+                    ? `Freight = chargeable weight × the rate agreed in ${quote.number}, at least its minimum.`
+                    : mode === 'RAIL'
+                      ? 'Freight = chargeable weight × the rate saved for this route (Masters → Rates), at least its minimum charge.'
+                      : 'Freight = chargeable weight × the rate you type.',
               },
               {
                 value: 'FIXED',
@@ -884,8 +992,36 @@ export function BiltyForm({
               },
             ]}
           />
+          {quote && useQuote && !quoteApplies ? (
+            <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              The mode, route or rate basis is not the one quoted in {quote.number}, so its rate is
+              not used. Put them back to use the agreed rate.
+            </p>
+          ) : null}
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {rateBasis === 'FIXED' ? (
+            {quoteApplies && quote ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-50 p-3 text-sm sm:col-span-3">
+                <span>
+                  Agreed in quotation <strong>{quote.number}</strong>:{' '}
+                  <strong>
+                    {rateBasis === 'FIXED'
+                      ? `${formatInr(quote.fixedAmountPaise ?? 0)} fixed`
+                      : `${formatInr(quote.ratePerKgPaise ?? 0)} / kg`}
+                  </strong>
+                  {rateBasis === 'PER_KG' && quote.minChargePaise != null
+                    ? `, minimum ${formatInr(quote.minChargePaise)}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUseQuote(false)}
+                  title="Price this bilty normally instead: the rate master for rail, or the rate you type"
+                  className="text-sm font-medium text-brand-700 underline"
+                >
+                  Don’t use the quotation
+                </button>
+              </div>
+            ) : rateBasis === 'FIXED' ? (
               <Field label="Fixed amount (₹)" error={allErrors.fixedAmountPaise}>
                 <input
                   inputMode="decimal"

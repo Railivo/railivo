@@ -238,6 +238,17 @@ View, print or save the bilty:`}
               {bilty.contents ? `, ${bilty.contents}` : ''}
             </Row>
             {bilty.hideAmounts ? <Row label="Print">Without amounts (“As agreed”)</Row> : null}
+            {bilty.quotation ? (
+              <Row label="Rate">
+                Agreed in quotation{' '}
+                <Link
+                  href={`/admin/quotations/${bilty.quotation.id}`}
+                  className="font-medium text-brand-700 hover:underline"
+                >
+                  {bilty.quotation.number}
+                </Link>
+              </Row>
+            ) : null}
             <Row label="Weight">
               {formatKg(bilty.actualWeightGrams)} actual · {formatKg(bilty.chargeableWeightGrams)}{' '}
               chargeable
