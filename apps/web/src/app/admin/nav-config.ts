@@ -16,6 +16,7 @@ import {
   MapPin,
   PackageCheck,
   Receipt,
+  ReceiptText,
   Send,
   Settings2,
   ShieldCheck,
@@ -128,6 +129,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'To Pay bilties with money still to collect',
         href: '/admin/deliveries?view=due',
         icon: BadgeIndianRupee,
+        need: [['deliveries', 'VIEW']],
+      },
+      {
+        label: 'Bills',
+        hint: 'GST bills to credit (TBB) customers for a period, payments and what is overdue',
+        href: '/admin/invoices',
+        icon: ReceiptText,
         need: [['deliveries', 'VIEW']],
       },
       {

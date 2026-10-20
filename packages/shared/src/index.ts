@@ -6,6 +6,7 @@ export * from './formula';
 export * from './freight';
 export * from './gst';
 export * from './hubs';
+export * from './invoices';
 export * from './loading-charges';
 export * from './loads';
 export * from './masters';
