@@ -32,11 +32,14 @@ async function visitorIp(): Promise<string | undefined> {
   );
 }
 
-/** Calls the Railivo API from the web server. Browsers never talk to the API directly. */
-export async function apiFetch<T>(
+/**
+ * Calls the API and returns the raw response, throwing ApiError for failures. Used directly for
+ * file downloads; everything else uses apiFetch.
+ */
+export async function apiResponse(
   path: string,
   { accessToken, ...init }: RequestInit & { accessToken?: string } = {},
-): Promise<T> {
+): Promise<Response> {
   const ip = config.proxySharedSecret ? await visitorIp() : undefined;
 
   let res: Response;
@@ -70,7 +73,15 @@ export async function apiFetch<T>(
     }
     throw new ApiError(res.status, message, issues);
   }
+  return res;
+}
 
+/** Calls the Railivo API from the web server. Browsers never talk to the API directly. */
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit & { accessToken?: string } = {},
+): Promise<T> {
+  const res = await apiResponse(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

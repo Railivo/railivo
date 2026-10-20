@@ -41,6 +41,17 @@ const NAV: NavItem[] = [
       ['bilties', 'EDIT'],
     ],
   },
+  {
+    label: 'Reports',
+    href: '/admin/reports',
+    group: 'Reports',
+    need: [
+      ['reports', 'VIEW'],
+      ['deliveries', 'VIEW'],
+      ['loads', 'VIEW'],
+      ['audit', 'FULL'],
+    ],
+  },
   { label: 'Rates', href: '/admin/rates', group: 'Masters', need: [['rates', 'VIEW']] },
   { label: 'Stations', href: '/admin/stations', group: 'Masters', need: [['masters', 'VIEW']] },
   { label: 'Agents', href: '/admin/agents', group: 'Masters', need: [['masters', 'VIEW']] },

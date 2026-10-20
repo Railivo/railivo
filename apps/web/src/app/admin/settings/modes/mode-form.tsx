@@ -52,6 +52,14 @@ export function ModeForm({ setting, canEdit }: { setting: ModeSettingDto; canEdi
               defaultValue={setting.vehicleLabel}
               required
             />
+            <TextField
+              label="SAC code"
+              name="sacCode"
+              inputMode="numeric"
+              state={state}
+              defaultValue={setting.sacCode}
+              hint="For the GST summary. Confirm with your CA."
+            />
           </div>
         </fieldset>
         {canEdit ? <SubmitButton variant="secondary">Save</SubmitButton> : null}

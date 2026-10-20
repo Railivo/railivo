@@ -9,6 +9,7 @@ export * from './money';
 export * from './numbering';
 export * from './permissions';
 export * from './rate-chart';
+export * from './reports';
 export * from './roles';
 export * from './statuses';
 export * from './users';

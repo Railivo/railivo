@@ -17,11 +17,23 @@ export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
 /** Defaults for a new tenant; every value is editable in Settings → Transport modes. */
 export const DEFAULT_MODE_SETTINGS: Record<
   TransportMode,
-  { enabled: boolean; code: string; gstRateBps: number; vehicleLabel: string }
+  {
+    enabled: boolean;
+    code: string;
+    gstRateBps: number;
+    vehicleLabel: string;
+    sacCode: string | null;
+  }
 > = {
-  RAIL: { enabled: true, code: 'RAIL', gstRateBps: 500, vehicleLabel: 'Train no.' },
-  ROAD: { enabled: false, code: 'ROAD', gstRateBps: 500, vehicleLabel: 'Truck no.' },
-  AIR: { enabled: false, code: 'AIR', gstRateBps: 1800, vehicleLabel: 'Flight / AWB no.' },
+  RAIL: { enabled: true, code: 'RAIL', gstRateBps: 500, vehicleLabel: 'Train no.', sacCode: null },
+  ROAD: { enabled: false, code: 'ROAD', gstRateBps: 500, vehicleLabel: 'Truck no.', sacCode: null },
+  AIR: {
+    enabled: false,
+    code: 'AIR',
+    gstRateBps: 1800,
+    vehicleLabel: 'Flight / AWB no.',
+    sacCode: null,
+  },
 };
 
 export const PAYMENT_TYPES = ['TO_PAY', 'PAID', 'TBB'] as const;
@@ -220,6 +232,15 @@ export const modeSettingInputSchema = z.object({
     .regex(/^[A-Z0-9]{1,6}$/, 'Use 1 to 6 letters or digits'),
   gstRateBps: z.coerce.number().int().min(0).max(2800),
   vehicleLabel: z.string().trim().min(1).max(40),
+  /** Services Accounting Code for the GST summary; confirm with the CA. */
+  sacCode: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z
+      .string()
+      .trim()
+      .regex(/^[0-9]{4,8}$/, 'SAC is 4 to 8 digits, e.g. 9965')
+      .nullable(),
+  ),
 });
 export type ModeSettingInput = z.infer<typeof modeSettingInputSchema>;
 

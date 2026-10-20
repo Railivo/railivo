@@ -12,6 +12,7 @@ import { EnvModule } from './config/env.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ReportsModule } from './reports/reports.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -31,6 +32,7 @@ import { UsersModule } from './users/users.module';
     MastersModule,
     BiltiesModule,
     UsersModule,
+    ReportsModule,
   ],
   controllers: [HealthController, AdminController],
   providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
