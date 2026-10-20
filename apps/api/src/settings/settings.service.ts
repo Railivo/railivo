@@ -51,6 +51,8 @@ function toProfileDto(p: CompanyProfile): CompanyProfileDto {
     sequencePadding: p.sequencePadding,
     printCopies: p.printCopies,
     loadingChargeTypes: p.loadingChargeTypes,
+    roundOffTotals: p.roundOffTotals,
+    hideAmountsOnCopies: p.hideAmountsOnCopies,
     ewayBillThresholdPaise: p.ewayBillThresholdPaise,
   };
 }
@@ -89,6 +91,8 @@ function profileData(input: CompanyProfileInput) {
     sequencePadding: input.sequencePadding,
     printCopies: input.printCopies,
     loadingChargeTypes: input.loadingChargeTypes,
+    roundOffTotals: input.roundOffTotals,
+    hideAmountsOnCopies: input.hideAmountsOnCopies,
     ewayBillThresholdPaise: input.ewayBillThresholdPaise,
   };
 }

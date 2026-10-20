@@ -53,6 +53,10 @@ export async function saveCompanyAction(_prev: FormState, form: FormData): Promi
       .map((s) => s.trim())
       .filter(Boolean),
     ewayBillThresholdPaise: threshold.paise ?? 0,
+    roundOffTotals: checkbox(form, 'roundOffTotals'),
+    hideAmountsOnCopies: form
+      .getAll('hideAmountsOnCopies')
+      .filter((v): v is string => typeof v === 'string'),
   });
   if (!parsed.success) return invalid(zodFieldErrors(parsed.error));
 

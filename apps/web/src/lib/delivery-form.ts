@@ -7,9 +7,11 @@ import { checkbox, type FormState, text, zodFieldErrors } from './forms';
 export function readCollection(form: FormData, collectedBy: 'OFFICE' | 'AGENT' | null) {
   const amount = readRupees(text(form, 'amount'));
   const charge = readRupees(text(form, 'serviceCharge'));
+  const tds = readRupees(text(form, 'tds'));
   const errors: Record<string, string> = {};
   if (amount.error) errors['collection.amountPaise'] = amount.error;
   if (charge.error) errors['collection.serviceChargePaise'] = charge.error;
+  if (tds.error) errors['collection.tdsPaise'] = tds.error;
   if (Object.keys(errors).length) return { errors };
   if (amount.paise === null) return { collection: undefined };
   const by = collectedBy ?? (text(form, 'collectedBy') === 'AGENT' ? 'AGENT' : 'OFFICE');
@@ -20,6 +22,7 @@ export function readCollection(form: FormData, collectedBy: 'OFFICE' | 'AGENT' |
     collectedBy: by,
     agentId: by === 'AGENT' ? text(form, 'agentId') : null,
     serviceChargePaise: by === 'AGENT' ? (charge.paise ?? 0) : 0,
+    tdsPaise: by === 'OFFICE' ? (tds.paise ?? 0) : 0,
     receivedOn: text(form, 'receivedOn'),
     note: text(form, 'paymentNote'),
   });

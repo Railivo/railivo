@@ -40,6 +40,7 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     chargeTypes,
     parties,
     ewayThresholdPaise: company.ewayBillThresholdPaise,
+    roundOff: company.roundOffTotals,
     canAddStations,
     customFieldDefs,
   };

@@ -85,8 +85,11 @@ function Copy({
     .map((l) => l.trim())
     .filter(Boolean);
   const billedLabel = bilty.billTo === 'CONSIGNOR' ? 'Consignor' : 'Consignee';
-  const rateText =
-    bilty.rateBasis === 'FIXED'
+  // Amounts are hidden on this copy, or on every copy of this bilty (docs/PLAN.md 5.11).
+  const hide = bilty.hideAmounts || company.hideAmountsOnCopies.includes(copyName);
+  const rateText = hide
+    ? 'As agreed'
+    : bilty.rateBasis === 'FIXED'
       ? `${formatInr(t.freightPaise)} FIX`
       : `${formatInr(bilty.ratePerKgPaise ?? 0)} / kg`;
 
@@ -219,22 +222,52 @@ function Copy({
               </tr>
             </thead>
             <tbody>
-              <tr className="align-top">
-                <td className="border-r border-slate-400 p-1 text-center text-sm font-bold">
-                  {bilty.packages}
-                </td>
-                <td className="border-r border-slate-400 p-1">
-                  {bilty.packing ? <span className="font-semibold">{bilty.packing}</span> : null}
-                  {bilty.contents ? <span className="block">{bilty.contents}</span> : null}
-                </td>
-                <td className="border-r border-slate-400 p-1">
-                  {formatKg(bilty.actualWeightGrams)}
-                </td>
-                <td className="border-r border-slate-400 p-1">
-                  {formatKg(bilty.chargeableWeightGrams)}
-                </td>
-                <td className="p-1">{rateText}</td>
-              </tr>
+              {bilty.goods.length ? (
+                bilty.goods.map((g, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: goods lines keep their order
+                  <tr key={i} className="align-top">
+                    <td className="border-r border-slate-400 p-1 text-center font-bold">
+                      {g.packages ?? ''}
+                    </td>
+                    <td className="border-r border-slate-400 p-1">
+                      {g.packing ? <span className="font-semibold">{g.packing} </span> : null}
+                      {g.description}
+                      {g.hsnCode ? <span className="block text-[9px]">HSN {g.hsnCode}</span> : null}
+                    </td>
+                    {i === 0 ? (
+                      <>
+                        <td rowSpan={bilty.goods.length} className="border-r border-slate-400 p-1">
+                          {formatKg(bilty.actualWeightGrams)}
+                          <span className="block text-[9px]">{bilty.packages} pkgs in all</span>
+                        </td>
+                        <td rowSpan={bilty.goods.length} className="border-r border-slate-400 p-1">
+                          {formatKg(bilty.chargeableWeightGrams)}
+                        </td>
+                        <td rowSpan={bilty.goods.length} className="p-1">
+                          {rateText}
+                        </td>
+                      </>
+                    ) : null}
+                  </tr>
+                ))
+              ) : (
+                <tr className="align-top">
+                  <td className="border-r border-slate-400 p-1 text-center text-sm font-bold">
+                    {bilty.packages}
+                  </td>
+                  <td className="border-r border-slate-400 p-1">
+                    {bilty.packing ? <span className="font-semibold">{bilty.packing}</span> : null}
+                    {bilty.contents ? <span className="block">{bilty.contents}</span> : null}
+                  </td>
+                  <td className="border-r border-slate-400 p-1">
+                    {formatKg(bilty.actualWeightGrams)}
+                  </td>
+                  <td className="border-r border-slate-400 p-1">
+                    {formatKg(bilty.chargeableWeightGrams)}
+                  </td>
+                  <td className="p-1">{rateText}</td>
+                </tr>
+              )}
             </tbody>
           </table>
           <div className="grid grid-cols-3 gap-1 border-t border-slate-800 p-1">
@@ -281,31 +314,39 @@ function Copy({
           ) : null}
         </div>
 
-        <div className="border border-slate-800 text-[10.5px]">
-          <Money label="Freight" paise={t.freightPaise} />
-          {bilty.charges.map((c) => (
-            <Money key={c.id} label={c.name} paise={c.amountPaise} />
-          ))}
-          <Money label="Subtotal" paise={t.subtotalPaise} bold />
-          {t.taxType === 'IGST' ? (
-            <Money label={`IGST ${formatGstRate(bilty.gstRateBps)}`} paise={t.igstPaise} />
-          ) : t.taxType === 'NONE' ? null : (
-            <>
-              <Money label={`CGST ${half}`} paise={t.cgstPaise} />
-              <Money
-                label={`${t.taxType === 'CGST_UTGST' ? 'UTGST' : 'SGST'} ${half}`}
-                paise={t.taxType === 'CGST_UTGST' ? t.utgstPaise : t.sgstPaise}
-              />
-            </>
-          )}
-          <Money label="G. Total" paise={t.grandTotalPaise} bold />
-          <Money label="Advance" paise={t.advancePaise} />
-          <div className="flex justify-between gap-2 bg-slate-100 px-1.5 py-1 text-sm font-extrabold">
-            <span>Balance</span>
-            <span className="tabular-nums">{formatInr(t.balancePaise)}</span>
+        {hide ? (
+          <div className="flex flex-col items-center justify-center border border-slate-800 p-3 text-center">
+            <p className="text-[9px] font-bold uppercase text-slate-600">Freight and charges</p>
+            <p className="mt-1 text-lg font-extrabold">As agreed</p>
           </div>
-          <p className="px-1.5 py-1 text-[9px] italic">{amountInWords(t.grandTotalPaise)}</p>
-        </div>
+        ) : (
+          <div className="border border-slate-800 text-[10.5px]">
+            <Money label="Freight" paise={t.freightPaise} />
+            {bilty.charges.map((c) => (
+              <Money key={c.id} label={c.name} paise={c.amountPaise} />
+            ))}
+            <Money label="Subtotal" paise={t.subtotalPaise} bold />
+            {t.taxType === 'IGST' ? (
+              <Money label={`IGST ${formatGstRate(bilty.gstRateBps)}`} paise={t.igstPaise} />
+            ) : t.taxType === 'NONE' ? null : (
+              <>
+                <Money label={`CGST ${half}`} paise={t.cgstPaise} />
+                <Money
+                  label={`${t.taxType === 'CGST_UTGST' ? 'UTGST' : 'SGST'} ${half}`}
+                  paise={t.taxType === 'CGST_UTGST' ? t.utgstPaise : t.sgstPaise}
+                />
+              </>
+            )}
+            {t.roundOffPaise ? <Money label="Round off" paise={t.roundOffPaise} /> : null}
+            <Money label="G. Total" paise={t.grandTotalPaise} bold />
+            <Money label="Advance" paise={t.advancePaise} />
+            <div className="flex justify-between gap-2 bg-slate-100 px-1.5 py-1 text-sm font-extrabold">
+              <span>Balance</span>
+              <span className="tabular-nums">{formatInr(t.balancePaise)}</span>
+            </div>
+            <p className="px-1.5 py-1 text-[9px] italic">{amountInWords(t.grandTotalPaise)}</p>
+          </div>
+        )}
       </div>
 
       {/* Payment details, terms, signature */}
@@ -333,7 +374,7 @@ function Copy({
           ) : null}
         </div>
         <div className="flex items-end gap-3">
-          {qrSvg ? (
+          {qrSvg && !hide ? (
             <div className="text-center">
               <div
                 className="h-[24mm] w-[24mm]"

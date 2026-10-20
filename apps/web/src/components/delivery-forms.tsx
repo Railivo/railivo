@@ -10,7 +10,7 @@ import {
 } from '@railivo/shared';
 import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton, TextField } from './form';
-import { WithHint } from './hint';
+import { Hint, WithHint } from './hint';
 import { buttonClass } from './ui';
 
 interface FormState {
@@ -127,6 +127,22 @@ function PaymentFields({
             Deducted before the rest is sent to the office.
           </p>
           <FieldError state={state} name="collection.serviceChargePaise" />
+        </div>
+      ) : null}
+      {collectedBy === 'OFFICE' ? (
+        <div>
+          <label
+            htmlFor="tds"
+            className="flex items-center gap-1 text-sm font-medium text-slate-700"
+          >
+            TDS deducted (₹)
+            <Hint>
+              If the customer deducted TDS (e.g. 1% or 2%), enter it here. It settles the bilty
+              along with the money received and goes to the TDS register. Leave blank if none.
+            </Hint>
+          </label>
+          <input id="tds" name="tds" inputMode="decimal" className={inputClass} />
+          <FieldError state={state} name="collection.tdsPaise" />
         </div>
       ) : null}
       <div>

@@ -115,6 +115,15 @@ export default async function BiltyPage({
                 Edit
               </LinkButton>
             ) : null}
+            {can(user.permissions, 'bilties', 'EDIT') ? (
+              <LinkButton
+                href={`/admin/bilties/new?from=${id}`}
+                variant="secondary"
+                hint="Starts a new bilty with the same parties, route, goods, rate and charges. You then check the date, invoice and e-way bill and save it as a new number."
+              >
+                New bilty like this
+              </LinkButton>
+            ) : null}
           </>
         }
       />
@@ -185,6 +194,7 @@ export default async function BiltyPage({
               {bilty.packages} × {bilty.packing ?? 'packages'}
               {bilty.contents ? `, ${bilty.contents}` : ''}
             </Row>
+            {bilty.hideAmounts ? <Row label="Print">Without amounts (“As agreed”)</Row> : null}
             <Row label="Weight">
               {formatKg(bilty.actualWeightGrams)} actual · {formatKg(bilty.chargeableWeightGrams)}{' '}
               chargeable
@@ -245,6 +255,12 @@ export default async function BiltyPage({
                 </Row>
               </>
             )}
+            {t.roundOffPaise ? (
+              <Row label="Round off">
+                {t.roundOffPaise > 0 ? '+ ' : '− '}
+                {formatInr(Math.abs(t.roundOffPaise))}
+              </Row>
+            ) : null}
             <Row label="Grand total">
               <strong>{formatInr(t.grandTotalPaise)}</strong>
             </Row>
@@ -259,6 +275,39 @@ export default async function BiltyPage({
           </p>
         </Card>
       </div>
+
+      {bilty.goods.length ? (
+        <Card className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Goods</p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="py-2 pr-3">Description</th>
+                  <th className="py-2 pr-3">Packing</th>
+                  <th className="py-2 pr-3 text-right">Pkgs</th>
+                  <th className="py-2 pr-3 text-right">Weight</th>
+                  <th className="py-2">HSN</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bilty.goods.map((g, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id and keep their order
+                  <tr key={i}>
+                    <td className="py-2 pr-3">{g.description}</td>
+                    <td className="py-2 pr-3">{g.packing ?? '–'}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{g.packages ?? '–'}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {g.weightGrams != null ? formatKg(g.weightGrams) : '–'}
+                    </td>
+                    <td className="py-2 font-mono text-xs">{g.hsnCode ?? '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
 
       <CustomFieldValues defs={fields} values={bilty.customFields} />
 

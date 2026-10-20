@@ -105,6 +105,11 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
                           : 'not sent yet'}
                     </span>
                   ) : null}
+                  {c.tdsPaise ? (
+                    <span className="block text-xs text-slate-500">
+                      + TDS deducted {formatInr(c.tdsPaise)}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="py-1.5">
                   {PAYMENT_MODE_LABELS[c.mode]}

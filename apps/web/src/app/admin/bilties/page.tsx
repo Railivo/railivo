@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { EmptyState, LinkButton, PageHeader, SearchForm, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
+import { fyOptions, resolveFy } from '@/lib/fy';
 import { userCan } from '@/lib/session';
 import { count } from '@/lib/text';
 import { StatusBadge } from './status-badge';
@@ -38,14 +39,16 @@ function formatDate(date: string) {
 export default async function BiltiesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; mode?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; mode?: string; status?: string; fy?: string }>;
 }) {
   const canEdit = await userCan('bilties', 'EDIT');
-  const { q, mode, status } = await searchParams;
+  const { q, mode, status, fy } = await searchParams;
+  const year = resolveFy(fy);
   const query = new URLSearchParams();
   if (q) query.set('search', q);
   if (mode) query.set('mode', mode);
   if (status) query.set('status', status);
+  if (year) query.set('fy', year);
   const bilties = await adminFetch<BiltyListItem[]>(`/bilties${query.size ? `?${query}` : ''}`);
   const filtered = Boolean(q || mode || status);
 
@@ -57,6 +60,20 @@ export default async function BiltiesPage({
         actions={canEdit ? <LinkButton href="/admin/bilties/new">New bilty</LinkButton> : null}
       />
       <SearchForm defaultValue={q} placeholder="Search bilty no., party, mobile or train no.">
+        <select
+          name="fy"
+          defaultValue={fy === 'all' ? 'all' : (year ?? '')}
+          aria-label="Financial year"
+          title="Bilties are numbered per financial year (April to March)"
+          className="rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
+        >
+          {fyOptions().map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          <option value="all">All years</option>
+        </select>
         <select
           name="mode"
           defaultValue={mode ?? ''}

@@ -32,6 +32,7 @@ export class BiltiesController {
     @Query('mode') mode?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('fy') fy?: string,
   ): Promise<BiltyListItem[]> {
     return this.bilties.list(
       user.tenantId,
@@ -43,6 +44,7 @@ export class BiltiesController {
         mode: TRANSPORT_MODES.includes(mode as TransportMode) ? (mode as TransportMode) : undefined,
         from: from && DATE.test(from) ? from : undefined,
         to: to && DATE.test(to) ? to : undefined,
+        fy: fy && /^\d{2}-\d{2}$/.test(fy) ? fy : undefined,
       },
       user.branchIds,
     );

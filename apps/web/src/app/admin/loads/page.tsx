@@ -5,6 +5,7 @@ import { EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { formatDay } from '@/lib/dates';
+import { fyOptions, resolveFy } from '@/lib/fy';
 import { userCan } from '@/lib/session';
 import { LoadStatusBadge } from './status-badge';
 
@@ -13,18 +14,28 @@ export const metadata: Metadata = { title: 'Loads' };
 export default async function LoadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; fy?: string }>;
 }) {
   const canEdit = await userCan('loads', 'EDIT');
-  const { status } = await searchParams;
-  const loads = await adminFetch<LoadListItem[]>(
-    `/loads${status ? `?status=${encodeURIComponent(status)}` : ''}`,
-  );
+  const { status, fy } = await searchParams;
+  const year = resolveFy(fy);
+  const query = new URLSearchParams();
+  if (status) query.set('status', status);
+  if (year) query.set('fy', year);
+  const loads = await adminFetch<LoadListItem[]>(`/loads?${query}`);
+  const link = (next: { status?: string; fy?: string }) => {
+    const q = new URLSearchParams();
+    const st = 'status' in next ? next.status : status;
+    const y = 'fy' in next ? next.fy : fy;
+    if (st) q.set('status', st);
+    if (y) q.set('fy', y);
+    return q.size ? `/admin/loads?${q}` : '/admin/loads';
+  };
 
   const filter = (value: string | undefined, label: string) => (
     <Link
       key={label}
-      href={value ? `/admin/loads?status=${value}` : '/admin/loads'}
+      href={link({ status: value })}
       aria-current={status === value ? 'page' : undefined}
       className={`rounded-full px-3 py-1 text-sm font-medium ${
         status === value
@@ -43,6 +54,26 @@ export default async function LoadsPage({
         description="Bilties grouped onto a train: loading, transit and arrival."
         actions={canEdit ? <LinkButton href="/admin/loads/new">New load</LinkButton> : null}
       />
+      <div
+        className="mb-2 flex flex-wrap gap-2"
+        title="Loads are numbered per financial year (April to March)"
+      >
+        {[...fyOptions(), { value: 'all', label: 'All years' }].map((o) => {
+          const on = (fy === 'all' ? 'all' : year) === o.value;
+          return (
+            <Link
+              key={o.value}
+              href={link({ fy: o.value })}
+              aria-current={on ? 'page' : undefined}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                on ? 'bg-brand-600 text-white' : 'bg-white/70 text-slate-600 hover:text-ink'
+              }`}
+            >
+              {o.label}
+            </Link>
+          );
+        })}
+      </div>
       <div className="mb-4 flex flex-wrap gap-2">
         {filter(undefined, 'All')}
         {LOAD_STATUSES.map((s) => filter(s, LOAD_STATUS_LABELS[s]))}
