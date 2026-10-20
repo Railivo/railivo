@@ -16,6 +16,7 @@ import {
   financialYear,
   formatBiltyNumber,
   formatInr,
+  outstandingPaise,
   type ShipmentStatus,
   TRANSPORT_MODE_LABELS,
   type TransportMode,
@@ -33,7 +34,7 @@ import { ShipmentEventsService } from '../shipments/shipment-events.service';
 const biltyInclude = {
   branch: { select: { id: true, code: true, name: true } },
   originStation: { select: stationRefSelect },
-  destinationStation: { select: stationRefSelect },
+  destinationStation: { select: { ...stationRefSelect, podRequired: true } },
   createdBy: { select: { name: true } },
   charges: { orderBy: { sortOrder: 'asc' } },
   load: { select: { id: true, number: true } },
@@ -626,6 +627,16 @@ export class BiltiesService {
       cancelReason: b.cancelReason,
       load: b.load,
       ewayUpdatedAt: b.ewayUpdatedAt?.toISOString() ?? null,
+      collectedPaise: b.collectedPaise,
+      outstandingPaise: outstandingPaise(b),
+      delivery: {
+        deliveredAt: b.deliveredAt?.toISOString() ?? null,
+        receiverName: b.receiverName,
+        receiverMobile: b.receiverMobile,
+        deliveryNote: b.deliveryNote,
+        deliveredWithBalanceDue: b.deliveredWithBalanceDue,
+        podRequired: b.destinationStation?.podRequired ?? false,
+      },
       warnings,
     };
   }

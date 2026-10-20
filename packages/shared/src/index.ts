@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './bilty';
+export * from './delivery';
 export * from './freight';
 export * from './gst';
 export * from './loads';

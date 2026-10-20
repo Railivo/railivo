@@ -1,0 +1,387 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
+
+let app: NestExpressApplication;
+let prisma: PrismaService;
+let admin: Awaited<ReturnType<typeof loginAs>>;
+let ops: Awaited<ReturnType<typeof loginAs>>;
+let branchId: string;
+let st: Record<string, string>;
+let agents: Record<string, string>;
+
+const PASSWORD = 'temporary-123';
+const today = '2026-10-20';
+
+beforeAll(async () => {
+  ({ app, prisma } = await createTestApp());
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  await resetDatabase(prisma);
+  const naad = await prisma.tenant.create({ data: { slug: 'naad', name: 'Naad Logistics' } });
+  admin = await loginAs(app, prisma, naad, ['ADMIN']);
+  ops = await loginAs(app, prisma, naad, ['OPS']);
+  const roles = await roleIds(admin);
+  branchId = (
+    await admin.post('/branches', { code: 'RJT', name: 'Rajkot', city: 'Rajkot', stateCode: '24' })
+  ).body.id;
+  st = {};
+  for (const code of ['RJT', 'HWH', 'DEE']) {
+    st[code] = (await admin.post('/stations', { code, name: code, cityName: code })).body.id;
+  }
+  for (const to of ['HWH', 'DEE']) {
+    await admin.post('/rates', {
+      originStationId: st.RJT,
+      destinationStationId: st[to],
+      ratePerKgPaise: 2000,
+    });
+  }
+  agents = {};
+  for (const code of ['HWH', 'DEE']) {
+    agents[code] = (
+      await admin.post('/agents', {
+        name: `${code} Agent`,
+        phone: '9999999999',
+        stationIds: [st[code]],
+      })
+    ).body.id;
+    await admin.post('/users', {
+      name: `${code} Login`,
+      email: `${code.toLowerCase()}@naad.example`,
+      accessRoleId: roles.AGENT,
+      agentId: agents[code],
+      password: PASSWORD,
+    });
+  }
+});
+
+async function agent(code: string) {
+  const token = (
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ tenantSlug: 'naad', email: `${code.toLowerCase()}@naad.example`, password: PASSWORD })
+  ).body.accessToken as string;
+  const server = app.getHttpServer();
+  return {
+    get: (path: string) => request(server).get(path).set('Authorization', `Bearer ${token}`),
+    post: (path: string, body?: object) =>
+      request(server)
+        .post(path)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body ?? {}),
+  };
+}
+
+/** Books a bilty and moves it by load to "received at destination". */
+async function received(to = 'HWH', extra: Record<string, unknown> = {}) {
+  const b = (
+    await ops.post('/bilties', {
+      branchId,
+      mode: 'RAIL',
+      biltyDate: today,
+      originStationId: st.RJT,
+      destinationStationId: st[to],
+      consignor: { name: 'Sender', mobile: '9876500001' },
+      consignee: { name: 'Receiver', mobile: '9830000001' },
+      packages: 2,
+      actualWeightGrams: 10000,
+      chargeableWeightGrams: 10000,
+      rateBasis: 'PER_KG',
+      paymentType: 'TO_PAY',
+      deliveryType: 'STATION',
+      riskType: 'OWNER',
+      ...extra,
+    })
+  ).body as { id: string; number: string; totals: { balancePaise: number } };
+  const load = (
+    await ops.post('/loads', {
+      branchId,
+      originStationId: st.RJT,
+      destinationStationId: st[to],
+      trainNumber: '22957',
+    })
+  ).body;
+  await ops.post(`/loads/${load.id}/bilties`, { biltyIds: [b.id] });
+  await ops.post(`/loads/${load.id}/loaded`, { reportedBy: 'Agent by phone' });
+  await ops.post(`/loads/${load.id}/arrived`, {});
+  const res = await ops.post(`/loads/${load.id}/receive`, {});
+  expect(res.status).toBe(200);
+  return { id: b.id, number: b.number, due: b.totals.balancePaise };
+}
+
+const cash = (amountPaise: number, extra: Record<string, unknown> = {}) => ({
+  amountPaise,
+  mode: 'CASH',
+  collectedBy: 'AGENT',
+  receivedOn: today,
+  ...extra,
+});
+
+describe('delivery', () => {
+  it('lets the destination agent collect To Pay, keep a service charge and deliver', async () => {
+    const b = await received();
+    expect(b.due).toBe(21000); // 10 kg × ₹20 + 5% GST
+    const hwh = await agent('HWH');
+    expect(
+      (await hwh.get('/agent/deliveries?view=waiting')).body.map((d: { id: string }) => d.id),
+    ).toEqual([b.id]);
+
+    const res = await hwh.post(`/agent/bilties/${b.id}/deliver`, {
+      receiverName: 'Ramesh',
+      collection: cash(21000, { serviceChargePaise: 1500 }),
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(204);
+
+    const bilty = (await ops.get(`/bilties/${b.id}`)).body;
+    expect(bilty).toMatchObject({
+      status: 'DELIVERED',
+      collectedPaise: 21000,
+      outstandingPaise: 0,
+    });
+    expect(bilty.delivery).toMatchObject({
+      receiverName: 'Ramesh',
+      deliveredWithBalanceDue: false,
+    });
+    const events = (await ops.get(`/bilties/${b.id}/events`)).body.map(
+      (e: { toStatus: string; source: string }) => `${e.toStatus}:${e.source}`,
+    );
+    expect(events.slice(-2)).toEqual(['READY_FOR_COLLECTION:AGENT', 'DELIVERED:AGENT']);
+
+    // The agent now owes the collection less their charge.
+    const balance = (await ops.get(`/agent-balances/${agents.HWH}`)).body;
+    expect(balance.balance).toMatchObject({
+      collectedPaise: 21000,
+      serviceChargePaise: 1500,
+      outstandingPaise: 19500,
+    });
+    expect((await hwh.get('/agent/balance')).body.balance.outstandingPaise).toBe(19500);
+  });
+
+  it('refuses delivery with To Pay unpaid, unless the office overrides with a reason', async () => {
+    const b = await received();
+    const hwh = await agent('HWH');
+    expect((await hwh.post(`/agent/bilties/${b.id}/deliver`, {})).body.message).toMatch(
+      /Collect the To Pay amount/,
+    );
+    expect(
+      (await hwh.post(`/agent/bilties/${b.id}/deliver`, { allowBalanceDue: true, note: 'x' }))
+        .status,
+    ).toBe(400);
+    // Operations has Edit on deliveries, not Full.
+    expect(
+      (await ops.post(`/bilties/${b.id}/deliver`, { allowBalanceDue: true, note: 'Credit agreed' }))
+        .body.message,
+    ).toMatch(/Only the office/);
+    expect(
+      (await admin.post(`/bilties/${b.id}/deliver`, { allowBalanceDue: true })).body.message,
+    ).toMatch(/Say why/);
+    expect(
+      (
+        await admin.post(`/bilties/${b.id}/deliver`, {
+          allowBalanceDue: true,
+          note: 'Credit agreed by owner',
+        })
+      ).status,
+    ).toBe(204);
+
+    const bilty = (await ops.get(`/bilties/${b.id}`)).body;
+    expect(bilty.delivery.deliveredWithBalanceDue).toBe(true);
+    expect(
+      (await ops.get('/deliveries?view=due')).body.map(
+        (d: { id: string; outstandingPaise: number }) => [d.id, d.outstandingPaise],
+      ),
+    ).toEqual([[b.id, 21000]]);
+  });
+
+  it('takes payments made straight to the office, and never more than is due', async () => {
+    const b = await received();
+    const office = {
+      amountPaise: 21000,
+      mode: 'UPI',
+      collectedBy: 'OFFICE',
+      reference: 'UPI-123',
+      receivedOn: today,
+    };
+    expect(
+      (await ops.post(`/bilties/${b.id}/collections`, { ...office, amountPaise: 21001 })).status,
+    ).toBe(400);
+    expect(
+      (await ops.post(`/bilties/${b.id}/collections`, { ...office, serviceChargePaise: 10 }))
+        .status,
+    ).toBe(400);
+    expect((await ops.post(`/bilties/${b.id}/collections`, office)).status).toBe(201);
+    expect(
+      (await ops.post(`/bilties/${b.id}/collections`, { ...office, amountPaise: 1 })).body.message,
+    ).toMatch(/Nothing is due/);
+    // Paid in full, so the agent can hand it over without collecting.
+    expect((await (await agent('HWH')).post(`/agent/bilties/${b.id}/deliver`, {})).status).toBe(
+      204,
+    );
+  });
+
+  it('asks for the receiver at stations that need proof of delivery', async () => {
+    await admin.put(`/stations/${st.HWH}`, {
+      code: 'HWH',
+      name: 'HWH',
+      cityName: 'HWH',
+      podRequired: true,
+    });
+    const b = await received('HWH', { paymentType: 'PAID' });
+    expect((await ops.post(`/bilties/${b.id}/deliver`, {})).body.message).toMatch(
+      /receiver’s name/,
+    );
+    expect(
+      (
+        await ops.post(`/bilties/${b.id}/deliver`, {
+          receiverName: 'Ramesh',
+          receiverMobile: '9830000001',
+        })
+      ).status,
+    ).toBe(204);
+  });
+
+  it('sends door deliveries out, and back to the agent after a failed attempt', async () => {
+    const b = await received('HWH', {
+      deliveryType: 'DOOR',
+      deliveryAddress: 'Salt Lake, Kolkata',
+      paymentType: 'PAID',
+    });
+    expect(
+      (await ops.post(`/bilties/${b.id}/delivery-step`, { step: 'OUT_FOR_DELIVERY' })).status,
+    ).toBe(204);
+    expect(
+      (
+        await ops.post(`/bilties/${b.id}/delivery-step`, {
+          step: 'RECEIVED_AT_DESTINATION',
+          note: 'Shop closed',
+        })
+      ).status,
+    ).toBe(204);
+    expect((await ops.get(`/bilties/${b.id}`)).body.status).toBe('RECEIVED_AT_DESTINATION');
+    expect((await ops.post(`/bilties/${b.id}/deliver`, {})).status).toBe(204);
+    const events = (await ops.get(`/bilties/${b.id}/events`)).body.map(
+      (e: { toStatus: string }) => e.toStatus,
+    );
+    expect(events.slice(-4)).toEqual([
+      'OUT_FOR_DELIVERY',
+      'RECEIVED_AT_DESTINATION',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+    ]);
+  });
+
+  it('keeps agents to bilties coming to their own stations', async () => {
+    const b = await received('HWH');
+    const dee = await agent('DEE');
+    expect(
+      (await dee.post(`/agent/bilties/${b.id}/deliver`, { collection: cash(21000) })).status,
+    ).toBe(403);
+    expect((await dee.get('/agent/deliveries?view=waiting')).body).toEqual([]);
+    // Agents only record their own collections.
+    const hwh = await agent('HWH');
+    expect(
+      (
+        await hwh.post(`/agent/bilties/${b.id}/collections`, {
+          ...cash(100),
+          collectedBy: 'OFFICE',
+        })
+      ).status,
+    ).toBe(403);
+    // A bilty still on the train can't be delivered.
+    const early = (
+      await ops.post('/bilties', {
+        branchId,
+        mode: 'RAIL',
+        biltyDate: today,
+        originStationId: st.RJT,
+        destinationStationId: st.HWH,
+        consignor: { name: 'S' },
+        consignee: { name: 'R' },
+        packages: 1,
+        actualWeightGrams: 1000,
+        chargeableWeightGrams: 1000,
+        rateBasis: 'PER_KG',
+        paymentType: 'PAID',
+        deliveryType: 'STATION',
+        riskType: 'OWNER',
+      })
+    ).body;
+    expect((await ops.post(`/bilties/${early.id}/deliver`, {})).body.message).toMatch(
+      /not been received/,
+    );
+  });
+});
+
+describe('agent remittances', () => {
+  it('settles what an agent owes, and can be undone', async () => {
+    const hwh = await agent('HWH');
+    const one = await received();
+    const two = await received();
+    await hwh.post(`/agent/bilties/${one.id}/deliver`, {
+      collection: cash(21000, { serviceChargePaise: 1000 }),
+    });
+    await hwh.post(`/agent/bilties/${two.id}/deliver`, {
+      collection: cash(21000, { serviceChargePaise: 2000 }),
+    });
+
+    const statement = (await ops.get(`/agent-balances/${agents.HWH}`)).body;
+    expect(statement.balance.outstandingPaise).toBe(39000);
+    const ids = statement.unremitted.map((c: { id: string }) => c.id);
+
+    const remit = {
+      agentId: agents.HWH,
+      collectionIds: ids,
+      mode: 'BANK_TRANSFER',
+      reference: 'NEFT 1',
+      receivedOn: today,
+    };
+    // Operations can see balances but recording money needs Full.
+    expect((await ops.post('/remittances', { ...remit, amountPaise: 39000 })).status).toBe(403);
+    expect(
+      (await admin.post('/remittances', { ...remit, amountPaise: 38000 })).body.message,
+    ).toMatch(/add up to ₹390.00/);
+    const r = await admin.post('/remittances', { ...remit, amountPaise: 39000 });
+    expect(r.status).toBe(201);
+    expect((await ops.get('/agent-balances')).body[0]).toMatchObject({
+      outstandingPaise: 0,
+      remittedPaise: 39000,
+    });
+    expect((await admin.post('/remittances', { ...remit, amountPaise: 39000 })).status).toBe(400);
+
+    // A settled collection can't be cancelled until the remittance is.
+    const c = ids[0];
+    expect((await admin.post(`/collections/${c}/cancel`, { reason: 'Wrong bilty' })).status).toBe(
+      400,
+    );
+    expect(
+      (await admin.post(`/remittances/${r.body.id}/cancel`, { reason: 'Bank reversed it' })).status,
+    ).toBe(204);
+    expect((await ops.get(`/agent-balances/${agents.HWH}`)).body.balance.outstandingPaise).toBe(
+      39000,
+    );
+    expect((await ops.post(`/collections/${c}/cancel`, { reason: 'Wrong bilty' })).status).toBe(
+      403,
+    );
+    expect((await admin.post(`/collections/${c}/cancel`, { reason: 'Wrong bilty' })).status).toBe(
+      204,
+    );
+    expect((await ops.get(`/bilties/${one.id}`)).body).toMatchObject({
+      collectedPaise: 0,
+      outstandingPaise: 21000,
+    });
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          action: { in: ['remittance.recorded', 'remittance.cancelled', 'collection.cancelled'] },
+        },
+      }),
+    ).toBe(3);
+  });
+});
