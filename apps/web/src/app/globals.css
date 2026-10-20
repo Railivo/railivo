@@ -1,17 +1,236 @@
 @import "tailwindcss";
 
+/*
+ * Railivo design tokens (docs/decisions/0012-design-system.md).
+ * Warm canvas, white rounded cards, ink-black active states, Railivo signal orange,
+ * plus rail green and mustard for categories.
+ */
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-jakarta), "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
 
-  /* Railivo brand placeholders; replace once the brand colours are final. */
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #dbe6fe;
-  --color-brand-600: #1f4fd1;
-  --color-brand-700: #1a3fa8;
-  --color-brand-900: #142a63;
+  /* Signal orange: Railivo's brand colour. */
+  --color-brand-50: #fff4ec;
+  --color-brand-100: #ffe5d1;
+  --color-brand-200: #fec7a0;
+  --color-brand-300: #fda26a;
+  --color-brand-400: #fb7d3c;
+  --color-brand-500: #f25f1c;
+  --color-brand-600: #e04e10;
+  --color-brand-700: #b93c0d;
+  --color-brand-800: #933112;
+  --color-brand-900: #772b12;
+
+  /* Warm greys: every slate-* class in the app uses these. */
+  --color-slate-50: #faf9f7;
+  --color-slate-100: #f3f1ed;
+  --color-slate-200: #e6e2db;
+  --color-slate-300: #d4cec4;
+  --color-slate-400: #a59e93;
+  --color-slate-500: #776f64;
+  --color-slate-600: #575047;
+  --color-slate-700: #433d36;
+  --color-slate-800: #2a2621;
+  --color-slate-900: #1c1915;
+
+  --color-ink: #17140f;
+  --color-ink-soft: #2b2620;
+  --color-canvas: #f4f0e8;
+  --color-rail: #1f4d3e;
+  --color-rail-soft: #e3eee8;
+  --color-mustard: #f2c53d;
+  --color-mustard-soft: #fbf0cc;
+
+  --shadow-soft: 0 1px 2px rgb(23 20 15 / 0.04), 0 8px 24px -12px rgb(23 20 15 / 0.12);
+  --shadow-float: 0 12px 32px -10px rgb(23 20 15 / 0.35);
+
+  --animate-rise: rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-blur-in: blur-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade: fade 0.4s ease both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 body {
-  background-color: var(--color-slate-50);
-  color: var(--color-slate-900);
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(1200px 500px at 0% -10%, #fbe3cf 0%, transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, #efe7d8 0%, transparent 55%);
+  background-attachment: fixed;
+  color: var(--color-ink);
+}
+
+/* Cards and sections rise in one after another; `--i` sets the order. */
+.rise {
+  animation: var(--animate-rise);
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* ---------- Opening animation (first load of a session) ---------- */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--color-canvas);
+  animation: splash-out 0.45s ease 1.55s forwards;
+}
+
+.splash-mark path {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards;
+}
+
+.splash-tile {
+  transform-origin: center;
+  animation: tile-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.splash-word {
+  animation: blur-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+}
+
+.splash-rail {
+  animation: rail-grow 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.35s both;
+  transform-origin: left center;
+}
+
+.splash-train {
+  animation: train-run 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.45s both;
+}
+
+/* Seen this session (set before paint by an inline script), or motion turned off. */
+html[data-splash="seen"] .splash {
+  display: none;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rail-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes train-run {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(196px);
+    opacity: 1;
+  }
+}
+
+@keyframes splash-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(1.02);
+  }
+}
+
+/* ---------- Loading animation (between pages) ---------- */
+
+.rail-sleepers {
+  background-image: repeating-linear-gradient(90deg, var(--color-ink) 0 3px, transparent 3px 12px);
+  animation: sleepers 0.6s linear infinite;
+}
+
+@keyframes sleepers {
+  to {
+    background-position: -12px 0;
+  }
+}
+
+.loader-train {
+  animation: bob 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation */
+    animation-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation */
+    animation-delay: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation */
+    transition-duration: 1ms !important;
+  }
+  .splash {
+    display: none;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
+  .splash {
+    display: none;
+  }
 }

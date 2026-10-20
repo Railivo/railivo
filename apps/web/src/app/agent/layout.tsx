@@ -1,56 +1,48 @@
+import { KeyRound, LogOut } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
+import { Logo, Splash } from '@/components/brand';
 import { requireAgentUser } from '@/lib/session';
+import { AgentNav } from './agent-nav';
 
 export const metadata: Metadata = { title: { default: 'Agent', template: '%s · Railivo Agent' } };
-
-const LINKS = [
-  { href: '/agent', label: 'Bilties' },
-  { href: '/agent/loads', label: 'Loads' },
-  { href: '/agent/deliveries', label: 'Deliveries' },
-  { href: '/agent/balance', label: 'My To Pay' },
-];
 
 export default async function AgentLayout({ children }: { children: React.ReactNode }) {
   const { user } = await requireAgentUser();
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <Link href="/agent" className="text-lg font-bold text-brand-900">
-              Railivo
-            </Link>
-            <p className="text-xs text-slate-500">{user.name}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link href="/account/password" className="text-sm text-slate-600 hover:text-slate-900">
-              Password
+      <Splash />
+      <header className="sticky top-0 z-30 px-3 pt-3">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-full border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl">
+          <Link href="/agent" aria-label="Railivo agent home" className="flex items-center gap-2">
+            <Logo size={30} />
+          </Link>
+          <div className="flex items-center gap-1">
+            <span className="hidden max-w-40 truncate px-2 text-sm font-medium text-ink/70 sm:block">
+              {user.name}
+            </span>
+            <Link
+              href="/account/password"
+              aria-label="Change password"
+              className="grid size-9 place-items-center rounded-full text-ink/70 hover:bg-black/5"
+            >
+              <KeyRound className="size-4" />
             </Link>
             <form action={logoutAction}>
               <button
                 type="submit"
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700"
+                aria-label="Log out"
+                className="grid size-9 place-items-center rounded-full bg-ink text-white"
               >
-                Log out
+                <LogOut className="size-4" />
               </button>
             </form>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Agent area">
-          {LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
-              {l.label}
-            </Link>
-          ))}
-        </nav>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-5">{children}</main>
+      <main className="mx-auto max-w-3xl px-4 pt-6 pb-28">{children}</main>
+      <AgentNav />
     </div>
   );
 }

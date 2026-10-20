@@ -28,8 +28,8 @@ export default async function LoadsPage({
       aria-current={status === value ? 'page' : undefined}
       className={`rounded-full px-3 py-1 text-sm font-medium ${
         status === value
-          ? 'bg-brand-600 text-white'
-          : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+          ? 'bg-ink text-white shadow-float'
+          : 'bg-white text-slate-700 shadow-soft hover:text-ink'
       }`}
     >
       {label}

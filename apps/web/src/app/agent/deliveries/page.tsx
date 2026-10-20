@@ -93,10 +93,10 @@ export default async function AgentDeliveriesPage({
             key={x.key}
             href={`/agent/deliveries?view=${x.key}`}
             aria-current={x.key === view.key ? 'page' : undefined}
-            className={`flex-1 rounded-md px-3 py-2 text-center text-sm font-medium ${
+            className={`flex-1 rounded-full px-3 py-2 text-center text-sm font-semibold transition ${
               x.key === view.key
-                ? 'bg-brand-600 text-white'
-                : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                ? 'bg-ink text-white shadow-float'
+                : 'bg-white text-slate-700 shadow-soft'
             }`}
           >
             {x.label}

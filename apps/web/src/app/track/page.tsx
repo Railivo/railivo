@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Logo } from '@/components/brand';
 import { TrackForm } from './track-form';
 
 export const metadata: Metadata = {
@@ -9,12 +10,14 @@ export const metadata: Metadata = {
 
 export default function TrackPage() {
   return (
-    <main className="mx-auto min-h-dvh max-w-xl px-4 py-10">
-      <Link href="/" className="text-lg font-bold text-brand-900">
-        Railivo
+    <main className="mx-auto min-h-dvh max-w-xl px-4 py-6">
+      <Link href="/" aria-label="Railivo home">
+        <Logo size={32} />
       </Link>
-      <h1 className="mt-6 text-2xl font-semibold text-slate-900">Track your parcel</h1>
-      <p className="mt-1 mb-6 text-sm text-slate-500">
+      <h1 className="animate-blur-in mt-10 text-4xl font-extrabold tracking-tight text-ink">
+        Track your parcel
+      </h1>
+      <p className="animate-fade mt-2 mb-6 text-sm text-slate-500 [animation-delay:120ms]">
         Enter the bilty number and the sender&apos;s or receiver&apos;s mobile number.
       </p>
       <TrackForm />

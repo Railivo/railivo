@@ -9,7 +9,7 @@ export function LoginForm() {
   return (
     <form action={formAction} className="space-y-5">
       {state.error ? (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}
         </p>
       ) : null}
@@ -25,7 +25,7 @@ export function LoginForm() {
           autoComplete="username"
           required
           defaultValue={state.email}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-ink shadow-soft focus:border-ink focus:outline-none focus:ring-2 focus:ring-black/5"
         />
       </div>
 
@@ -39,14 +39,14 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-ink shadow-soft focus:border-ink focus:outline-none focus:ring-2 focus:ring-black/5"
         />
       </div>
 
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-md bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60"
+        className="w-full rounded-full bg-ink px-4 py-3 text-sm font-semibold text-white shadow-float transition hover:bg-ink-soft active:scale-[0.98] disabled:opacity-60"
       >
         {pending ? 'Signing in…' : 'Sign in'}
       </button>

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 
 export function PageHeader({
   title,
@@ -13,31 +13,45 @@ export function PageHeader({
   back?: { href: string; label: string };
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-7">
       {back ? (
-        <Link href={back.href} className="text-sm text-slate-500 hover:text-slate-800">
+        <Link
+          href={back.href}
+          className="animate-fade inline-flex items-center gap-1 rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-slate-600 shadow-soft hover:text-ink"
+        >
           ← {back.label}
         </Link>
       ) : null}
-      <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-          {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="animate-blur-in text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            {title}
+          </h1>
+          {description ? (
+            <p className="animate-fade mt-1.5 text-sm text-slate-500 [animation-delay:120ms]">
+              {description}
+            </p>
+          ) : null}
         </div>
-        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="animate-fade flex flex-wrap items-center gap-2 [animation-delay:160ms]">
+            {actions}
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
 const buttonStyles = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
-  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+  primary: 'bg-ink text-white shadow-float hover:bg-ink-soft',
+  brand: 'bg-brand-600 text-white shadow-soft hover:bg-brand-700',
+  secondary: 'border border-slate-200 bg-white text-ink shadow-soft hover:border-slate-300',
   danger: 'border border-red-200 bg-white text-red-700 hover:bg-red-50',
 } as const;
 
 export function buttonClass(variant: keyof typeof buttonStyles = 'primary') {
-  return `inline-flex items-center justify-center rounded-md px-3.5 py-2 text-sm font-semibold disabled:opacity-60 ${buttonStyles[variant]}`;
+  return `inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-60 ${buttonStyles[variant]}`;
 }
 
 export function LinkButton({
@@ -47,9 +61,23 @@ export function LinkButton({
   return <Link {...props} className={buttonClass(variant)} />;
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+/** A white rounded surface that rises in as the page opens; `order` staggers neighbours. */
+export function Card({
+  children,
+  className = '',
+  order = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  order?: number;
+}) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white ${className}`}>{children}</div>
+    <div
+      className={`rise rounded-3xl border border-white/80 bg-white shadow-soft ${className}`}
+      style={order ? ({ '--i': order } as CSSProperties) : undefined}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -65,7 +93,7 @@ export function Table({ children }: { children: ReactNode }) {
 export function Th({ children, className = '' }: { children?: ReactNode; className?: string }) {
   return (
     <th
-      className={`border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 ${className}`}
+      className={`border-b border-slate-100 bg-canvas/60 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 first:rounded-tl-3xl last:rounded-tr-3xl ${className}`}
     >
       {children}
     </th>
@@ -74,7 +102,7 @@ export function Th({ children, className = '' }: { children?: ReactNode; classNa
 
 export function Td({ children, className = '' }: { children?: ReactNode; className?: string }) {
   return (
-    <td className={`border-b border-slate-100 px-4 py-3 align-top ${className}`}>{children}</td>
+    <td className={`border-b border-slate-100/80 px-4 py-3 align-top ${className}`}>{children}</td>
   );
 }
 
@@ -87,13 +115,15 @@ export function Badge({
 }) {
   const tones = {
     slate: 'bg-slate-100 text-slate-600',
-    green: 'bg-green-50 text-green-700',
-    amber: 'bg-amber-50 text-amber-800',
+    green: 'bg-rail-soft text-rail',
+    amber: 'bg-mustard-soft text-amber-900',
     red: 'bg-red-50 text-red-700',
     blue: 'bg-brand-50 text-brand-700',
   };
   return (
-    <span className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}
+    >
       {children}
     </span>
   );
@@ -126,7 +156,7 @@ export function SearchForm({
         defaultValue={defaultValue}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm sm:max-w-sm"
+        className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm shadow-soft focus:border-ink focus:outline-none sm:max-w-sm"
       />
       {children}
       <button type="submit" className={buttonClass('secondary')}>
