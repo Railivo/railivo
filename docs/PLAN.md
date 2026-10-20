@@ -221,6 +221,7 @@ Everything Naad's office does today in OnlineLR, done to a professional standard
 1. **GST invoice.**
    - Paid and To Pay bilties are their own tax documents.
    - TBB (credit) customers get a **consolidated bill** for each billing cycle, listing their bilties.
+   - **Any saved customer** can also get a bill for one or more Paid or To Pay bilties when they ask for an invoice. A bilty is billed to the party who pays: the consignor on Paid, the consignee on To Pay, and on TBB the party chosen on the bilty. Bilties already paid show as paid, and a bill whose bilties were all paid is marked paid from the start.
    - Bills are numbered per branch and financial year (e.g. `NL/RJT/INV/26-27/0001`) and printed with GST, bank details and a payment QR.
    - A bilty is billed only once.
    - Payments are recorded against the bill and spread over its bilties.

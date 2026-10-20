@@ -36,15 +36,22 @@ export default async function NewInvoicePage({
     adminFetch<PartyDto[]>('/parties'),
     adminFetch<BranchDto[]>('/branches'),
   ]);
-  const credit = parties.filter((p) => p.isCreditCustomer);
+  // Credit (TBB) customers first: they get a bill every cycle; anyone else on request.
+  const customers = [...parties].sort(
+    (a, b) =>
+      Number(b.isCreditCustomer) - Number(a.isCreditCustomer) || a.name.localeCompare(b.name),
+  );
+  const party = customers.find((p) => p.id === q.partyId);
   const allowed = branches.filter(
     (b) => b.isActive && (!user.branchIds.length || user.branchIds.includes(b.id)),
   );
   const { last, current } = months();
-  const from = q.from && DATE.test(q.from) ? q.from : last.from;
-  const to = q.to && DATE.test(q.to) ? q.to : last.to;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  // A credit customer is billed for last month; anyone else usually for this month's bilties.
+  const fallback = party && !party.isCreditCustomer ? current : last;
+  const from = q.from && DATE.test(q.from) ? q.from : fallback.from;
+  const to = q.to && DATE.test(q.to) ? q.to : fallback.to;
   const branchId = allowed.find((b) => b.id === q.branchId)?.id ?? allowed[0]?.id;
-  const party = credit.find((p) => p.id === q.partyId);
   const bilties =
     party && branchId
       ? await adminFetch<BillableBilty[]>(
@@ -63,13 +70,13 @@ export default async function NewInvoicePage({
     </Link>
   );
 
-  if (!credit.length) {
+  if (!customers.length) {
     return (
       <>
         <PageHeader title="New bill" back={back} />
-        <EmptyState title="No credit (TBB) customers yet">
-          Open a customer under Masters → Customers and tick “Credit (TBB) customer” with their
-          billing cycle.
+        <EmptyState title="No saved customers yet">
+          Bills are made for saved customers. Add the customer under Masters → Customers, and pick
+          them from the saved list when booking their bilties.
         </EmptyState>
       </>
     );
@@ -79,7 +86,7 @@ export default async function NewInvoicePage({
     <div className="max-w-6xl space-y-6">
       <PageHeader
         title="New bill"
-        description="One GST bill for a credit customer's TBB bilties in a period."
+        description="One GST bill for a customer's bilties: a credit customer's month, or one or more Paid or To Pay bilties when a customer asks for an invoice."
         back={back}
       />
       <Card className="p-5">
@@ -88,14 +95,15 @@ export default async function NewInvoicePage({
           action="/admin/invoices/new"
         >
           <label className="block text-sm font-medium text-slate-700">
-            Credit customer
+            Customer
             <select name="partyId" defaultValue={party?.id ?? ''} required className={field}>
               <option value="" disabled>
                 Choose…
               </option>
-              {credit.map((p) => (
+              {customers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
+                  {p.isCreditCustomer ? ' · credit (TBB)' : ''}
                 </option>
               ))}
             </select>
@@ -126,17 +134,22 @@ export default async function NewInvoicePage({
           </button>
         </form>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          Period: {period(last, 'Last month')} {period(current, 'This month')}
+          Period: {period(last, 'Last month')} {period(current, 'This month')}{' '}
+          {period({ from: today, to: today }, 'Today')}
         </div>
       </Card>
 
       {!party ? (
         <p className="text-sm text-slate-500">
-          Choose a customer to see their unbilled TBB bilties.
+          Choose a customer to see their bilties that are not on a bill yet. A bilty is billed to
+          the party who pays: the consignor on Paid, the consignee on To Pay, and on TBB the party
+          chosen on the bilty.
         </p>
       ) : bilties && bilties.length === 0 ? (
-        <EmptyState title={`No unbilled TBB bilties for ${party.name} in this period`}>
-          Bilties already on a bill, fully paid or cancelled are not listed.
+        <EmptyState title={`No unbilled bilties for ${party.name} in this period`}>
+          Bilties already on a bill or cancelled are not listed, nor bilties where {party.name} is
+          not the party who pays. Check that the customer was picked from the saved list when the
+          bilty was booked.
         </EmptyState>
       ) : bilties && branchId ? (
         <InvoiceForm
@@ -146,6 +159,7 @@ export default async function NewInvoicePage({
           from={from}
           to={to}
           bilties={bilties}
+          credit={party.isCreditCustomer}
         />
       ) : null}
     </div>

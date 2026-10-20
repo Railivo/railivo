@@ -4,6 +4,7 @@ import {
   type CompanyProfileDto,
   formatInr,
   type InvoiceDto,
+  PAYMENT_TYPE_LABELS,
   stateByCode,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: 'Bill' };
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN');
 
-/** A bill to a credit (TBB) customer on A4, listing the bilties it covers (docs/PLAN.md 5.11). */
+/** A customer's GST bill on A4, listing the bilties it covers (docs/PLAN.md 5.11). */
 export default async function PrintInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminUser();
   const { id } = await params;
@@ -32,6 +33,9 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
   ]);
   const branch = branches.find((b) => b.id === inv.branch.id);
   const t = inv.totals;
+  // Paid before the bill was made (e.g. Paid bilties settled at booking).
+  const alreadyPaid = Math.max(0, t.grandTotalPaise - t.advancePaise - t.billedPaise);
+  const oneDay = inv.periodFrom === inv.periodTo;
   let qr: string | null = null;
   if (company.upiId && t.duePaise > 0 && inv.status !== 'CANCELLED') {
     const upi = new URLSearchParams({
@@ -86,11 +90,15 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
           </div>
           <div className="text-right">
             <p className="border-2 border-black px-2 py-0.5 text-[12px] font-extrabold uppercase">
-              Bill
+              Invoice
             </p>
             <p className="mt-1 font-mono text-sm font-extrabold">{inv.number}</p>
             <p>Date: {day(inv.invoiceDate)}</p>
-            <p>Due by: {day(inv.dueDate)}</p>
+            {t.billedPaise > 0 ? (
+              <p>Due by: {day(inv.dueDate)}</p>
+            ) : (
+              <p className="font-bold">Paid</p>
+            )}
           </div>
         </div>
 
@@ -104,9 +112,15 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
           <div className="border border-slate-800 p-2">
             <p className="text-[9px] font-bold uppercase text-slate-600">For</p>
             <p className="font-semibold">
-              Transport of goods, bilties dated {day(inv.periodFrom)} to {day(inv.periodTo)}
+              Transport of goods,{' '}
+              {oneDay
+                ? `bilties dated ${day(inv.periodFrom)}`
+                : `bilties dated ${day(inv.periodFrom)} to ${day(inv.periodTo)}`}
             </p>
-            <p>{inv.lines.length} bilties. Each bilty is a GST document; this bill totals them.</p>
+            <p>
+              {inv.lines.length === 1 ? '1 bilty' : `${inv.lines.length} bilties`}. Each bilty is a
+              GST document; this bill totals them.
+            </p>
           </div>
         </div>
 
@@ -118,6 +132,7 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
               <th>Date</th>
               <th>Route</th>
               <th>Consignee</th>
+              <th>Payment</th>
               <th className="text-right">Pkgs</th>
               <th className="text-right">Taxable</th>
               <th className="text-right">GST</th>
@@ -132,10 +147,11 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
                 <td>{day(l.biltyDate)}</td>
                 <td>{l.route}</td>
                 <td>{l.consigneeName}</td>
+                <td>{PAYMENT_TYPE_LABELS[l.paymentType]}</td>
                 <td className="text-right tabular-nums">{l.packages}</td>
                 <td className="text-right tabular-nums">{formatInr(l.subtotalPaise)}</td>
                 <td className="text-right tabular-nums">{formatInr(l.totalTaxPaise)}</td>
-                <td className="text-right tabular-nums">{formatInr(l.billedPaise)}</td>
+                <td className="text-right tabular-nums">{formatInr(l.grandTotalPaise)}</td>
               </tr>
             ))}
           </tbody>
@@ -143,7 +159,7 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
 
         <div className="mt-2 grid grid-cols-[1fr_70mm] gap-2">
           <div>
-            <p className="italic">{amountInWords(t.billedPaise)}</p>
+            <p className="italic">Invoice value: {amountInWords(t.grandTotalPaise)}</p>
             {inv.notes ? <p className="mt-1">Note: {inv.notes}</p> : null}
             {company.bankName || company.bankAccountNumber ? (
               <p className="mt-2">
@@ -170,6 +186,7 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
               ...(t.utgstPaise ? [['UTGST', t.utgstPaise]] : []),
               ['Total of bilties', t.grandTotalPaise],
               ...(t.advancePaise ? [['Less advance', -t.advancePaise]] : []),
+              ...(alreadyPaid ? [['Less already paid', -alreadyPaid]] : []),
             ].map(([label, paise]) => (
               <div
                 key={label as string}

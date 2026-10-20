@@ -141,7 +141,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Bills',
-        hint: 'GST bills to credit (TBB) customers for a period, payments and what is overdue',
+        hint: 'GST bills to customers for one or more bilties (TBB, Paid or To Pay), payments and what is overdue',
         href: '/admin/invoices',
         icon: ReceiptText,
         need: [['deliveries', 'VIEW']],

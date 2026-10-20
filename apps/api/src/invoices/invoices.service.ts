@@ -25,12 +25,17 @@ function isoDate(d: Date) {
 }
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-/** TBB bilties billed to this customer: as consignor when billed to the consignor, else consignee. */
+/**
+ * Bilties billed to this customer, the party who pays the freight: the consignor on Paid, the
+ * consignee on To Pay, and on TBB whichever party the bilty is billed to.
+ */
 function billedTo(partyId: string): Prisma.BiltyWhereInput {
   return {
     OR: [
-      { billTo: 'CONSIGNOR', consignorPartyId: partyId },
-      { billTo: 'CONSIGNEE', consigneePartyId: partyId },
+      { paymentType: 'PAID', consignorPartyId: partyId },
+      { paymentType: 'TO_PAY', consigneePartyId: partyId },
+      { paymentType: 'TBB', billTo: 'CONSIGNOR', consignorPartyId: partyId },
+      { paymentType: 'TBB', billTo: 'CONSIGNEE', consigneePartyId: partyId },
     ],
   };
 }
@@ -39,7 +44,8 @@ const route = (b: { originCity: string; destinationCity: string }) =>
   `${b.originCity} → ${b.destinationCity}`;
 
 /**
- * Bills to credit (TBB) customers for their bilties in a period (docs/PLAN.md 5.11). A bill
+ * GST bills to customers for one or more of their bilties (docs/PLAN.md 5.11): a credit (TBB)
+ * customer's period, or Paid and To Pay bilties when a customer asks for an invoice. A bill
  * copies its bilties' stored amounts; it never recalculates them.
  */
 @Injectable()
@@ -50,7 +56,7 @@ export class InvoicesService {
     private readonly settings: SettingsService,
   ) {}
 
-  /** A customer's TBB bilties that are not billed yet and still have money due. */
+  /** A customer's bilties that are not on a bill yet, paid or not. */
   async billable(
     user: CurrentUserContext,
     q: { partyId: string; branchId: string; from: string; to: string },
@@ -61,16 +67,16 @@ export class InvoicesService {
       orderBy: [{ biltyDate: 'asc' }, { number: 'asc' }],
       take: 500,
     });
-    return rows
-      .filter((b) => b.balancePaise > b.collectedPaise)
-      .map((b) => ({
-        id: b.id,
-        number: b.number,
-        biltyDate: isoDate(b.biltyDate),
-        route: route(b),
-        packages: b.packages,
-        duePaise: b.balancePaise - b.collectedPaise,
-      }));
+    return rows.map((b) => ({
+      id: b.id,
+      number: b.number,
+      biltyDate: isoDate(b.biltyDate),
+      route: route(b),
+      packages: b.packages,
+      paymentType: b.paymentType,
+      grandTotalPaise: b.grandTotalPaise,
+      duePaise: Math.max(0, b.balancePaise - b.collectedPaise),
+    }));
   }
 
   private billableWhere(
@@ -83,7 +89,6 @@ export class InvoicesService {
     return {
       tenantId,
       branchId,
-      paymentType: 'TBB',
       status: { not: 'CANCELLED' },
       invoiceId: null,
       ...billedTo(partyId),
@@ -105,21 +110,17 @@ export class InvoicesService {
             where: { id: input.partyId, tenantId: user.tenantId },
           });
           if (!party) throw new NotFoundException('Customer not found');
-          if (!party.isCreditCustomer) {
-            throw new BadRequestException(`${party.name} is not a credit (TBB) customer`);
-          }
           const ids = [...new Set(input.biltyIds)];
           const bilties = await tx.bilty.findMany({
             where: { id: { in: ids }, ...this.billableWhere(user.tenantId, party.id, branch.id) },
           });
-          if (
-            bilties.length !== ids.length ||
-            bilties.some((b) => b.balancePaise <= b.collectedPaise)
-          ) {
+          if (bilties.length !== ids.length) {
             throw new BadRequestException(
-              'Some of these bilties are not unbilled TBB bilties of this customer with money due',
+              'Some of these bilties are already on a bill, cancelled, or not billed to this customer',
             );
           }
+          const owed = (b: (typeof bilties)[number]) =>
+            Math.max(0, b.balancePaise - b.collectedPaise);
 
           const fy = financialYear(input.invoiceDate);
           const seq = await tx.invoiceSequence.upsert({
@@ -158,13 +159,13 @@ export class InvoicesService {
               totalTaxPaise: sum((b) => b.totalTaxPaise),
               grandTotalPaise: sum((b) => b.grandTotalPaise),
               advancePaise: sum((b) => b.advancePaise),
-              billedPaise: sum((b) => b.balancePaise - b.collectedPaise),
+              billedPaise: sum(owed),
               createdById: user.userId,
               createdByName: me?.name ?? null,
               lines: {
                 create: bilties.map((b) => ({
                   biltyId: b.id,
-                  billedPaise: b.balancePaise - b.collectedPaise,
+                  billedPaise: owed(b),
                 })),
               },
             },
@@ -173,6 +174,8 @@ export class InvoicesService {
             where: { id: { in: ids } },
             data: { invoiceId: invoice.id },
           });
+          // Bilties already paid make a bill that is settled from the start.
+          await refreshInvoiceStatus(tx, invoice.id);
           await this.record(tx, user, 'invoice.created', invoice.id, {
             number,
             party: party.name,
@@ -273,6 +276,7 @@ export class InvoicesService {
           consignorName: b.consignorName,
           consigneeName: b.consigneeName,
           packages: b.packages,
+          paymentType: b.paymentType,
           chargeableWeightGrams: b.chargeableWeightGrams,
           subtotalPaise: b.subtotalPaise,
           totalTaxPaise: b.totalTaxPaise,

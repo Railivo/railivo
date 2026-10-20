@@ -62,7 +62,7 @@ async function tbb(date: string, fixed: number) {
   return res.body as { id: string; number: string; totals: { balancePaise: number } };
 }
 
-describe('bills to credit customers', () => {
+describe('bills', () => {
   it('bills a month of TBB bilties, takes payment oldest first and closes the bill', async () => {
     const a = await tbb('2026-10-02', 100_000); // ₹1,050 with GST
     const b = await tbb('2026-10-10', 200_000); // ₹2,100
@@ -173,5 +173,78 @@ describe('bills to credit customers', () => {
     ).toBe('CANCELLED');
     const again = await admin.get(`/invoices/billable?partyId=${customer.id}&branchId=${branchId}`);
     expect(again.body.map((x: { id: string }) => x.id)).toEqual([a.id]);
+  });
+
+  it('bills Paid and To Pay bilties for a customer who is not on credit', async () => {
+    const walkIn = (await admin.post('/parties', { name: 'Shop Owner' })).body;
+    const book = async (paymentType: 'PAID' | 'TO_PAY', role: 'consignor' | 'consignee') => {
+      const res = await ops.post('/bilties', {
+        branchId,
+        mode: 'RAIL',
+        biltyDate: '2026-10-05',
+        originStationId: st.RJT,
+        destinationStationId: st.HWH,
+        consignor:
+          role === 'consignor' ? { partyId: walkIn.id, name: walkIn.name } : { name: 'Sender' },
+        consignee:
+          role === 'consignee' ? { partyId: walkIn.id, name: walkIn.name } : { name: 'Receiver' },
+        packages: 1,
+        actualWeightGrams: 5000,
+        chargeableWeightGrams: 5000,
+        rateBasis: 'FIXED',
+        fixedAmountPaise: 100_000,
+        paymentType,
+        deliveryType: 'STATION',
+        riskType: 'OWNER',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body as { id: string };
+    };
+    const paid = await book('PAID', 'consignor');
+    const toPay = await book('TO_PAY', 'consignee');
+    // To Pay is billed to the consignee, so the customer's own To Pay booking is not theirs to bill.
+    const theirsNot = await book('TO_PAY', 'consignor');
+    await admin.post(`/bilties/${paid.id}/collections`, {
+      amountPaise: 105_000,
+      mode: 'CASH',
+      collectedBy: 'OFFICE',
+      receivedOn: '2026-10-05',
+    });
+
+    const list = await admin.get(`/invoices/billable?partyId=${walkIn.id}&branchId=${branchId}`);
+    expect(list.body).toEqual([
+      expect.objectContaining({ id: paid.id, paymentType: 'PAID', duePaise: 0 }),
+      expect.objectContaining({ id: toPay.id, paymentType: 'TO_PAY', duePaise: 105_000 }),
+    ]);
+    const bill = (ids: string[]) =>
+      admin.post('/invoices', {
+        branchId,
+        partyId: walkIn.id,
+        invoiceDate: '2026-10-06',
+        periodFrom: '2026-10-05',
+        periodTo: '2026-10-05',
+        biltyIds: ids,
+      });
+    expect((await bill([theirsNot.id])).status).toBe(400);
+
+    // One already-paid bilty: an invoice that is settled from the start.
+    const one = await bill([paid.id]);
+    expect(one.status, JSON.stringify(one.body)).toBe(201);
+    expect(one.body).toMatchObject({
+      status: 'PAID',
+      totals: { grandTotalPaise: 105_000, billedPaise: 0, duePaise: 0 },
+    });
+    expect(one.body.lines[0].paymentType).toBe('PAID');
+
+    // A To Pay bilty: unpaid until the money comes in at delivery.
+    const two = await bill([toPay.id]);
+    expect(two.body).toMatchObject({ status: 'ISSUED', totals: { billedPaise: 105_000 } });
+    await admin.post(`/bilties/${toPay.id}/collections`, {
+      amountPaise: 105_000,
+      mode: 'CASH',
+      collectedBy: 'OFFICE',
+      receivedOn: '2026-10-07',
+    });
+    expect((await admin.get(`/invoices/${two.body.id}`)).body.status).toBe('PAID');
   });
 });

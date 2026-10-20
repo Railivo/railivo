@@ -55,12 +55,12 @@ export default async function InvoicesPage({
     <div className="max-w-6xl">
       <PageHeader
         title="Bills"
-        description="GST bills to credit (TBB) customers for their bilties in a period, and what they still owe."
+        description="GST bills to customers for their bilties: credit (TBB) customers each cycle, and anyone who asks for an invoice for Paid or To Pay bilties."
         actions={
           canEdit ? (
             <LinkButton
               href="/admin/invoices/new"
-              hint="Choose a credit customer and period, tick their unbilled TBB bilties, and make one numbered bill."
+              hint="Choose a customer and period, tick one or more of their bilties that are not billed yet, and make one numbered GST bill."
             >
               New bill
             </LinkButton>
@@ -80,8 +80,8 @@ export default async function InvoicesPage({
       </div>
       {invoices.length === 0 ? (
         <EmptyState title="No bills yet">
-          Bills are for credit (TBB) customers: mark a customer as a credit customer under Masters →
-          Customers, book TBB bilties, then make their bill here.
+          Make a GST bill for any saved customer: a credit (TBB) customer's month, or one or more
+          Paid or To Pay bilties when a customer asks for an invoice.
         </EmptyState>
       ) : (
         <>
@@ -128,7 +128,7 @@ export default async function InvoicesPage({
           </Table>
           {due ? (
             <p className="mt-3 text-sm text-slate-600">
-              Credit customers still owe <strong>{formatInr(due)}</strong> on these bills.
+              Customers still owe <strong>{formatInr(due)}</strong> on these bills.
             </p>
           ) : null}
         </>
