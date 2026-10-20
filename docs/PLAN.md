@@ -1,8 +1,15 @@
 # Railivo: Product & Build Plan
 
-Status: **v7** · Last updated: 2026-10-20
+Status: **v8** · Last updated: 2026-10-21
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v8** (from the owner on 2026-10-21, after comparing with OnlineLR, which Naad uses today): new milestone **3I Office essentials** (new section 5.11), done to a professional standard. It comes in three parts:
+- **Bilty extras:** goods lines with HSN, demurrage, TDS, round-off, hiding freight on print, copying a bilty, sharing by WhatsApp or link, and a financial-year switch.
+- **Customer documents:** GST invoices and consolidated TBB bills, money receipts, delivery slips, quotations that become bilties, and credit and debit notes.
+- **A full accounts book with Tally export.**
+
+The order is now 3I-1, 3I-2, then 3H photos, then 3I-3 accounts. Road trucking (trucks, drivers, truck hire, advances, transit memo) comes later. E-way bill auto-fill waits until the owner chooses a GSP provider. The truck load board ("live bid") is not planned.
 
 **What changed in v7** (from the owner on 2026-10-20): **loading through a hub** (new section 5.5a). Bilties from any station are sent to a hub such as Ahmedabad, where a loading agent loads them on trains from nearby stations, by lease or railway booking. Railivo follows them from sent, to received at the hub, to loaded, and then the train. The agent's loading costs (local cartage, labour, railway freight, lease) are billed to us on a weekly or monthly statement, kept separate from To Pay money. **Photos** (new section 5.10): ops and agents add parcel photos to a bilty, there is a gallery, and proof-of-delivery photos are taken at delivery. Photos are stored in Cloudflare R2. These come next as milestones **3G** and **3H**, before the rest of 3F.
 
@@ -197,6 +204,54 @@ How most shipments are booked today. Uses the same bilty, statuses and rates as 
 5. **Rules.** Photos are images only, up to 10 MB each. They are kept private and shown through short-lived links, never public URLs. Public tracking does not show photos. A photo can be removed, with a reason, by the person who added it on the same day, or by someone with full access to bilties. A removal is audited, and the photo is kept for audit.
 6. **Storage.** Files go to **Cloudflare R2**, which is S3-compatible, behind a small storage layer, so the provider can change (e.g. AWS S3 Mumbai at go-live) without code changes elsewhere.
 
+### 5.11 Office essentials (milestone 3I)
+Everything Naad's office does today in OnlineLR, done to a professional standard: clear screens, explained actions, good prints.
+
+**3I-1 Bilty extras**
+1. **Goods lines.** A bilty can have several goods lines. Each line has a description, packing, packages, an optional weight and an **HSN/SAC code**. The bilty's packages and weights stay the totals that freight is worked out on, and the print lists every line.
+2. **Demurrage.** A rate per hour or per day after a free period, with the loading and reporting dates. Railivo works out the amount and offers it as an extra charge, which can be changed. Like every charge, it goes through the bilty totals.
+3. **Round-off.** A company setting rounds the grand total to the nearest rupee. The difference shows as its own line, worked out in `calculateBiltyTotals`, so the API and the printed bilty always agree.
+4. **TDS.** A customer may deduct TDS when paying. The payment records the TDS amount, which settles the bilty along with the money received and goes to the TDS ledger (3I-3).
+5. **Hide freight on print.** The company chooses which copies print amounts. A bilty can also hide amounts on every copy ("as agreed").
+6. **Copy a bilty.** "New bilty like this" fills a new form from an earlier bilty: the parties, route, goods and rate, but no number, dates or money received.
+7. **Share.** Bilties can be shared by WhatsApp, by email, or as a PDF download. The link is a private one that expires, never a public address.
+8. **Financial-year switch.** Every list and report opens on the current financial year and can switch to another.
+
+**3I-2 Customer documents**
+1. **GST invoice.**
+   - Paid and To Pay bilties are their own tax documents.
+   - TBB (credit) customers get a **consolidated bill** for each billing cycle, listing their bilties.
+   - Bills are numbered per branch and financial year (e.g. `NL/RJT/INV/26-27/0001`) and printed with GST, bank details and a payment QR.
+   - A bilty is billed only once.
+   - Payments are recorded against the bill and spread over its bilties.
+2. **Money receipt.** Every payment received gets a numbered, printable receipt that can be shared: from a customer at the office, against a bill, or through an agent's remittance.
+3. **Delivery slip.** Printed at delivery for the receiver to sign: the bilty, packages, the receiver's name and mobile, and the To Pay amount collected.
+4. **Quotation.**
+   - Contents: the customer, one or more routes (from, to, rate per kg or fixed, minimum charge), the validity date and the terms.
+   - Ways to send: print, PDF, WhatsApp or email.
+   - Status: draft, sent, accepted or expired.
+   - **Create bilty from quotation** fills in the agreed rate.
+5. **Credit and debit notes** against a bilty or a bill, with a reason and the GST effect. They are numbered and adjust the customer's ledger. A CA confirms the GST treatment.
+
+**3I-3 Accounts book and Tally export**
+1. **Ledgers:**
+   - customers;
+   - suppliers: agents, leaseholders and loading agents, and later truck owners;
+   - cash;
+   - one or more bank accounts;
+   - expense and income heads, direct and indirect (an editable list);
+   - TDS receivable and payable;
+   - suspense.
+2. **Vouchers:** receipt, payment, expense, income, contra (cash ↔ bank) and journal. Most are **created automatically** from operations: bilties, bills, payments received, agent remittances and loading payments. Manual vouchers cover the rest, e.g. office rent or fuel. Vouchers are numbered, never deleted, and corrected only by reversal.
+3. **Books and reports:** day book, cash book, bank book (with simple bank reconciliation), each ledger with opening and closing balances, expenses by head, TDS register, and a trial balance.
+4. **Tally export.** Masters and vouchers (sales, receipts, payments, journals) are exported as Tally XML for the CA, with a mapping from Railivo ledgers to Tally ledgers.
+5. **Permissions:** a new area, *Accounts book* (View, Edit, Full).
+
+**Later:**
+- Road trucking: trucks and drivers with document expiry reminders, truck hire challan to the truck owner, advances and balance ("paid advice"), and transit memo. This goes with pickups (M7).
+- E-way bill auto-fill and Part-B update through a GSP, once the owner chooses a provider.
+- KYC documents (PAN, GST certificate) on customers and suppliers, and a logo and letterhead upload, come with 3H, since they use the same file storage.
+
 ## 6. Shipment statuses
 
 The single list of statuses. Every screen, notification and report uses these.
@@ -386,6 +441,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 3F | **Customisation studio** | Custom fields with types, formulas and conditions; formula charges; workflow rules and sub-steps per status; form, print and report builders (section 9d) |
 | 3G | **Loading through hubs** | Loading hubs; hub dispatches with print; received at hub; hub loads by lease or railway booking; loading charges with approval; loading agent statements and payments; "Sent to hubs" follow-up, reports and task rules (section 5.5a) |
 | 3H | **Photos and POD** | Parcel photos on bilties from ops and agents (phone camera); photo gallery; POD photos at delivery with a per-station requirement; Cloudflare R2 storage (section 5.10) |
+| 3I | **Office essentials** | Bilty extras (goods lines with HSN, demurrage, TDS, round-off, hide freight, copy, share, FY switch); GST invoices and TBB bills, money receipts, delivery slips, quotations, credit and debit notes; accounts book (cash, bank, expenses, TDS, ledgers, trial balance) with Tally export (section 5.11) |
 | 4 | **Customer notifications** | WhatsApp at every step with SMS and voice-call fallback; editable templates (English, Hindi); **OTP-based delivery**; message log on each bilty. Needs the owner's WhatsApp Business verification, DLT registration and provider accounts |
 | 5 | **Go-live** | Paid hosting in India with daily backups and monitoring; security review; CA confirms GST; privacy policy and terms; staff training; **Naad issues real bilties on Railivo** |
 | 6 | **Online booking** | Customers get a quote from pincodes, book and pay on the website; the booking becomes a bilty |
