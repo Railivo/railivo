@@ -6,6 +6,7 @@ import {
   Building2,
   Calculator,
   ClipboardList,
+  ClipboardPenLine,
   Contact,
   FileText,
   HandCoins,
@@ -85,6 +86,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Every bilty (LR): create, search, print and follow each shipment',
         href: '/admin/bilties',
         icon: FileText,
+        need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Quotations',
+        hint: 'Rates offered to a customer; an accepted quotation becomes bilties at the agreed rate',
+        href: '/admin/quotations',
+        icon: ClipboardPenLine,
         need: [['bilties', 'VIEW']],
       },
       {

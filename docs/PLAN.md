@@ -229,8 +229,8 @@ Everything Naad's office does today in OnlineLR, done to a professional standard
 4. **Quotation.**
    - Contents: the customer, one or more routes (from, to, rate per kg or fixed, minimum charge), the validity date and the terms.
    - Ways to send: print, PDF, WhatsApp or email.
-   - Status: draft, sent, accepted or expired.
-   - **Create bilty from quotation** fills in the agreed rate.
+   - Status: draft, sent, accepted, declined, or expired once the validity date has passed. Accepted and declined quotations can't be edited; an expired one can't be accepted.
+   - **Create bilty from quotation** (accepted quotations only) fills in the branch, mode, route, customer as consignor and the agreed rate. The API uses the quoted rate instead of the rate master while the bilty keeps the quoted route and rate basis and its date is within the validity. An edit keeps the agreed rate. The bilty links to its quotation, and the quotation counts its bilties.
 5. **Credit and debit notes** against a bilty or a bill, with a reason and the GST effect. They are numbered and adjust the customer's ledger. A CA confirms the GST treatment.
 
 **3I-3 Accounts book and Tally export**
@@ -450,7 +450,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). 3G hubs, dispatches, loading charges and statements (2026-10-21). 3I-1 bilty extras: goods lines with HSN, round-off, TDS, hidden amounts, copy, demurrage, FY switch (2026-10-21). Share links and "send to agent" (2026-10-21, decision 0017). 3I-2 money receipts, delivery slips and bills to credit customers (2026-10-21). Next (v8): 3I-2 quotations and credit/debit notes, 3H photos and POD, 3I-3 accounts book, then 3F-2 formula charges, workflow rules and the builders. The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). 3G hubs, dispatches, loading charges and statements (2026-10-21). 3I-1 bilty extras: goods lines with HSN, round-off, TDS, hidden amounts, copy, demurrage, FY switch (2026-10-21). Share links and "send to agent" (2026-10-21, decision 0017). 3I-2 money receipts, delivery slips, bills to credit customers and quotations (2026-10-21). Next (v8): 3I-2 credit/debit notes, 3H photos and POD, 3I-3 accounts book, then 3F-2 formula charges, workflow rules and the builders. The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 

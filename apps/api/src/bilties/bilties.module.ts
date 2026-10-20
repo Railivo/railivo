@@ -13,6 +13,8 @@ import { InvoicesController } from '../invoices/invoices.controller';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
+import { QuotationsController } from '../quotations/quotations.controller';
+import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
 import { PublicShareController, ShareLinksController } from '../share/share.controller';
@@ -45,6 +47,7 @@ import { BiltiesService } from './bilties.service';
     ShareLinksController,
     PublicShareController,
     InvoicesController,
+    QuotationsController,
   ],
   providers: [
     SettingsService,
@@ -58,6 +61,7 @@ import { BiltiesService } from './bilties.service';
     LoadingChargesService,
     ShareService,
     InvoicesService,
+    QuotationsService,
   ],
 })
 export class BiltiesModule {}

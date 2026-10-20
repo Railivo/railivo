@@ -15,10 +15,12 @@ import { BiltiesService } from '../bilties/bilties.service';
 import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsService } from '../settings/settings.service';
 import { LoadsService } from '../shipments/loads.service';
 
 const NOT_FOUND = 'This link has expired or does not exist. Ask the sender for a new one.';
+const ENTITY: Record<ShareKind, string> = { BILTY: 'Bilty', LOAD: 'Load', QUOTATION: 'Quotation' };
 
 function hash(token: string) {
   return createHash('sha256').update(token).digest('hex');
@@ -64,6 +66,7 @@ export class ShareService {
     private readonly bilties: BiltiesService,
     private readonly loads: LoadsService,
     private readonly customFields: CustomFieldsService,
+    private readonly quotations: QuotationsService,
   ) {}
 
   async create(user: CurrentUserContext, input: ShareLinkInput): Promise<ShareLinkDto> {
@@ -88,7 +91,7 @@ export class ShareService {
       tenantId: user.tenantId,
       actorUserId: user.userId,
       action: 'share_link.created',
-      entityType: input.kind === 'BILTY' ? 'Bilty' : 'Load',
+      entityType: ENTITY[input.kind],
       entityId: input.id,
       data: { days: input.days },
     });
@@ -117,7 +120,7 @@ export class ShareService {
       tenantId: user.tenantId,
       actorUserId: user.userId,
       action: 'share_link.revoked',
-      entityType: link.kind === 'BILTY' ? 'Bilty' : 'Load',
+      entityType: ENTITY[link.kind as ShareKind],
       entityId: link.entityId,
     });
     return toDto(updated);
@@ -144,9 +147,12 @@ export class ShareService {
 
     let load: PublicShareDto['load'] = null;
     let bilties: BiltyDto[] = [];
+    let quotation: PublicShareDto['quotation'] = null;
     try {
       if (link.kind === 'BILTY') {
         bilties = [await this.bilties.get(tenantId, link.entityId)];
+      } else if (link.kind === 'QUOTATION') {
+        quotation = await this.quotations.get(tenantId, link.entityId);
       } else {
         load = await this.loads.get(tenantId, link.entityId);
         bilties = await Promise.all(load.bilties.map((b) => this.bilties.get(tenantId, b.id)));
@@ -166,24 +172,29 @@ export class ShareService {
       expiresAt: link.expiresAt.toISOString(),
       company,
       branches: branches.filter(
-        (b) => bilties.some((x) => x.branch.id === b.id) || load?.branch.id === b.id,
+        (b) =>
+          bilties.some((x) => x.branch.id === b.id) ||
+          load?.branch.id === b.id ||
+          quotation?.branch.id === b.id,
       ),
       printFields,
       load: load ? { ...load, customFields: {} } : null,
       bilties: bilties.map((b) => forSharing(b, keys)),
+      quotation,
     };
   }
 
   /** The sharer must be able to see the record, within their branches. */
   private async assertCanSee(user: CurrentUserContext, kind: ShareKind, id: string) {
-    const area = kind === 'BILTY' ? 'bilties' : 'loads';
+    const area = kind === 'LOAD' ? 'loads' : 'bilties';
     if (!can(user.permissions, area, 'VIEW')) throw new ForbiddenException('You cannot share this');
     const where = { id, tenantId: user.tenantId, ...branchScope(user.branchIds) };
     const found =
       kind === 'BILTY'
         ? await this.prisma.bilty.findFirst({ where, select: { id: true } })
-        : await this.prisma.load.findFirst({ where, select: { id: true } });
-    if (!found)
-      throw new NotFoundException(kind === 'BILTY' ? 'Bilty not found' : 'Load not found');
+        : kind === 'LOAD'
+          ? await this.prisma.load.findFirst({ where, select: { id: true } })
+          : await this.prisma.quotation.findFirst({ where, select: { id: true } });
+    if (!found) throw new NotFoundException(`${ENTITY[kind]} not found`);
   }
 }

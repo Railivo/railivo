@@ -29,6 +29,7 @@ import { Prisma } from '../generated/prisma/client';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PartiesService } from '../parties/parties.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsService } from '../settings/settings.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
 
@@ -40,6 +41,7 @@ const biltyInclude = {
   charges: { orderBy: { sortOrder: 'asc' } },
   goods: { orderBy: { sortOrder: 'asc' } },
   load: { select: { id: true, number: true } },
+  quotation: { select: { id: true, number: true } },
   hubDispatch: {
     select: { id: true, number: true, sentOn: true, status: true, hub: { select: { name: true } } },
   },
@@ -74,6 +76,7 @@ export class BiltiesService {
     private readonly parties: PartiesService,
     private readonly events: ShipmentEventsService,
     private readonly customFields: CustomFieldsService,
+    private readonly quotations: QuotationsService,
   ) {}
 
   async list(
@@ -407,12 +410,36 @@ export class BiltiesService {
       routeLabel = `${originCity} → ${destinationCity}`;
     }
 
-    // Freight: rail per-kg rates always come from the rate master.
+    // Freight: rail per-kg rates come from the rate master, unless the bilty is made from an
+    // accepted quotation, whose agreed rate is used (docs/PLAN.md 5.11).
     let ratePerKgPaise: number | null = null;
     let minChargePaise: number | null = null;
     let rateId: string | null = null;
     let freightPaise: number;
-    if (input.rateBasis === 'PER_KG') {
+    let quotationId: string | null = null;
+    const quoted = input.quotationLineId
+      ? await this.quotations.rateForBilty(tx, tenantId, input.quotationLineId, {
+          mode: input.mode,
+          rateBasis: input.rateBasis,
+          originStationId,
+          destinationStationId,
+          originCity,
+          destinationCity,
+          biltyDate: input.biltyDate,
+        })
+      : null;
+    if (quoted) quotationId = quoted.quotationId;
+    if (quoted && input.rateBasis === 'PER_KG') {
+      ratePerKgPaise = quoted.line.ratePerKgPaise as number;
+      minChargePaise = quoted.line.minChargePaise;
+      freightPaise = calculateFreight({
+        weightGrams: input.chargeableWeightGrams,
+        ratePerKgPaise,
+        minChargePaise,
+      }).freightPaise;
+    } else if (quoted) {
+      freightPaise = quoted.line.fixedAmountPaise as number;
+    } else if (input.rateBasis === 'PER_KG') {
       if (input.mode === 'RAIL') {
         const rate = await tx.rate.findFirst({
           where: {
@@ -546,6 +573,8 @@ export class BiltiesService {
           : null,
       remarks: input.remarks ?? null,
       hideAmounts: input.hideAmounts,
+      quotationId,
+      quotationLineId: quoted ? input.quotationLineId : null,
     };
 
     const charges = input.charges.map((c, index) => ({
@@ -680,6 +709,7 @@ export class BiltiesService {
       insuredAmountPaise: num(b.insuredAmountPaise),
       remarks: b.remarks,
       hideAmounts: b.hideAmounts,
+      quotation: b.quotation ? { ...b.quotation, lineId: b.quotationLineId } : null,
       gstRateBps: b.gstRateBps,
       totals: {
         taxType: b.taxType,

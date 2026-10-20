@@ -397,6 +397,8 @@ export const biltyInputSchema = z
     remarks: optionalText(500),
     /** Print every copy without amounts ("As agreed"). */
     hideAmounts: z.boolean().default(false),
+    /** Made from this quotation route: its agreed rate is used (docs/PLAN.md 5.11). */
+    quotationLineId: nullableId(),
   })
   .superRefine((b, ctx) => {
     const issue = (path: string, message: string) =>
@@ -639,6 +641,8 @@ export interface BiltyDto {
   remarks: string | null;
   /** Printed without amounts on every copy. */
   hideAmounts: boolean;
+  /** The quotation it was made from, at the agreed rate. */
+  quotation: { id: string; number: string; lineId: string | null } | null;
   gstRateBps: number;
   totals: BiltyTotals;
   cancelledAt: string | null;
