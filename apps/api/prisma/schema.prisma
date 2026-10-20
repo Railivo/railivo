@@ -57,6 +57,7 @@ model Tenant {
   hubDispatches   HubDispatch[]
   loadingCharges  LoadingCharge[]
   loadingPayments LoadingPayment[]
+  shareLinks      ShareLink[]
 }
 
 model User {
@@ -1188,4 +1189,26 @@ model CustomField {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, entity, key])
+}
+
+/// A private, expiring link to a bilty or a load for someone without a login (docs/PLAN.md 5.11).
+model ShareLink {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @db.Uuid
+  /// SHA-256 of the token; the token itself is only in the link.
+  tokenHash     String    @unique
+  /// BILTY or LOAD.
+  kind          String
+  entityId      String    @db.Uuid
+  createdById   String?   @db.Uuid
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  viewCount     Int       @default(0)
+  lastViewedAt  DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, kind, entityId])
 }

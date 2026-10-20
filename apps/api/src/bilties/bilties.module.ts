@@ -13,6 +13,8 @@ import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
+import { PublicShareController, ShareLinksController } from '../share/share.controller';
+import { ShareService } from '../share/share.service';
 import { AgentLoadsController, LoadsController } from '../shipments/loads.controller';
 import { LoadsService } from '../shipments/loads.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
@@ -38,6 +40,8 @@ import { BiltiesService } from './bilties.service';
     AgentHubController,
     LoadingChargesController,
     AgentLoadingChargesController,
+    ShareLinksController,
+    PublicShareController,
   ],
   providers: [
     SettingsService,
@@ -49,6 +53,7 @@ import { BiltiesService } from './bilties.service';
     RemittancesService,
     HubsService,
     LoadingChargesService,
+    ShareService,
   ],
 })
 export class BiltiesModule {}
