@@ -144,7 +144,7 @@ export function CompanyForm({
                   name="numberTemplate"
                   value={template}
                   onChange={(e) => setTemplate(e.target.value)}
-                  className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm"
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 font-mono text-sm"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Placeholders: {'{TENANT}'} {'{BRANCH}'} {'{MODE}'} {'{FY}'} {'{SEQ}'}
@@ -162,7 +162,7 @@ export function CompanyForm({
                   name="tenantCode"
                   value={tenantCode}
                   onChange={(e) => setTenantCode(e.target.value)}
-                  className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm uppercase"
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 font-mono text-sm uppercase"
                 />
                 {state.fieldErrors?.tenantCode ? (
                   <p className="mt-1 text-sm text-red-600">{state.fieldErrors.tenantCode}</p>
@@ -181,7 +181,7 @@ export function CompanyForm({
                   inputMode="numeric"
                   value={padding}
                   onChange={(e) => setPadding(e.target.value)}
-                  className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
                 />
               </div>
               <div className="sm:col-span-2 rounded-lg bg-slate-50 p-4">

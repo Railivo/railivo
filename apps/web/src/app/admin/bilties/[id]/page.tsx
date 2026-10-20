@@ -109,18 +109,18 @@ export default async function BiltyPage({
       />
 
       {created ? (
-        <p role="status" className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+        <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">
           Bilty {bilty.number} created.
         </p>
       ) : null}
       {bilty.status === 'CANCELLED' ? (
-        <p className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
           Cancelled on {new Date(bilty.cancelledAt as string).toLocaleString('en-IN')}:{' '}
           {bilty.cancelReason}
         </p>
       ) : null}
       {bilty.warnings.map((w) => (
-        <p key={w} className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p key={w} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {w}
         </p>
       ))}

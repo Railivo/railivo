@@ -61,7 +61,7 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
       </div>
 
       {d.deliveredAt ? (
-        <p className="mt-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">
+        <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">
           Delivered {formatDateTime(d.deliveredAt)}
           {d.receiverName ? ` to ${d.receiverName}` : ''}
           {d.receiverMobile ? ` (${d.receiverMobile})` : ''}.

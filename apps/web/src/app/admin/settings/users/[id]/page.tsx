@@ -42,7 +42,7 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
     <div className="space-y-6">
       <PageHeader title={target.name} description={target.email ?? undefined} back={back} />
       {target.id === me.id ? (
-        <p className="max-w-4xl rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="max-w-4xl rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This is your own account. You can change your name and contact details; someone else has
           to change your access.
         </p>

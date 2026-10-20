@@ -82,8 +82,8 @@ export default async function AgentHomePage({
       <Link
         href={`/agent?${params}`}
         aria-current={active ? 'page' : undefined}
-        className={`flex-1 rounded-md px-3 py-2 text-center text-sm font-medium ${
-          active ? 'bg-brand-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+        className={`flex-1 rounded-full px-3 py-2 text-center text-sm font-semibold transition ${
+          active ? 'bg-ink text-white shadow-float' : 'bg-white text-slate-700 shadow-soft'
         }`}
       >
         {label} ({n})

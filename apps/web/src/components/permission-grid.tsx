@@ -51,7 +51,7 @@ function Choice({
         className="peer sr-only"
       />
       <span
-        className={`inline-flex min-w-14 justify-center rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 ${
+        className={`inline-flex min-w-14 justify-center rounded-xl border border-slate-200 bg-white shadow-soft px-2 py-1 text-xs font-medium text-slate-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 ${
           value === '' ? 'peer-checked:bg-slate-200' : LEVEL_TONE[value as AccessLevel]
         }`}
       >

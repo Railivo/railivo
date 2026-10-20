@@ -30,7 +30,7 @@ export function CancelBiltyForm({ id, number }: { id: string; number: string }) 
         id="reason"
         name="reason"
         required
-        className="block w-full rounded-md border border-red-300 px-3 py-2 text-sm"
+        className="block w-full rounded-xl border border-red-300 px-3 py-2 text-sm"
       />
       {state.fieldErrors?.reason ? (
         <p className="text-sm text-red-700">{state.fieldErrors.reason}</p>

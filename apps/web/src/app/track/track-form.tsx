@@ -25,7 +25,7 @@ export function TrackForm() {
       <Card className="p-5">
         <form key={JSON.stringify(state.values)} action={action} className="space-y-4">
           {state.error ? (
-            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
               {state.error}
             </p>
           ) : null}

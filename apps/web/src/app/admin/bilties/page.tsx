@@ -13,6 +13,7 @@ import { EmptyState, LinkButton, PageHeader, SearchForm, Table, Td, Th } from '@
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { userCan } from '@/lib/session';
+import { count } from '@/lib/text';
 import { StatusBadge } from './status-badge';
 
 export const metadata: Metadata = { title: 'Bilties' };
@@ -60,7 +61,7 @@ export default async function BiltiesPage({
           name="mode"
           defaultValue={mode ?? ''}
           aria-label="Mode"
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
         >
           <option value="">All modes</option>
           {TRANSPORT_MODES.map((m) => (
@@ -73,7 +74,7 @@ export default async function BiltiesPage({
           name="status"
           defaultValue={status ?? ''}
           aria-label="Status"
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
         >
           <option value="">All statuses</option>
           {FILTER_STATUSES.map((s) => (
@@ -153,7 +154,7 @@ export default async function BiltiesPage({
         </Table>
       )}
       <p className="mt-3 text-xs text-slate-500">
-        {bilties.length} bilties
+        {count(bilties.length, 'bilty', 'bilties')}
         {bilties.length === 200 ? ' (latest 200; search to find older ones)' : ''}
       </p>
     </div>

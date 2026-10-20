@@ -26,7 +26,7 @@ export function AgentStepForm({
     <form action={action} className="space-y-3">
       <FormAlert state={state} />
       {bilties ? (
-        <fieldset className="divide-y divide-slate-100 rounded-md border border-slate-200">
+        <fieldset className="divide-y divide-slate-100 rounded-xl border border-slate-200">
           <legend className="sr-only">Bilties received</legend>
           {bilties.map((b) => (
             <label key={b.id} className="flex items-start gap-3 px-3 py-3 text-sm">
@@ -50,7 +50,7 @@ export function AgentStepForm({
         <input
           name="note"
           maxLength={500}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
         />
       </label>
       <SubmitButton pendingText="Saving…">{label}</SubmitButton>

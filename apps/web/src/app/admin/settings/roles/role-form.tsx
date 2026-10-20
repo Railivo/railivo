@@ -42,7 +42,7 @@ export function RoleForm({
       <form action={action} className="space-y-5">
         <FormAlert state={state} />
         {readOnly ? (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
             {readOnlyReason ??
               'You can see this role but changing roles needs full access to users.'}
           </p>

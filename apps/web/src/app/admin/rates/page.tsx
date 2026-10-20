@@ -58,7 +58,7 @@ export default async function RatesPage({
           name="from"
           defaultValue={from ?? ''}
           aria-label="From station"
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
         >
           <option value="">All origins</option>
           {origins.map((station) => (

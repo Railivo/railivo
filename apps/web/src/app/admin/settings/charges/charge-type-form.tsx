@@ -18,7 +18,7 @@ function Save({ label }: { label: string }) {
 }
 
 const input =
-  'block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-50';
+  'block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm text-slate-900 disabled:bg-slate-50';
 
 /** One row of the charge types list, or the "add" row when `charge` is undefined. */
 export function ChargeTypeForm({ charge, canEdit }: { charge?: ChargeTypeDto; canEdit: boolean }) {

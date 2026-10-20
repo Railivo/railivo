@@ -44,7 +44,7 @@ import { railRateAction, saveBiltyAction } from './actions';
 /* ---------- small building blocks ---------- */
 
 const inputClass =
-  'mt-1 block w-full rounded-md border px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2';
+  'mt-1 block w-full rounded-xl border bg-white px-3 py-2 text-sm text-ink shadow-soft focus:outline-none focus:ring-2';
 function cls(error?: string) {
   return `${inputClass} ${error ? 'border-red-400 focus:ring-red-100' : 'border-slate-300 focus:border-brand-600 focus:ring-brand-100'}`;
 }
@@ -118,7 +118,7 @@ function Choice<T extends string>({
       {options.map((o) => (
         <label
           key={o.value}
-          className={`cursor-pointer rounded-md border px-3 py-1.5 text-sm font-medium ${
+          className={`cursor-pointer rounded-xl border px-3 py-1.5 text-sm font-medium ${
             value === o.value
               ? 'border-brand-600 bg-brand-50 text-brand-700'
               : 'border-slate-300 text-slate-700 hover:bg-slate-50'
@@ -907,7 +907,7 @@ export function BiltyForm({
                 ]);
               }}
               aria-label="Add a charge"
-              className="mt-3 rounded-md border border-dashed border-slate-400 px-3 py-2 text-sm text-slate-700"
+              className="mt-3 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm text-slate-700"
             >
               <option value="">+ Add a charge…</option>
               {activeChargeTypes.map((ct) => (
@@ -991,7 +991,7 @@ export function BiltyForm({
             </Field>
           </div>
           {ewayNeeded ? (
-            <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
               Declared value is {formatInr(ewayThresholdPaise)} or more: an e-way bill is usually
               needed.
             </p>
