@@ -57,6 +57,7 @@ const HREF: Record<TaskLinkType, (id: string) => string> = {
   LOAD: (id) => `/admin/loads/${id}`,
   PARTY: (id) => `/admin/parties/${id}`,
   AGENT: (id) => `/admin/agent-balances/${id}`,
+  DISPATCH: (id) => `/admin/dispatches/${id}`,
 };
 
 /** Rule tasks are brought up to date at most this often (always in tests). */
@@ -315,7 +316,10 @@ export class TasksService {
           ? (await this.prisma.load.findFirst({ where, select: { number: true } }))?.number
           : type === 'PARTY'
             ? (await this.prisma.party.findFirst({ where, select: { name: true } }))?.name
-            : (await this.prisma.agent.findFirst({ where, select: { name: true } }))?.name;
+            : type === 'DISPATCH'
+              ? (await this.prisma.hubDispatch.findFirst({ where, select: { number: true } }))
+                  ?.number
+              : (await this.prisma.agent.findFirst({ where, select: { name: true } }))?.name;
     if (!found) throw new NotFoundException('The linked record was not found');
     return found;
   }
@@ -611,7 +615,12 @@ export class TasksService {
       }
       case 'LOAD_WITHOUT_MR': {
         const rows = await this.prisma.load.findMany({
-          where: { tenantId, status: { in: ['IN_TRANSIT', 'ARRIVED'] }, mrAmountPaise: null },
+          where: {
+            tenantId,
+            status: { in: ['IN_TRANSIT', 'ARRIVED'] },
+            mrAmountPaise: null,
+            bookingType: 'LEASE',
+          },
           take,
         });
         return rows.map((l) => load(l, l.departedAt ?? l.updatedAt));
@@ -630,7 +639,14 @@ export class TasksService {
       }
       case 'WAITING_FOR_LOAD': {
         const rows = await this.prisma.bilty.findMany({
-          where: { tenantId, mode: 'RAIL', status: 'LR_GENERATED', loadId: null },
+          // Bilties sent to a hub are followed by HUB_NOT_RECEIVED and HUB_NOT_LOADED instead.
+          where: {
+            tenantId,
+            mode: 'RAIL',
+            status: 'LR_GENERATED',
+            loadId: null,
+            hubDispatchId: null,
+          },
           take,
         });
         return rows.map((b) => bilty(b, b.createdAt));
@@ -687,6 +703,31 @@ export class TasksService {
           take,
         });
         return rows.map((b) => bilty(b, b.createdAt));
+      }
+      case 'HUB_NOT_RECEIVED': {
+        const rows = await this.prisma.hubDispatch.findMany({
+          where: { tenantId, status: 'SENT' },
+          take,
+        });
+        return rows.map((d) => ({
+          linkType: 'DISPATCH' as const,
+          linkId: d.id,
+          label: d.number,
+          branchId: d.branchId,
+          since: d.createdAt,
+        }));
+      }
+      case 'HUB_NOT_LOADED': {
+        const items = await this.prisma.hubDispatchItem.findMany({
+          where: {
+            receivedAt: { not: null },
+            dispatch: { tenantId, status: 'RECEIVED' },
+            bilty: { loadId: null, status: 'LR_GENERATED' },
+          },
+          include: { bilty: true },
+          take,
+        });
+        return items.map((i) => bilty(i.bilty, i.receivedAt ?? i.createdAt));
       }
       case 'AGENT_REMITTANCE_OVERDUE': {
         const groups = await this.prisma.collection.groupBy({

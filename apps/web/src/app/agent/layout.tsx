@@ -1,8 +1,10 @@
+import type { HubDto } from '@railivo/shared';
 import { KeyRound, LogOut } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
 import { Logo, Splash } from '@/components/brand';
+import { adminFetch } from '@/lib/admin';
 import { requireAgentUser } from '@/lib/session';
 import { AgentNav } from './agent-nav';
 
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: { default: 'Agent', template: '%s · 
 
 export default async function AgentLayout({ children }: { children: React.ReactNode }) {
   const { user } = await requireAgentUser();
+  // Loading agents (docs/PLAN.md 5.5a) also get the Hub page.
+  const hubs = await adminFetch<HubDto[]>('/agent/hub').catch(() => [] as HubDto[]);
   return (
     <div className="min-h-dvh">
       <Splash />
@@ -42,7 +46,7 @@ export default async function AgentLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 pt-6 pb-28">{children}</main>
-      <AgentNav />
+      <AgentNav loadingAgent={hubs.length > 0} />
     </div>
   );
 }

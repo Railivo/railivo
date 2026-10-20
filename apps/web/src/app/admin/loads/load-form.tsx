@@ -5,12 +5,15 @@ import {
   type BranchDto,
   type CustomFieldDto,
   type LeaseholderDto,
+  LOAD_BOOKING_TYPE_LABELS,
+  LOAD_BOOKING_TYPES,
+  type LoadBookingType,
   type LoadDto,
   paiseToRupeesInput,
   type StationDto,
 } from '@railivo/shared';
 import Link from 'next/link';
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { FormAlert, SelectField, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { buttonClass, Card } from '@/components/ui';
@@ -45,6 +48,7 @@ export function LoadForm({
   }));
   // Once loaded, the loading station is fixed; train and paperwork can still be filled in.
   const started = load ? load.status !== 'OPEN' : false;
+  const [booking, setBooking] = useState<LoadBookingType>(load?.bookingType ?? 'LEASE');
 
   return (
     <Card className="max-w-3xl p-6">
@@ -90,7 +94,7 @@ export function LoadForm({
               defaultValue={load?.originStation.id}
               emptyLabel="Choose…"
               options={stationOptions}
-              hint="Only bilties booked from this station can go on the load."
+              hint="Bilties booked from this station, or waiting at a hub that loads from it, can go on the load."
             />
           )}
           <SelectField
@@ -131,14 +135,56 @@ export function LoadForm({
 
         <section className="grid gap-5 sm:grid-cols-2">
           <h2 className="font-semibold text-slate-900 sm:col-span-2">Who handles it</h2>
-          <SelectField
-            label="Leaseholder"
-            name="leaseholderId"
-            state={state}
-            defaultValue={load?.leaseholder?.id}
-            emptyLabel="None / not known"
-            options={leaseholders.map((l) => ({ value: l.id, label: l.name }))}
-          />
+          <fieldset className="sm:col-span-2">
+            <legend className="block text-sm font-medium text-slate-700">
+              Train space booked by
+            </legend>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {LOAD_BOOKING_TYPES.map((t) => (
+                <label
+                  key={t}
+                  className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium ${
+                    booking === t
+                      ? 'border-ink bg-ink text-white'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="bookingType"
+                    value={t}
+                    checked={booking === t}
+                    onChange={() => setBooking(t)}
+                    className="sr-only"
+                  />
+                  {LOAD_BOOKING_TYPE_LABELS[t]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {booking === 'LEASE' ? (
+            <SelectField
+              label="Leaseholder"
+              name="leaseholderId"
+              state={state}
+              defaultValue={load?.leaseholder?.id}
+              emptyLabel="None / not known"
+              options={leaseholders.map((l) => ({ value: l.id, label: l.name }))}
+            />
+          ) : (
+            <TextField
+              label="Railway freight paid (₹)"
+              name="railwayFreight"
+              errorKey="railwayFreightPaise"
+              inputMode="decimal"
+              state={state}
+              defaultValue={
+                load?.railwayFreightPaise != null
+                  ? paiseToRupeesInput(load.railwayFreightPaise)
+                  : ''
+              }
+            />
+          )}
           <div className="hidden sm:block" />
           <SelectField
             label="Agent at loading station"
@@ -166,20 +212,26 @@ export function LoadForm({
             state={state}
             defaultValue={load?.pwbNumber}
           />
-          <TextField
-            label="MR number"
-            name="mrNumber"
-            state={state}
-            defaultValue={load?.mrNumber}
-          />
-          <TextField
-            label="MR amount (₹)"
-            name="mrAmount"
-            errorKey="mrAmountPaise"
-            inputMode="decimal"
-            state={state}
-            defaultValue={load?.mrAmountPaise != null ? paiseToRupeesInput(load.mrAmountPaise) : ''}
-          />
+          {booking === 'LEASE' ? (
+            <>
+              <TextField
+                label="MR number"
+                name="mrNumber"
+                state={state}
+                defaultValue={load?.mrNumber}
+              />
+              <TextField
+                label="MR amount (₹)"
+                name="mrAmount"
+                errorKey="mrAmountPaise"
+                inputMode="decimal"
+                state={state}
+                defaultValue={
+                  load?.mrAmountPaise != null ? paiseToRupeesInput(load.mrAmountPaise) : ''
+                }
+              />
+            </>
+          ) : null}
           <TextAreaField
             label="Notes"
             name="notes"

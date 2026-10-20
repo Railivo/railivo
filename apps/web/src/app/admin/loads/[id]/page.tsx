@@ -1,4 +1,10 @@
-import { can, formatInr, type LoadDto, PAYMENT_TYPE_LABELS } from '@railivo/shared';
+import {
+  can,
+  formatInr,
+  LOAD_BOOKING_TYPE_LABELS,
+  type LoadDto,
+  PAYMENT_TYPE_LABELS,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -179,7 +185,14 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
                 ? `${load.destinationStation.code} · ${load.destinationStation.name}`
                 : 'Several / not fixed'}
             </Row>
-            <Row label="Leaseholder">{load.leaseholder?.name ?? '–'}</Row>
+            <Row label="Booked by">{LOAD_BOOKING_TYPE_LABELS[load.bookingType]}</Row>
+            {load.bookingType === 'LEASE' ? (
+              <Row label="Leaseholder">{load.leaseholder?.name ?? '–'}</Row>
+            ) : (
+              <Row label="Railway freight">
+                {load.railwayFreightPaise != null ? formatInr(load.railwayFreightPaise) : '–'}
+              </Row>
+            )}
             <Row label="Agent at loading">
               {load.originAgent ? `${load.originAgent.name} · ${load.originAgent.phone}` : '–'}
             </Row>
@@ -189,10 +202,12 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
                 : '–'}
             </Row>
             <Row label="PWB / RR">{load.pwbNumber ?? '–'}</Row>
-            <Row label="MR">
-              {load.mrNumber ?? '–'}
-              {load.mrAmountPaise != null ? ` · ${formatInr(load.mrAmountPaise)}` : ''}
-            </Row>
+            {load.bookingType === 'LEASE' ? (
+              <Row label="MR">
+                {load.mrNumber ?? '–'}
+                {load.mrAmountPaise != null ? ` · ${formatInr(load.mrAmountPaise)}` : ''}
+              </Row>
+            ) : null}
             {load.loadedAt ? (
               <Row label="Loaded">
                 {formatDateTime(load.loadedAt)}
@@ -247,6 +262,9 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
                     >
                       {b.number}
                     </Link>
+                    {b.dispatchNumber ? (
+                      <span className="block text-xs text-slate-500">via hub</span>
+                    ) : null}
                   </Td>
                   <Td className="font-mono text-xs">{b.destinationCode ?? b.destination}</Td>
                   <Td>

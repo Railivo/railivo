@@ -24,11 +24,16 @@ export async function saveLoadAction(
   _prev: FormState,
   form: FormData,
 ): Promise<FormState> {
-  const mr = readRupees(text(form, 'mrAmount'));
-  if (mr.error) {
+  const railway = text(form, 'bookingType') === 'RAILWAY';
+  const mr = readRupees(railway ? '' : text(form, 'mrAmount'));
+  const freight = readRupees(railway ? text(form, 'railwayFreight') : '');
+  if (mr.error || freight.error) {
     return {
       error: 'Please correct the highlighted fields.',
-      fieldErrors: { mrAmountPaise: mr.error },
+      fieldErrors: {
+        ...(mr.error ? { mrAmountPaise: mr.error } : {}),
+        ...(freight.error ? { railwayFreightPaise: freight.error } : {}),
+      },
     };
   }
   const parsed = loadInputSchema.safeParse({
@@ -39,11 +44,13 @@ export async function saveLoadAction(
     trainNumber: text(form, 'trainNumber'),
     trainName: text(form, 'trainName'),
     departureDate: text(form, 'departureDate'),
-    leaseholderId: text(form, 'leaseholderId'),
+    bookingType: railway ? 'RAILWAY' : 'LEASE',
+    leaseholderId: railway ? '' : text(form, 'leaseholderId'),
+    railwayFreightPaise: freight.paise,
     originAgentId: text(form, 'originAgentId'),
     destinationAgentId: text(form, 'destinationAgentId'),
     pwbNumber: text(form, 'pwbNumber'),
-    mrNumber: text(form, 'mrNumber'),
+    mrNumber: railway ? '' : text(form, 'mrNumber'),
     mrAmountPaise: mr.paise,
     notes: text(form, 'notes'),
   });

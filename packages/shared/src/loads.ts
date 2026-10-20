@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { customValuesSchema, type StoredCustomValues } from './custom-fields';
+import { LOAD_BOOKING_TYPES, type LoadBookingType } from './hubs';
 import type { StationRef } from './masters';
 import type { ShipmentStatus } from './statuses';
 
@@ -39,6 +40,8 @@ export const loadInputSchema = z
     trainNumber: z.preprocess(blank, trainNumberSchema.optional()),
     trainName: optionalText(120),
     departureDate: z.preprocess(blank, z.iso.date().optional()),
+    /** Lease through a leaseholder, or booked directly with the railway (docs/PLAN.md 5.5a). */
+    bookingType: z.enum(LOAD_BOOKING_TYPES).default('LEASE'),
     leaseholderId: optionalId(),
     leaseId: optionalId(),
     originAgentId: optionalId(),
@@ -46,6 +49,11 @@ export const loadInputSchema = z
     pwbNumber: optionalText(40),
     mrNumber: optionalText(40),
     mrAmountPaise: z.preprocess(
+      (v) => (v === '' ? null : v),
+      z.number().int().min(0).max(100_000_000_00).nullable().optional(),
+    ),
+    /** Railway freight paid, for railway bookings. */
+    railwayFreightPaise: z.preprocess(
       (v) => (v === '' ? null : v),
       z.number().int().min(0).max(100_000_000_00).nullable().optional(),
     ),
@@ -102,6 +110,8 @@ export interface BiltyEventDto {
   fromStatus: ShipmentStatus | null;
   toStatus: ShipmentStatus;
   note: string | null;
+  /** A step that doesn't change the status, e.g. "Sent to Ahmedabad hub". */
+  label: string | null;
   source: 'OFFICE' | 'AGENT' | 'SYSTEM';
   actorName: string | null;
   createdAt: string;
@@ -121,6 +131,8 @@ export interface LoadBiltyRow {
   balancePaise: number;
   ewayBillNumber: string | null;
   ewayUpdatedAt: string | null;
+  /** Came through this hub dispatch. */
+  dispatchNumber: string | null;
 }
 
 export interface LoadDto {
@@ -134,6 +146,8 @@ export interface LoadDto {
   trainNumber: string | null;
   trainName: string | null;
   departureDate: string | null;
+  bookingType: LoadBookingType;
+  railwayFreightPaise: number | null;
   leaseholder: { id: string; name: string } | null;
   leaseId: string | null;
   originAgent: { id: string; name: string; phone: string } | null;

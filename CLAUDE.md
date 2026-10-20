@@ -11,9 +11,9 @@ apps/web       Next.js website, customer portal and admin panel. Calls the API f
                src/components/        shared UI (ui.tsx, form.tsx, brand.tsx: logo, opening and loading animations); src/lib/ api, admin, forms, session
                src/app/admin/nav-config.ts  sections (top bar) and their pages (left dock), filtered by permission
                src/proxy.ts           renews admin sessions before pages and form actions run
-               src/app/print/         printable pages (bilty: four A4 copies; load manifest), outside the admin layout
+               src/app/print/         printable pages (bilty: four A4 copies; load manifest; hub dispatch list), outside the admin layout
                src/app/admin/reports/ report pages built from the shared catalogue; files come from the API
-               src/app/agent/         agent area (phone-first): bilties, loads, deliveries, My To Pay
+               src/app/agent/         agent area (phone-first): bilties, hub (loading agents), loads, deliveries, My To Pay
                src/app/account/       change password
                src/app/track/         public tracking (bilty number + mobile)
 packages/shared  Types, zod schemas, roles, money helpers. Used by every app; logic is written once here.
@@ -54,6 +54,7 @@ On this Windows machine, a shell opened before Node/Git were installed may not h
 - **Next.js 16** has breaking changes from older versions. Check `apps/web/node_modules/next/dist/docs/` before using an unfamiliar API.
 - **Admin forms:** validate with the shared zod schema in the server action, call the API with `adminSend`, map failures with `errorState` (it re-throws Next.js redirects), then `redirect()` outside the `try`. Money is typed in rupees and converted with `rupeesToPaise`.
 - **Custom fields** (Settings → Custom fields) are checked only by `CustomFieldsService.apply` in the API, inside the same transaction as the record. Each record type stores its values in a `customFields` JSON column: money in paise, weight in grams, formula results as calculated. Forms render `CustomFieldsInput` and detail pages `CustomFieldValues`. Formulas and conditions run only in the safe calculator in `packages/shared/src/formula.ts`, never `eval`.
+- **Hubs** (docs/PLAN.md 5.5a): a bilty sent to a hub keeps its status and carries `hubDispatchId`; hub steps are bilty events with a `label` (`ShipmentEventsService.recordStep`). Whether a bilty can go on a load is decided only by `LoadsService.loadableAt`; a dispatch's status only by `HubsService.refreshStatus`, which must run after bilties are loaded or unloaded.
 - **Weights are integer grams.** Use `kgToGrams` and `calculateFreight` from `packages/shared`.
 - **GST and bilty totals** come only from `calculateGst` / `calculateBiltyTotals` in `packages/shared`. The web form uses the same functions for its live preview; the API recalculates and is the authority. A bilty stores its numbers; never recalculate an issued bilty from current masters.
 - **Settings are per tenant** (`CompanyProfile`, `Branch`, `ModeSetting`, `ChargeType`). Read them through `SettingsService.ensureDefaults` so a new tenant always has defaults. Anything that may differ between tenants belongs in settings, not code.

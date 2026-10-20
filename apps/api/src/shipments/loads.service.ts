@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   financialYear,
+  type HubLoadInput,
   type LoadDto,
   type LoadInput,
   type LoadListItem,
@@ -16,6 +17,7 @@ import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import { Prisma } from '../generated/prisma/client';
+import { HubsService } from '../hubs/hubs.service';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -24,7 +26,10 @@ import { type Actor, ShipmentEventsService } from './shipment-events.service';
 const loadInclude = {
   bilties: {
     where: { status: { not: 'CANCELLED' } },
-    include: { destinationStation: { select: { code: true } } },
+    include: {
+      destinationStation: { select: { code: true } },
+      hubDispatch: { select: { number: true } },
+    },
     orderBy: { number: 'asc' },
   },
 } satisfies Prisma.LoadInclude;
@@ -47,6 +52,7 @@ export class LoadsService {
     private readonly settings: SettingsService,
     private readonly events: ShipmentEventsService,
     private readonly customFields: CustomFieldsService,
+    private readonly hubs: HubsService,
   ) {}
 
   /* ---------- Reading ---------- */
@@ -79,25 +85,27 @@ export class LoadsService {
     return this.toDto(load);
   }
 
-  /** Bilties that can go on this load: issued, rail, from the load's station, not on a load. */
+  /**
+   * Bilties that can go on this load: issued rail bilties not on a load, booked from the load's
+   * station, or received at a hub that loads from it (docs/PLAN.md 5.5a).
+   */
   async eligibleBilties(tenantId: string, loadId: string, branchIds: readonly string[] = []) {
     const load = await this.prisma.load.findFirst({
       where: { id: loadId, tenantId, ...branchScope(branchIds) },
     });
     if (!load) throw new NotFoundException('Load not found');
     const bilties = await this.prisma.bilty.findMany({
-      where: {
-        tenantId,
-        mode: 'RAIL',
-        status: 'LR_GENERATED',
-        loadId: null,
-        originStationId: load.originStationId,
+      where: { tenantId, ...this.loadableAt(load.originStationId) },
+      include: {
+        destinationStation: { select: { code: true } },
+        hubDispatch: { select: { number: true } },
       },
-      include: { destinationStation: { select: { code: true } } },
       orderBy: { createdAt: 'asc' },
       take: 500,
     });
     return bilties.map((b) => ({
+      /** Came through this hub dispatch. */
+      dispatchNumber: b.hubDispatch?.number ?? null,
       id: b.id,
       number: b.number,
       biltyDate: isoDate(b.biltyDate) as string,
@@ -110,6 +118,27 @@ export class LoadsService {
       matchesDestination:
         !load.destinationStationId || b.destinationStationId === load.destinationStationId,
     }));
+  }
+
+  /** Bilties that may go on a load at this station. */
+  private loadableAt(stationId: string): Prisma.BiltyWhereInput {
+    return {
+      mode: 'RAIL',
+      status: 'LR_GENERATED',
+      loadId: null,
+      OR: [
+        { originStationId: stationId, hubDispatchId: null },
+        {
+          hubDispatchId: { not: null },
+          hubItems: {
+            some: {
+              receivedAt: { not: null },
+              dispatch: { status: { not: 'CANCELLED' }, hub: { stationIds: { has: stationId } } },
+            },
+          },
+        },
+      ],
+    };
   }
 
   /* ---------- Creating and editing ---------- */
@@ -234,29 +263,111 @@ export class LoadsService {
     });
   }
 
-  async addBilties(user: CurrentUserContext, id: string, biltyIds: string[]): Promise<LoadDto> {
+  async addBilties(
+    user: CurrentUserContext,
+    id: string,
+    biltyIds: string[],
+    source: 'OFFICE' | 'AGENT' = 'OFFICE',
+  ): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
-      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
+      const actor = await this.events.actorFor(user, source, tx);
+      const load = await this.findLoad(
+        tx,
+        user.tenantId,
+        id,
+        source === 'OFFICE' ? user.branchIds : [],
+      );
+      if (source === 'AGENT') await this.assertAgentStation(tx, actor, [load.originStationId]);
       if (load.status !== 'OPEN')
         throw new BadRequestException('Bilties can only be added before loading');
-      const actor = await this.events.actorFor(user, 'OFFICE', tx);
-      const bilties = await tx.bilty.findMany({
-        where: { tenantId: user.tenantId, id: { in: biltyIds } },
-      });
-      if (bilties.length !== new Set(biltyIds).size) throw new NotFoundException('Bilty not found');
-      for (const b of bilties) {
-        if (b.loadId) throw new BadRequestException(`${b.number} is already on a load`);
-        if (b.mode !== 'RAIL') throw new BadRequestException(`${b.number} is not a rail bilty`);
-        if (b.originStationId !== load.originStationId) {
-          throw new BadRequestException(`${b.number} is not booked from this load's station`);
-        }
-        await this.events.transition(tx, actor, b, 'MANIFESTED', `Added to ${load.number}`, {
-          load: { connect: { id } },
-          ...(load.trainNumber ? { vehicleNumber: load.trainNumber } : {}),
-        });
-      }
-      return this.toDto(await this.findLoad(tx, user.tenantId, id, user.branchIds), tx);
+      await this.addTo(tx, actor, load, biltyIds);
+      return this.toDto(await this.findLoad(tx, user.tenantId, id), tx);
     });
+  }
+
+  private async addTo(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    load: { id: string; number: string; originStationId: string; trainNumber: string | null },
+    biltyIds: string[],
+  ) {
+    const ids = [...new Set(biltyIds)];
+    const bilties = await tx.bilty.findMany({
+      where: { tenantId: actor.tenantId, id: { in: ids } },
+    });
+    if (bilties.length !== ids.length) throw new NotFoundException('Bilty not found');
+    const loadable = new Set(
+      (
+        await tx.bilty.findMany({
+          where: { id: { in: ids }, ...this.loadableAt(load.originStationId) },
+          select: { id: true },
+        })
+      ).map((b) => b.id),
+    );
+    for (const b of bilties) {
+      if (b.loadId) throw new BadRequestException(`${b.number} is already on a load`);
+      if (b.mode !== 'RAIL') throw new BadRequestException(`${b.number} is not a rail bilty`);
+      if (!loadable.has(b.id)) {
+        throw new BadRequestException(
+          b.hubDispatchId
+            ? `${b.number} is going through a hub: it can be loaded once the hub has it, from the hub's stations`
+            : `${b.number} is not booked from this load's station`,
+        );
+      }
+      await this.events.transition(tx, actor, b, 'MANIFESTED', `Added to ${load.number}`, {
+        load: { connect: { id: load.id } },
+        ...(load.trainNumber ? { vehicleNumber: load.trainNumber } : {}),
+      });
+    }
+    await this.hubs.refreshForBilties(tx, ids);
+  }
+
+  /**
+   * A load made at a hub from bilties waiting there, in one step (agent area or office).
+   * It is numbered in the hub's branch.
+   */
+  async createHubLoad(
+    user: CurrentUserContext,
+    input: HubLoadInput,
+    source: 'OFFICE' | 'AGENT',
+  ): Promise<LoadDto> {
+    const actor = await this.events.actorFor(user, source);
+    const hub = await this.prisma.hub.findFirst({
+      where: { id: input.hubId, tenantId: user.tenantId },
+    });
+    if (!hub?.isActive) throw new NotFoundException('Hub not found');
+    if (source === 'AGENT' && (!actor.agentId || !hub.agentIds.includes(actor.agentId))) {
+      throw new ForbiddenException('You are not a loading agent for this hub');
+    }
+    if (!hub.stationIds.includes(input.originStationId)) {
+      throw new BadRequestException('Choose one of the hub’s stations');
+    }
+    const ready = await this.prisma.bilty.count({
+      where: {
+        tenantId: user.tenantId,
+        id: { in: input.biltyIds },
+        ...this.loadableAt(input.originStationId),
+      },
+    });
+    if (ready !== new Set(input.biltyIds).size) {
+      throw new BadRequestException('Some of these bilties are not waiting at the hub any more');
+    }
+    const load = await this.create(
+      { ...user, branchIds: source === 'AGENT' ? [] : user.branchIds },
+      {
+        branchId: hub.branchId,
+        customFields: {},
+        originStationId: input.originStationId,
+        destinationStationId: input.destinationStationId ?? null,
+        trainNumber: input.trainNumber,
+        bookingType: input.bookingType,
+        leaseholderId: input.leaseholderId ?? null,
+        originAgentId: source === 'AGENT' ? actor.agentId : null,
+        pwbNumber: input.pwbNumber,
+        notes: input.notes,
+      },
+    );
+    return this.addBilties(user, load.id, input.biltyIds, source);
   }
 
   async removeBilty(user: CurrentUserContext, id: string, biltyId: string): Promise<LoadDto> {
@@ -280,6 +391,7 @@ export class LoadsService {
           load: { disconnect: true },
         },
       );
+      await this.hubs.refreshForBilties(tx, [bilty.id]);
       return this.toDto(await this.findLoad(tx, user.tenantId, id, user.branchIds), tx);
     });
   }
@@ -303,6 +415,10 @@ export class LoadsService {
           },
         );
       }
+      await this.hubs.refreshForBilties(
+        tx,
+        bilties.map((b) => b.id),
+      );
       const updated = await tx.load.update({
         where: { id },
         data: { status: 'CANCELLED' },
@@ -571,13 +687,17 @@ export class LoadsService {
     return [...ids];
   }
 
+  /** The agent's own stations, plus the stations of hubs they load for. */
   private async agentStationIds(db: Prisma.TransactionClient, actor: Actor): Promise<string[]> {
     if (!actor.agentId) throw new ForbiddenException('Your login is not linked to an agent');
-    const rows = await db.agentStation.findMany({
-      where: { agentId: actor.agentId },
-      select: { stationId: true },
-    });
-    return rows.map((r) => r.stationId);
+    const [rows, hubs] = await Promise.all([
+      db.agentStation.findMany({ where: { agentId: actor.agentId }, select: { stationId: true } }),
+      db.hub.findMany({
+        where: { tenantId: actor.tenantId, isActive: true, agentIds: { has: actor.agentId } },
+        select: { stationIds: true },
+      }),
+    ]);
+    return [...new Set([...rows.map((r) => r.stationId), ...hubs.flatMap((h) => h.stationIds)])];
   }
 
   private async assertAgentStation(
@@ -646,6 +766,8 @@ export class LoadsService {
       trainNumber: input.trainNumber ?? null,
       trainName: input.trainName ?? null,
       departureDate: input.departureDate ? new Date(input.departureDate) : null,
+      bookingType: input.bookingType ?? 'LEASE',
+      railwayFreightPaise: input.railwayFreightPaise ?? null,
       leaseholderId: input.leaseholderId ?? null,
       leaseId: input.leaseId ?? null,
       originAgentId: input.originAgentId ?? null,
@@ -667,6 +789,8 @@ export class LoadsService {
       pwbNumber: l.pwbNumber,
       mrNumber: l.mrNumber,
       mrAmountPaise: l.mrAmountPaise,
+      bookingType: l.bookingType,
+      railwayFreightPaise: l.railwayFreightPaise,
     };
   }
 
@@ -761,6 +885,8 @@ export class LoadsService {
       trainNumber: l.trainNumber,
       trainName: l.trainName,
       departureDate: isoDate(l.departureDate),
+      bookingType: l.bookingType,
+      railwayFreightPaise: l.railwayFreightPaise,
       leaseholder,
       leaseId: l.leaseId,
       originAgent: agent(l.originAgentId),
@@ -788,6 +914,7 @@ export class LoadsService {
         balancePaise: b.balancePaise,
         ewayBillNumber: b.ewayBillNumber,
         ewayUpdatedAt: b.ewayUpdatedAt?.toISOString() ?? null,
+        dispatchNumber: b.hubDispatch?.number ?? null,
       })),
       totals: {
         bilties: l.bilties.length,

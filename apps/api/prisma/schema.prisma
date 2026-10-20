@@ -53,6 +53,8 @@ model Tenant {
   tasks           Task[]
   taskRules       TaskRule[]
   customFieldDefs CustomField[]
+  hubs            Hub[]
+  hubDispatches   HubDispatch[]
 }
 
 model User {
@@ -239,6 +241,7 @@ model Agent {
   users        User[]
   collections  Collection[]
   remittances  Remittance[]
+  dispatches   HubDispatch[]
 
   @@index([tenantId, name])
 }
@@ -382,6 +385,7 @@ model Branch {
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id])
   bilties Bilty[]
+  hubs    Hub[]
 
   @@unique([tenantId, code])
 }
@@ -621,6 +625,8 @@ model Bilty {
 
   /// The load (train) this bilty travels on, once added to one.
   loadId        String?   @db.Uuid
+  /// The hub dispatch it was sent on (docs/PLAN.md 5.5a). Cleared if taken off it.
+  hubDispatchId String?   @db.Uuid
   /// When the e-way bill's transport details were updated for the rail movement.
   ewayUpdatedAt DateTime?
 
@@ -633,14 +639,16 @@ model Bilty {
   /// Delivered by the office with To Pay still due (docs/PLAN.md 5.6).
   deliveredWithBalanceDue Boolean   @default(false)
 
-  tenant             Tenant        @relation(fields: [tenantId], references: [id])
-  branch             Branch        @relation(fields: [branchId], references: [id])
-  originStation      Station?      @relation("BiltyOrigin", fields: [originStationId], references: [id])
-  destinationStation Station?      @relation("BiltyDestination", fields: [destinationStationId], references: [id])
-  consignorParty     Party?        @relation("BiltyConsignor", fields: [consignorPartyId], references: [id])
-  consigneeParty     Party?        @relation("BiltyConsignee", fields: [consigneePartyId], references: [id])
-  createdBy          User?         @relation(fields: [createdById], references: [id])
-  load               Load?         @relation(fields: [loadId], references: [id], onDelete: SetNull)
+  tenant             Tenant            @relation(fields: [tenantId], references: [id])
+  branch             Branch            @relation(fields: [branchId], references: [id])
+  originStation      Station?          @relation("BiltyOrigin", fields: [originStationId], references: [id])
+  destinationStation Station?          @relation("BiltyDestination", fields: [destinationStationId], references: [id])
+  consignorParty     Party?            @relation("BiltyConsignor", fields: [consignorPartyId], references: [id])
+  consigneeParty     Party?            @relation("BiltyConsignee", fields: [consigneePartyId], references: [id])
+  createdBy          User?             @relation(fields: [createdById], references: [id])
+  load               Load?             @relation(fields: [loadId], references: [id], onDelete: SetNull)
+  hubDispatch        HubDispatch?      @relation(fields: [hubDispatchId], references: [id], onDelete: SetNull)
+  hubItems           HubDispatchItem[]
   charges            BiltyCharge[]
   events             BiltyEvent[]
   collections        Collection[]
@@ -650,6 +658,7 @@ model Bilty {
   @@index([tenantId, biltyDate])
   @@index([tenantId, status])
   @@index([loadId])
+  @@index([hubDispatchId])
 }
 
 enum EventSource {
@@ -668,6 +677,8 @@ model BiltyEvent {
   fromStatus  ShipmentStatus?
   toStatus    ShipmentStatus
   note        String?
+  /// A step that doesn't change the status, e.g. "Sent to Ahmedabad hub" (docs/PLAN.md 5.5a).
+  label       String?
   source      EventSource
   actorUserId String?         @db.Uuid
   /// Name at the time, kept even if the user is later renamed.
@@ -700,16 +711,20 @@ model Load {
   number   String
   status   LoadStatus @default(OPEN)
 
-  originStationId      String    @db.Uuid
+  originStationId      String          @db.Uuid
   /// Optional: a train can drop bilties at several stations on its way.
-  destinationStationId String?   @db.Uuid
+  destinationStationId String?         @db.Uuid
   trainNumber          String?
   trainName            String?
-  departureDate        DateTime? @db.Date
-  leaseholderId        String?   @db.Uuid
-  leaseId              String?   @db.Uuid
-  originAgentId        String?   @db.Uuid
-  destinationAgentId   String?   @db.Uuid
+  departureDate        DateTime?       @db.Date
+  /// Lease through a leaseholder, or booked directly with the railway.
+  bookingType          LoadBookingType @default(LEASE)
+  /// Railway freight paid, for railway bookings.
+  railwayFreightPaise  Int?
+  leaseholderId        String?         @db.Uuid
+  leaseId              String?         @db.Uuid
+  originAgentId        String?         @db.Uuid
+  destinationAgentId   String?         @db.Uuid
 
   /// Railway parcel way bill number and the leaseholder's money receipt.
   pwbNumber     String?
@@ -734,6 +749,100 @@ model Load {
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, fy, seq])
   @@index([tenantId, status])
+}
+
+enum LoadBookingType {
+  LEASE
+  RAILWAY
+}
+
+/// A place where loading agents load bilties sent from other stations (docs/PLAN.md 5.5a).
+model Hub {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @db.Uuid
+  name       String
+  /// The office whose load numbers are used for loads made at the hub.
+  branchId   String   @db.Uuid
+  /// Stations the hub loads from, e.g. ADI and SBT.
+  stationIds String[] @db.Uuid
+  /// Loading agents working the hub.
+  agentIds   String[] @db.Uuid
+  notes      String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  branch     Branch        @relation(fields: [branchId], references: [id])
+  dispatches HubDispatch[]
+
+  @@unique([tenantId, name])
+}
+
+enum DispatchStatus {
+  SENT
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+/// Bilties sent together by road to a hub for loading there.
+model HubDispatch {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  tenantId      String         @db.Uuid
+  branchId      String         @db.Uuid
+  fy            String
+  seq           Int
+  number        String
+  status        DispatchStatus @default(SENT)
+  hubId         String         @db.Uuid
+  agentId       String?        @db.Uuid
+  sentOn        DateTime       @db.Date
+  vehicleNumber String?
+  transporter   String?
+  driverMobile  String?
+  notes         String?
+  createdById   String?        @db.Uuid
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  closedAt      DateTime?
+  cancelledAt   DateTime?
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id])
+  hub     Hub               @relation(fields: [hubId], references: [id])
+  agent   Agent?            @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  items   HubDispatchItem[]
+  bilties Bilty[]
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, branchId, fy, seq])
+  @@index([tenantId, status])
+}
+
+/// One bilty on a dispatch, and when the hub confirmed it arrived.
+model HubDispatchItem {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  dispatchId     String    @db.Uuid
+  biltyId        String    @db.Uuid
+  receivedAt     DateTime?
+  receivedByName String?
+  createdAt      DateTime  @default(now())
+
+  dispatch HubDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  bilty    Bilty       @relation(fields: [biltyId], references: [id], onDelete: Cascade)
+
+  @@unique([dispatchId, biltyId])
+  @@index([biltyId])
+}
+
+/// Last dispatch number issued per branch and financial year.
+model HubDispatchSequence {
+  tenantId String @db.Uuid
+  branchId String @db.Uuid
+  fy       String
+  lastSeq  Int
+
+  @@id([tenantId, branchId, fy])
 }
 
 /// Last load number issued per branch and financial year.

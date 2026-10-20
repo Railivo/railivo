@@ -15,6 +15,7 @@ import {
   type LucideIcon,
   MapPin,
   PackageCheck,
+  Send,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
@@ -23,6 +24,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Warehouse,
   Workflow,
 } from 'lucide-react';
 
@@ -64,6 +66,12 @@ export const SECTIONS: NavSection[] = [
     items: [
       { label: 'Bilties', href: '/admin/bilties', icon: FileText, need: [['bilties', 'VIEW']] },
       { label: 'Loads', href: '/admin/loads', icon: TrainFront, need: [['loads', 'VIEW']] },
+      {
+        label: 'Hub dispatches',
+        href: '/admin/dispatches',
+        icon: Send,
+        need: [['loads', 'VIEW']],
+      },
       {
         label: 'Deliveries',
         href: '/admin/deliveries',
@@ -117,6 +125,12 @@ export const SECTIONS: NavSection[] = [
         label: 'Leaseholders',
         href: '/admin/leaseholders',
         icon: Truck,
+        need: [['masters', 'VIEW']],
+      },
+      {
+        label: 'Loading hubs',
+        href: '/admin/hubs',
+        icon: Warehouse,
         need: [['masters', 'VIEW']],
       },
     ],

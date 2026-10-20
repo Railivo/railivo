@@ -1,11 +1,16 @@
 'use client';
 
 import type { LoadBiltyRow } from '@railivo/shared';
-import { type ReactNode, useActionState, useState, useTransition } from 'react';
-import { FormAlert, SubmitButton } from '@/components/form';
-import { buttonClass } from '@/components/ui';
+import { useState, useTransition } from 'react';
+import {
+  ActionForm,
+  BiltyChecklist,
+  ConfirmSubmit,
+  inputClass,
+  NoteField,
+} from '@/components/action-forms';
+import { SubmitButton } from '@/components/form';
 import { formatKg } from '@/lib/amounts';
-import type { FormState } from '@/lib/forms';
 import {
   addBiltiesAction,
   ewayUpdatedAction,
@@ -14,38 +19,6 @@ import {
   receiveAction,
   removeBiltyAction,
 } from '../actions';
-
-type Action = (prev: FormState, form: FormData) => Promise<FormState>;
-
-const inputClass =
-  'mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm';
-
-function NoteField({ label = 'Note (optional)' }: { label?: string }) {
-  return (
-    <label className="block text-sm font-medium text-slate-700">
-      {label}
-      <input name="note" maxLength={500} className={inputClass} />
-    </label>
-  );
-}
-
-function ActionForm({
-  action,
-  children,
-  className = 'space-y-3',
-}: {
-  action: Action;
-  children: (state: FormState) => ReactNode;
-  className?: string;
-}) {
-  const [state, formAction] = useActionState<FormState, FormData>(action, {});
-  return (
-    <form action={formAction} className={className}>
-      <FormAlert state={state} />
-      {children(state)}
-    </form>
-  );
-}
 
 export function MarkLoadedForm({ loadId }: { loadId: string }) {
   return (
@@ -103,98 +76,6 @@ export function StepForm({
   );
 }
 
-function ConfirmSubmit({
-  children,
-  variant,
-  confirm,
-}: {
-  children: ReactNode;
-  variant: 'primary' | 'danger';
-  confirm?: string;
-}) {
-  const [asking, setAsking] = useState(false);
-  if (!confirm || asking) {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        {asking ? <span className="text-sm text-slate-700">{confirm}</span> : null}
-        <SubmitButton variant={variant} pendingText="Saving…">
-          {asking ? 'Yes, go ahead' : children}
-        </SubmitButton>
-        {asking ? (
-          <button
-            type="button"
-            className={buttonClass('secondary')}
-            onClick={() => setAsking(false)}
-          >
-            No
-          </button>
-        ) : null}
-      </div>
-    );
-  }
-  return (
-    <button type="button" className={buttonClass(variant)} onClick={() => setAsking(true)}>
-      {children}
-    </button>
-  );
-}
-
-/** A ticked list of bilties submitted as `biltyId`, with select-all. */
-function BiltyChecklist({
-  rows,
-  defaultChecked,
-  render,
-}: {
-  rows: { id: string; number: string }[];
-  defaultChecked: boolean;
-  render: (row: { id: string; number: string }) => ReactNode;
-}) {
-  const [checked, setChecked] = useState(
-    () => new Set(defaultChecked ? rows.map((r) => r.id) : []),
-  );
-  const all = checked.size === rows.length;
-  return (
-    <div className="rounded-xl border border-slate-200">
-      <label className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium">
-        <input
-          type="checkbox"
-          checked={all}
-          aria-label="Select all"
-          onChange={() => setChecked(new Set(all ? [] : rows.map((r) => r.id)))}
-          className="h-4 w-4"
-        />
-        Select all ({checked.size} of {rows.length})
-      </label>
-      <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-        {rows.map((row) => (
-          <label
-            key={row.id}
-            className="flex cursor-pointer items-start gap-2 px-3 py-2 text-sm hover:bg-slate-50"
-          >
-            <input
-              type="checkbox"
-              name="biltyId"
-              value={row.id}
-              checked={checked.has(row.id)}
-              onChange={() =>
-                setChecked((current) => {
-                  const next = new Set(current);
-                  if (next.has(row.id)) next.delete(row.id);
-                  else next.add(row.id);
-                  return next;
-                })
-              }
-              aria-label={row.number}
-              className="mt-0.5 h-4 w-4"
-            />
-            <span className="min-w-0 flex-1">{render(row)}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export interface EligibleBilty {
   id: string;
   number: string;
@@ -205,6 +86,8 @@ export interface EligibleBilty {
   packages: number;
   chargeableWeightGrams: number;
   matchesDestination: boolean;
+  /** Came through this hub dispatch. */
+  dispatchNumber: string | null;
 }
 
 export function AddBiltiesForm({ loadId, bilties }: { loadId: string; bilties: EligibleBilty[] }) {
@@ -228,6 +111,9 @@ export function AddBiltiesForm({ loadId, bilties }: { loadId: string; bilties: E
                     <span className="text-slate-600">
                       → {b.destinationCode ?? b.destination} · {b.consigneeName}
                     </span>
+                    {b.dispatchNumber ? (
+                      <span className="ml-1 text-xs text-rail">(via hub, {b.dispatchNumber})</span>
+                    ) : null}
                     {b.matchesDestination ? null : (
                       <span className="ml-1 text-xs text-amber-700">(different destination)</span>
                     )}

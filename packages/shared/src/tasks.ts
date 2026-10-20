@@ -23,7 +23,7 @@ export const TASK_REPEAT_LABELS: Record<TaskRepeat, string> = {
 export const TASK_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const TASK_LINK_TYPES = ['BILTY', 'LOAD', 'PARTY', 'AGENT'] as const;
+export const TASK_LINK_TYPES = ['BILTY', 'LOAD', 'PARTY', 'AGENT', 'DISPATCH'] as const;
 export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
 
 /* ---------- Rules ---------- */
@@ -95,6 +95,18 @@ export const TASK_TRIGGERS = {
     link: 'LOAD',
     conditions: ['minAgeHours', 'branchIds'],
     title: 'Enter MR for {ref}',
+  },
+  HUB_NOT_RECEIVED: {
+    label: 'Sent to a hub, not confirmed received',
+    link: 'DISPATCH',
+    conditions: ['minAgeHours', 'branchIds'],
+    title: 'Check {ref} reached the hub',
+  },
+  HUB_NOT_LOADED: {
+    label: 'At a hub, not yet on a train',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'paymentTypes'],
+    title: 'Follow up loading of {ref} at the hub',
   },
 } as const satisfies Record<
   string,
@@ -261,6 +273,24 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
     dueInHours: 24,
     priority: 'LOW',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Hub dispatch not received',
+    trigger: 'HUB_NOT_RECEIVED',
+    conditions: { minAgeHours: 12, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 4,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Waiting at hub for a train',
+    trigger: 'HUB_NOT_LOADED',
+    conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 8,
+    priority: 'NORMAL',
     enabled: true,
     assignToBuiltInRole: 'OPS',
   },

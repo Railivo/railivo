@@ -157,6 +157,7 @@ export class ReportsService {
       'gst-summary': (x) => this.gstSummary(x),
       'load-register': (x) => this.loadRegister(x),
       'in-transit': (x) => this.inTransit(x),
+      'sent-to-hubs': (x) => this.sentToHubs(x),
       'deliveries-pending': (x) => this.deliveriesPending(x),
       'transit-time': (x) => this.transitTime(x),
       'eway-compliance': (x) => this.ewayCompliance(x),
@@ -1014,6 +1015,59 @@ export class ReportsService {
     };
   }
 
+  private async sentToHubs(ctx: ReportContext): Promise<Body> {
+    const items = await this.prisma.hubDispatchItem.findMany({
+      where: {
+        dispatch: {
+          tenantId: ctx.tenantId,
+          status: { in: ['SENT', 'RECEIVED'] },
+          ...branchWhere(ctx),
+        },
+        bilty: { loadId: null, status: { not: 'CANCELLED' } },
+      },
+      include: {
+        dispatch: {
+          include: { hub: { select: { name: true } }, agent: { select: { name: true } } },
+        },
+        bilty: { include: stationsInclude },
+      },
+      orderBy: [{ dispatch: { sentOn: 'asc' } }, { createdAt: 'asc' }],
+      take: REPORT_ROW_LIMIT + 1,
+    });
+    const now = Date.now();
+    return {
+      columns: [
+        c('hub', 'Hub'),
+        c('where', 'Where'),
+        c('hours', 'Waiting (hours)', 'int'),
+        c('dispatch', 'Dispatch'),
+        c('sentOn', 'Sent', 'date'),
+        c('vehicle', 'Vehicle'),
+        c('agent', 'Loading agent'),
+        c('number', 'Bilty no.'),
+        c('route', 'Route'),
+        c('consignee', 'Consignee'),
+        c('packages', 'Pkgs', 'int'),
+        c('weight', 'Weight', 'weight'),
+      ],
+      rows: items.map((i) => ({
+        hub: i.dispatch.hub.name,
+        where: i.receivedAt ? 'At the hub' : 'On the way',
+        hours: Math.floor((now - (i.receivedAt ?? i.dispatch.createdAt).getTime()) / 3_600_000),
+        dispatch: i.dispatch.number,
+        sentOn: isoDate(i.dispatch.sentOn),
+        vehicle: i.dispatch.vehicleNumber,
+        agent: i.dispatch.agent?.name ?? null,
+        number: i.bilty.number,
+        route: route(i.bilty),
+        consignee: i.bilty.consigneeName,
+        packages: i.bilty.packages,
+        weight: i.bilty.chargeableWeightGrams,
+      })),
+      totals: ['packages', 'weight'],
+    };
+  }
+
   private async inTransit(ctx: ReportContext): Promise<Body> {
     const bilties = await this.prisma.bilty.findMany({
       where: {
@@ -1240,7 +1294,7 @@ export class ReportsService {
         agent: name(e.agentId),
         by: e.actorName,
         bilty: e.bilty.number,
-        status: SHIPMENT_STATUS_LABELS[e.toStatus],
+        status: e.label ?? SHIPMENT_STATUS_LABELS[e.toStatus],
         note: e.note,
       })),
       totals: false,

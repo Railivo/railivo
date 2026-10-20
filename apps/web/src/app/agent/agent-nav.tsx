@@ -1,18 +1,19 @@
 'use client';
 
-import { PackageCheck, ScrollText, TrainFront, Wallet } from 'lucide-react';
+import { PackageCheck, ScrollText, TrainFront, Wallet, Warehouse } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const LINKS = [
   { href: '/agent', label: 'Bilties', icon: ScrollText },
+  { href: '/agent/hub', label: 'Hub', icon: Warehouse, hubOnly: true },
   { href: '/agent/loads', label: 'Loads', icon: TrainFront },
   { href: '/agent/deliveries', label: 'Deliveries', icon: PackageCheck },
   { href: '/agent/balance', label: 'My To Pay', icon: Wallet },
 ];
 
 /** Agent area sections as a floating dark dock, at the bottom of the phone screen. */
-export function AgentNav() {
+export function AgentNav({ loadingAgent = false }: { loadingAgent?: boolean }) {
   const pathname = usePathname();
   const active = (href: string) =>
     href === '/agent' ? pathname === '/agent' : pathname.startsWith(href);
@@ -21,7 +22,7 @@ export function AgentNav() {
       aria-label="Agent area"
       className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-max gap-1 rounded-full bg-ink p-1.5 shadow-float"
     >
-      {LINKS.map((l) => (
+      {LINKS.filter((l) => loadingAgent || !l.hubOnly).map((l) => (
         <Link
           key={l.href}
           href={l.href}
