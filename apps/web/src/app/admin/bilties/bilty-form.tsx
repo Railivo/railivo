@@ -44,6 +44,7 @@ import { buttonClass, Card } from '@/components/ui';
 import { gramsToKgInput, readKg, readRupees } from '@/lib/amounts';
 import type { FormState } from '@/lib/forms';
 import { quickAddStationAction, railRateAction, saveBiltyAction } from './actions';
+import { DemurrageCalculator, GoodsLines, type GoodsRow, goodsPayload } from './bilty-form-extras';
 
 /* ---------- small building blocks ---------- */
 
@@ -311,6 +312,10 @@ export interface BiltyFormProps {
   canAddStations: boolean;
   /** The company's custom fields for bilties (Settings → Custom fields). */
   customFieldDefs?: CustomFieldDto[];
+  /** Round grand totals to the rupee (Settings → Company). */
+  roundOff?: boolean;
+  /** A new bilty starts as a copy of this one ("New bilty like this"). */
+  template?: BiltyDto;
 }
 
 const NO_FIELDS: CustomFieldDto[] = [];
@@ -325,7 +330,11 @@ export function BiltyForm({
   ewayThresholdPaise,
   canAddStations,
   customFieldDefs = NO_FIELDS,
+  roundOff = false,
+  template,
 }: BiltyFormProps) {
+  // Editing uses the bilty; a copy starts from the template, but never its number, dates or money.
+  const src = bilty ?? template;
   // Stations added from this form join the list straight away.
   const [stationList, setStationList] = useState(stations);
   const editing = Boolean(bilty);
@@ -336,52 +345,48 @@ export function BiltyForm({
   );
   const errors = state.fieldErrors ?? {};
 
-  const [branchId, setBranchId] = useState(bilty?.branch.id ?? branches[0]?.id ?? '');
-  const [mode, setMode] = useState<TransportMode>(bilty?.mode ?? enabledModes[0]?.mode ?? 'RAIL');
+  const [branchId, setBranchId] = useState(src?.branch.id ?? branches[0]?.id ?? '');
+  const [mode, setMode] = useState<TransportMode>(src?.mode ?? enabledModes[0]?.mode ?? 'RAIL');
   const [biltyDate, setBiltyDate] = useState(
     bilty?.biltyDate ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
   );
-  const [originStationId, setOriginStationId] = useState(bilty?.originStation?.id ?? '');
+  const [originStationId, setOriginStationId] = useState(src?.originStation?.id ?? '');
   const [destinationStationId, setDestinationStationId] = useState(
-    bilty?.destinationStation?.id ?? '',
+    src?.destinationStation?.id ?? '',
   );
-  const [originCity, setOriginCity] = useState(
-    bilty?.mode !== 'RAIL' ? (bilty?.originCity ?? '') : '',
-  );
+  const [originCity, setOriginCity] = useState(src?.mode !== 'RAIL' ? (src?.originCity ?? '') : '');
   const [destinationCity, setDestinationCity] = useState(
-    bilty?.mode !== 'RAIL' ? (bilty?.destinationCity ?? '') : '',
+    src?.mode !== 'RAIL' ? (src?.destinationCity ?? '') : '',
   );
-  const [vehicleNumber, setVehicleNumber] = useState(bilty?.vehicleNumber ?? '');
+  const [vehicleNumber, setVehicleNumber] = useState(src?.vehicleNumber ?? '');
 
-  const [consignor, setConsignor] = useState(toPartyState(bilty?.consignor));
-  const [consignee, setConsignee] = useState(toPartyState(bilty?.consignee));
-  const [deliveryAddress, setDeliveryAddress] = useState(bilty?.deliveryAddress ?? '');
+  const [consignor, setConsignor] = useState(toPartyState(src?.consignor));
+  const [consignee, setConsignee] = useState(toPartyState(src?.consignee));
+  const [deliveryAddress, setDeliveryAddress] = useState(src?.deliveryAddress ?? '');
 
   const [invoiceNumber, setInvoiceNumber] = useState(bilty?.invoiceNumber ?? '');
   const [invoiceDate, setInvoiceDate] = useState(bilty?.invoiceDate ?? '');
   const [declaredValue, setDeclaredValue] = useState(rupeesInput(bilty?.declaredValuePaise));
   const [ewayBillNumber, setEwayBillNumber] = useState(bilty?.ewayBillNumber ?? '');
 
-  const [packages, setPackages] = useState(String(bilty?.packages ?? '1'));
-  const [packing, setPacking] = useState(bilty?.packing ?? '');
-  const [contents, setContents] = useState(bilty?.contents ?? '');
-  const [actualKg, setActualKg] = useState(bilty ? gramsToKgInput(bilty.actualWeightGrams) : '');
+  const [packages, setPackages] = useState(String(src?.packages ?? '1'));
+  const [packing, setPacking] = useState(src?.packing ?? '');
+  const [contents, setContents] = useState(src?.contents ?? '');
+  const [actualKg, setActualKg] = useState(src ? gramsToKgInput(src.actualWeightGrams) : '');
   const [chargeableKg, setChargeableKg] = useState(
-    bilty ? gramsToKgInput(bilty.chargeableWeightGrams) : '',
+    src ? gramsToKgInput(src.chargeableWeightGrams) : '',
   );
   const [chargeableTouched, setChargeableTouched] = useState(
-    bilty
-      ? bilty.chargeableWeightGrams !== Math.ceil(bilty.actualWeightGrams / 1000) * 1000
-      : false,
+    src ? src.chargeableWeightGrams !== Math.ceil(src.actualWeightGrams / 1000) * 1000 : false,
   );
 
-  const [rateBasis, setRateBasis] = useState<RateBasis>(bilty?.rateBasis ?? 'PER_KG');
+  const [rateBasis, setRateBasis] = useState<RateBasis>(src?.rateBasis ?? 'PER_KG');
   const [manualRate, setManualRate] = useState(
-    bilty?.mode !== 'RAIL' ? rupeesInput(bilty?.ratePerKgPaise) : '',
+    src?.mode !== 'RAIL' ? rupeesInput(src?.ratePerKgPaise) : '',
   );
-  const [fixedAmount, setFixedAmount] = useState(rupeesInput(bilty?.fixedAmountPaise));
+  const [fixedAmount, setFixedAmount] = useState(rupeesInput(src?.fixedAmountPaise));
   const [charges, setCharges] = useState<ChargeRow[]>(
-    bilty?.charges.map((c) => ({
+    src?.charges.map((c) => ({
       key: c.id,
       chargeTypeId: c.chargeTypeId,
       name: c.name,
@@ -390,21 +395,32 @@ export function BiltyForm({
     })) ?? [],
   );
 
-  const [paymentType, setPaymentType] = useState<PaymentType>(bilty?.paymentType ?? 'TO_PAY');
-  const [billTo, setBillTo] = useState<PartyRole>(bilty?.billTo ?? 'CONSIGNOR');
+  const [paymentType, setPaymentType] = useState<PaymentType>(src?.paymentType ?? 'TO_PAY');
+  const [billTo, setBillTo] = useState<PartyRole>(src?.billTo ?? 'CONSIGNOR');
   const [advance, setAdvance] = useState(
     bilty && bilty.totals.advancePaise > 0 ? paiseToRupeesInput(bilty.totals.advancePaise) : '',
   );
-  const [deliveryType, setDeliveryType] = useState(bilty?.deliveryType ?? 'STATION');
-  const [riskType, setRiskType] = useState<RiskType>(bilty?.riskType ?? 'OWNER');
-  const [insuranceCompany, setInsuranceCompany] = useState(bilty?.insuranceCompany ?? '');
+  const [deliveryType, setDeliveryType] = useState(src?.deliveryType ?? 'STATION');
+  const [riskType, setRiskType] = useState<RiskType>(src?.riskType ?? 'OWNER');
+  const [insuranceCompany, setInsuranceCompany] = useState(src?.insuranceCompany ?? '');
   const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(
     bilty?.insurancePolicyNumber ?? '',
   );
   const [insurancePolicyDate, setInsurancePolicyDate] = useState(bilty?.insurancePolicyDate ?? '');
   const [insuredAmount, setInsuredAmount] = useState(rupeesInput(bilty?.insuredAmountPaise));
-  const [remarks, setRemarks] = useState(bilty?.remarks ?? '');
+  const [remarks, setRemarks] = useState(src?.remarks ?? '');
   const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
+  const [goods, setGoods] = useState<GoodsRow[]>(
+    src?.goods.map((g, i) => ({
+      key: `g-${i}`,
+      description: g.description,
+      packing: g.packing ?? '',
+      packages: g.packages == null ? '' : String(g.packages),
+      weightKg: g.weightGrams == null ? '' : gramsToKgInput(g.weightGrams),
+      hsnCode: g.hsnCode ?? '',
+    })) ?? [],
+  );
+  const [hideAmounts, setHideAmounts] = useState(bilty?.hideAmounts ?? false);
 
   /* ----- rail rate from the master ----- */
   const [masterRate, setMasterRate] = useState<
@@ -502,6 +518,7 @@ export function BiltyForm({
           originStateCode: bilty?.branch.stateCode ?? branch.stateCode,
           billedPartyGstin:
             /^\d{2}/.test(billed.gstin) && billed.gstin.length === 15 ? billed.gstin : null,
+          roundOff,
         });
       } catch (e) {
         totalsError = (e as Error).message;
@@ -543,6 +560,7 @@ export function BiltyForm({
     branch,
     gstRateBps,
     bilty,
+    roundOff,
   ]);
 
   const allErrors = { ...calc.problems, ...errors };
@@ -621,6 +639,8 @@ export function BiltyForm({
     insurancePolicyDate,
     insuredAmountPaise: calc.insuredAmountPaise,
     remarks,
+    goods: goodsPayload(goods),
+    hideAmounts,
     customFields: customValues,
   });
 
@@ -832,6 +852,12 @@ export function BiltyForm({
               />
             </Field>
           </div>
+          <GoodsLines
+            rows={goods}
+            onChange={setGoods}
+            error={allErrors.goods}
+            totalPackages={Number(packages) || 0}
+          />
         </Section>
 
         <Section
@@ -1002,6 +1028,14 @@ export function BiltyForm({
                 </option>
               ))}
             </select>
+            <DemurrageCalculator
+              onAdd={({ amount, note }) =>
+                setCharges([
+                  ...charges,
+                  { key: `dem-${Date.now()}`, chargeTypeId: null, name: 'Demurrage', amount, note },
+                ])
+              }
+            />
           </div>
         </Section>
 
@@ -1175,6 +1209,21 @@ export function BiltyForm({
               className={cls(allErrors.remarks)}
             />
           </Field>
+          <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={hideAmounts}
+              onChange={(e) => setHideAmounts(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            <span>
+              Print without amounts
+              <span className="block text-xs text-slate-500">
+                Every copy shows “As agreed” instead of freight, charges and totals. Settings →
+                Company can hide amounts on chosen copies for all bilties.
+              </span>
+            </span>
+          </label>
         </Section>
 
         {customFieldDefs.length ? (
@@ -1240,6 +1289,15 @@ export function BiltyForm({
                     </div>
                   </>
                 )}
+                {t.roundOffPaise ? (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-slate-600">Round off</dt>
+                    <dd className="tabular-nums">
+                      {t.roundOffPaise > 0 ? '+ ' : '− '}
+                      {formatInr(Math.abs(t.roundOffPaise))}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between gap-4 border-t border-slate-200 pt-2 text-base font-semibold">
                   <dt>Grand total</dt>
                   <dd className="tabular-nums">{formatInr(t.grandTotalPaise)}</dd>

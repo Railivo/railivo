@@ -197,6 +197,10 @@ export const companyProfileSchema = z
       .default([...DEFAULT_LOADING_CHARGE_TYPES]),
     /** Warn on bilties at or above this declared value without an e-way bill; 0 turns it off. */
     ewayBillThresholdPaise: paise,
+    /** Round bilty grand totals to the nearest rupee (docs/PLAN.md 5.11). */
+    roundOffTotals: z.boolean().default(false),
+    /** Copies printed without amounts ("As agreed"), e.g. the consignee's copy. */
+    hideAmountsOnCopies: z.array(z.string().trim().min(1).max(30)).max(6).default([]),
   })
   .superRefine((profile, ctx) => {
     for (const message of numberTemplateProblems(profile.numberTemplate).errors) {
@@ -310,6 +314,29 @@ export const biltyChargeSchema = z.object({
   note: optionalText(200),
 });
 
+/** One line of goods on a bilty: what it is, how packed, how many, its HSN code. */
+export const biltyGoodsLineSchema = z.object({
+  description: z.string().trim().min(1, 'Describe the goods').max(120),
+  packing: optionalText(80),
+  packages: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().int().min(1).max(100_000).optional(),
+  ),
+  weightGrams: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.number().int().min(1).max(1_000_000_000).optional(),
+  ),
+  hsnCode: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^\d{4,8}$/, 'HSN code is 4 to 8 digits')
+      .optional(),
+  ),
+});
+export type BiltyGoodsLineInput = z.infer<typeof biltyGoodsLineSchema>;
+
 export const biltyInputSchema = z
   .object({
     branchId: z.uuid('Choose a branch'),
@@ -344,6 +371,8 @@ export const biltyInputSchema = z
     packages: z.coerce.number().int().min(1, 'At least 1 package').max(100_000),
     packing: optionalText(80),
     contents: optionalText(200),
+    /** Several kinds of goods, each with its HSN code (docs/PLAN.md 5.11). */
+    goods: z.array(biltyGoodsLineSchema).max(30).default([]),
     actualWeightGrams: z.number().int().min(1, 'Enter the weight').max(1_000_000_000),
     chargeableWeightGrams: z.number().int().min(1).max(1_000_000_000),
 
@@ -366,6 +395,8 @@ export const biltyInputSchema = z
     insuredAmountPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
 
     remarks: optionalText(500),
+    /** Print every copy without amounts ("As agreed"). */
+    hideAmounts: z.boolean().default(false),
   })
   .superRefine((b, ctx) => {
     const issue = (path: string, message: string) =>
@@ -393,6 +424,16 @@ export const biltyInputSchema = z
     if (b.riskType === 'INSURED' && !b.insuranceCompany) {
       issue('insuranceCompany', 'Enter the insurance company');
     }
+    const counted = b.goods.filter((g) => g.packages != null);
+    if (counted.length === b.goods.length && counted.length > 0) {
+      const total = counted.reduce((s, g) => s + (g.packages ?? 0), 0);
+      if (total !== b.packages) {
+        issue(
+          'goods',
+          `The goods lines add up to ${total} packages, but the bilty says ${b.packages}`,
+        );
+      }
+    }
   });
 export type BiltyInput = z.infer<typeof biltyInputSchema>;
 
@@ -410,6 +451,8 @@ export interface BiltyTotalsInput {
   supplierStateCode: string;
   originStateCode: string;
   billedPartyGstin?: string | null;
+  /** Round the grand total to the nearest rupee (a company setting). */
+  roundOff?: boolean;
 }
 
 export interface BiltyTotals extends GstResult {
@@ -417,12 +460,14 @@ export interface BiltyTotals extends GstResult {
   chargesTotalPaise: number;
   /** Freight + charges: the GST taxable value. */
   subtotalPaise: number;
+  /** Added to reach a whole rupee; can be negative. 0 when round-off is off. */
+  roundOffPaise: number;
   grandTotalPaise: number;
   advancePaise: number;
   balancePaise: number;
 }
 
-/** Freight + charges = subtotal; + GST = grand total; − advance = balance. */
+/** Freight + charges = subtotal; + GST (+ round-off) = grand total; − advance = balance. */
 export function calculateBiltyTotals(input: BiltyTotalsInput): BiltyTotals {
   const chargesTotalPaise = input.chargesPaise.reduce((sum, amount) => sum + amount, 0);
   const subtotalPaise = input.freightPaise + chargesTotalPaise;
@@ -433,7 +478,10 @@ export function calculateBiltyTotals(input: BiltyTotalsInput): BiltyTotals {
     originStateCode: input.originStateCode,
     billedPartyGstin: input.billedPartyGstin,
   });
-  const grandTotalPaise = subtotalPaise + gst.totalTaxPaise;
+  const exact = subtotalPaise + gst.totalTaxPaise;
+  // Half a rupee or more rounds up.
+  const roundOffPaise = input.roundOff ? Math.floor((exact + 50) / 100) * 100 - exact : 0;
+  const grandTotalPaise = exact + roundOffPaise;
   if (input.advancePaise > grandTotalPaise) {
     throw new Error('Advance cannot be more than the grand total');
   }
@@ -442,19 +490,50 @@ export function calculateBiltyTotals(input: BiltyTotalsInput): BiltyTotals {
     freightPaise: input.freightPaise,
     chargesTotalPaise,
     subtotalPaise,
+    roundOffPaise,
     grandTotalPaise,
     advancePaise: input.advancePaise,
     balancePaise: grandTotalPaise - input.advancePaise,
   };
 }
 
+/* ---------- Demurrage ---------- */
+
+export const DEMURRAGE_UNITS = ['HOUR', 'DAY'] as const;
+export type DemurrageUnit = (typeof DEMURRAGE_UNITS)[number];
+
+/**
+ * Waiting charge: a rate per hour or per started day, after the free time, between reporting
+ * and loading. Returns the amount and how much time was charged.
+ */
+export function calculateDemurrage(input: {
+  ratePaise: number;
+  unit: DemurrageUnit;
+  freeHours: number;
+  reportedAt: string;
+  loadedAt: string;
+}): { amountPaise: number; units: number; waitedHours: number } {
+  const waitedMs = Date.parse(input.loadedAt) - Date.parse(input.reportedAt);
+  if (!Number.isFinite(waitedMs) || waitedMs <= 0)
+    return { amountPaise: 0, units: 0, waitedHours: 0 };
+  const waitedHours = waitedMs / 3_600_000;
+  const chargeable = Math.max(0, waitedHours - input.freeHours);
+  const units = input.unit === 'DAY' ? Math.ceil(chargeable / 24) : Math.ceil(chargeable);
+  return {
+    amountPaise: units * input.ratePaise,
+    units,
+    waitedHours: Math.round(waitedHours * 10) / 10,
+  };
+}
+
 /* ---------- Shapes returned by the API ---------- */
 
 export interface CompanyProfileDto
-  extends Omit<CompanyProfileInput, 'printCopies' | 'loadingChargeTypes'> {
+  extends Omit<CompanyProfileInput, 'printCopies' | 'loadingChargeTypes' | 'hideAmountsOnCopies'> {
   tenantId: string;
   printCopies: string[];
   loadingChargeTypes: string[];
+  hideAmountsOnCopies: string[];
 }
 
 export interface BranchDto {
@@ -509,6 +588,14 @@ export interface BiltyChargeDto {
   note: string | null;
 }
 
+export interface BiltyGoodsLineDto {
+  description: string;
+  packing: string | null;
+  packages: number | null;
+  weightGrams: number | null;
+  hsnCode: string | null;
+}
+
 export interface BiltyDto {
   id: string;
   number: string;
@@ -540,6 +627,7 @@ export interface BiltyDto {
   minChargePaise: number | null;
   fixedAmountPaise: number | null;
   charges: BiltyChargeDto[];
+  goods: BiltyGoodsLineDto[];
   paymentType: PaymentType;
   billTo: PartyRole;
   deliveryType: DeliveryType;
@@ -549,6 +637,8 @@ export interface BiltyDto {
   insurancePolicyDate: string | null;
   insuredAmountPaise: number | null;
   remarks: string | null;
+  /** Printed without amounts on every copy. */
+  hideAmounts: boolean;
   gstRateBps: number;
   totals: BiltyTotals;
   cancelledAt: string | null;

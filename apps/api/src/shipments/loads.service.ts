@@ -61,9 +61,15 @@ export class LoadsService {
     tenantId: string,
     status?: LoadStatus,
     branchIds: readonly string[] = [],
+    fy?: string,
   ): Promise<LoadListItem[]> {
     const loads = await this.prisma.load.findMany({
-      where: { tenantId, ...branchScope(branchIds), ...(status ? { status } : {}) },
+      where: {
+        tenantId,
+        ...branchScope(branchIds),
+        ...(status ? { status } : {}),
+        ...(fy ? { fy } : {}),
+      },
       include: {
         bilties: {
           where: { status: { not: 'CANCELLED' } },

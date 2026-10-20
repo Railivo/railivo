@@ -54,12 +54,18 @@ export const collectionInputSchema = z
     agentId: z.preprocess((v) => (v === '' ? null : v), z.uuid().nullable().optional()),
     /** Agent collections only: the agent's charge, deducted before they send the rest. */
     serviceChargePaise: paise.default(0),
+    /** TDS the customer deducted; it settles the bilty along with the money received. */
+    tdsPaise: paise.default(0),
     receivedOn: z.iso.date('Enter the date the money was received'),
     note: optionalText(300),
   })
   .refine((c) => c.collectedBy === 'AGENT' || c.serviceChargePaise === 0, {
     message: 'Only agents deduct a service charge',
     path: ['serviceChargePaise'],
+  })
+  .refine((c) => c.collectedBy === 'OFFICE' || c.tdsPaise === 0, {
+    message: 'TDS is recorded on payments received by the office',
+    path: ['tdsPaise'],
   })
   .refine((c) => c.serviceChargePaise <= c.amountPaise, {
     message: 'The service charge cannot be more than the amount collected',
@@ -217,6 +223,8 @@ export interface CollectionDto {
   collectedBy: CollectedBy;
   agent: { id: string; name: string } | null;
   serviceChargePaise: number;
+  /** TDS deducted by the customer. */
+  tdsPaise: number;
   agentDuePaise: number;
   /** How much of agentDuePaise remittances have settled so far. */
   remittedPaise: number;

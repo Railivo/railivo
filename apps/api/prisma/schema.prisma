@@ -370,6 +370,10 @@ model CompanyProfile {
   /// What loading agents can charge for at a hub (docs/PLAN.md 5.5a).
   loadingChargeTypes     String[] @default(["Local cartage", "Labour / hamali", "Railway freight", "Lease charge", "Other"])
   ewayBillThresholdPaise Int
+  /// Round bilty grand totals to the nearest rupee (docs/PLAN.md 5.11).
+  roundOffTotals         Boolean  @default(false)
+  /// Copies printed without amounts.
+  hideAmountsOnCopies    String[] @default([])
   updatedAt              DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
@@ -617,6 +621,8 @@ model Bilty {
   utgstPaise        Int
   igstPaise         Int
   totalTaxPaise     Int
+  /// Added to reach a whole rupee when round-off is on; can be negative.
+  roundOffPaise     Int     @default(0)
   grandTotalPaise   Int
   balancePaise      Int
 
@@ -628,6 +634,8 @@ model Bilty {
   insuredAmountPaise    BigInt?
 
   remarks      String?
+  /// Printed without amounts on every copy ("As agreed").
+  hideAmounts  Boolean   @default(false)
   cancelledAt  DateTime?
   cancelReason String?
 
@@ -658,6 +666,7 @@ model Bilty {
   hubDispatch        HubDispatch?      @relation(fields: [hubDispatchId], references: [id], onDelete: SetNull)
   hubItems           HubDispatchItem[]
   charges            BiltyCharge[]
+  goods              BiltyGoodsLine[]
   events             BiltyEvent[]
   collections        Collection[]
 
@@ -951,6 +960,22 @@ model LoadSequence {
   @@id([tenantId, branchId, fy])
 }
 
+/// One kind of goods on a bilty, with its HSN code (docs/PLAN.md 5.11).
+model BiltyGoodsLine {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  biltyId     String  @db.Uuid
+  description String
+  packing     String?
+  packages    Int?
+  weightGrams Int?
+  hsnCode     String?
+  sortOrder   Int
+
+  bilty Bilty @relation(fields: [biltyId], references: [id], onDelete: Cascade)
+
+  @@index([biltyId])
+}
+
 model BiltyCharge {
   id           String  @id @default(uuid(7)) @db.Uuid
   biltyId      String  @db.Uuid
@@ -992,6 +1017,8 @@ model Collection {
   agentId            String?     @db.Uuid
   /// Agent collections: the agent's charge, deducted before they send the rest.
   serviceChargePaise Int         @default(0)
+  /// TDS the customer deducted; it settles the bilty with the money received (docs/PLAN.md 5.11).
+  tdsPaise           Int         @default(0)
   /// What the agent owes for this collection: amount − service charge. 0 for the office.
   agentDuePaise      Int         @default(0)
   /// How much of agentDuePaise has been settled by remittances (not cancelled).

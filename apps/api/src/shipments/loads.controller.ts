@@ -41,9 +41,11 @@ export class LoadsController {
   list(
     @CurrentUser() user: CurrentUserContext,
     @Query('status') status?: string,
+    @Query('fy') fy?: string,
   ): Promise<LoadListItem[]> {
     const valid = LOAD_STATUSES.includes(status as LoadStatus) ? (status as LoadStatus) : undefined;
-    return this.loads.list(user.tenantId, valid, user.branchIds);
+    const year = fy && /^\d{2}-\d{2}$/.test(fy) ? fy : undefined;
+    return this.loads.list(user.tenantId, valid, user.branchIds, year);
   }
 
   @Get('loads/:id')

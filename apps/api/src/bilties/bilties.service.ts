@@ -38,6 +38,7 @@ const biltyInclude = {
   destinationStation: { select: { ...stationRefSelect, podRequired: true } },
   createdBy: { select: { name: true } },
   charges: { orderBy: { sortOrder: 'asc' } },
+  goods: { orderBy: { sortOrder: 'asc' } },
   load: { select: { id: true, number: true } },
   hubDispatch: {
     select: { id: true, number: true, sentOn: true, status: true, hub: { select: { name: true } } },
@@ -60,6 +61,8 @@ export interface BiltyListFilter {
   mode?: TransportMode;
   from?: string;
   to?: string;
+  /** Financial year, e.g. 26-27. */
+  fy?: string;
 }
 
 @Injectable()
@@ -85,6 +88,7 @@ export class BiltiesService {
         ...branchScope(branchIds),
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.mode ? { mode: filter.mode } : {}),
+        ...(filter.fy ? { fy: filter.fy } : {}),
         ...(filter.from || filter.to
           ? {
               biltyDate: {
@@ -205,6 +209,7 @@ export class BiltiesService {
               createdById: user.userId,
               ...prepared.data,
               charges: { create: prepared.charges },
+              goods: { create: prepared.goods },
             },
             include: biltyInclude,
           });
@@ -274,9 +279,14 @@ export class BiltiesService {
 
         const prepared = await this.prepare(tx, user.tenantId, input, before);
         await tx.biltyCharge.deleteMany({ where: { biltyId: id } });
+        await tx.biltyGoodsLine.deleteMany({ where: { biltyId: id } });
         const updated = await tx.bilty.update({
           where: { id },
-          data: { ...prepared.data, charges: { create: prepared.charges } },
+          data: {
+            ...prepared.data,
+            charges: { create: prepared.charges },
+            goods: { create: prepared.goods },
+          },
           include: biltyInclude,
         });
 
@@ -463,6 +473,7 @@ export class BiltiesService {
         // Goods are handed over for transport at the issuing branch.
         originStateCode: branch.stateCode,
         billedPartyGstin: billed.gstin ?? null,
+        roundOff: profile.roundOffTotals,
       });
     } catch (error) {
       throw new BadRequestException((error as Error).message);
@@ -517,6 +528,7 @@ export class BiltiesService {
       utgstPaise: totals.utgstPaise,
       igstPaise: totals.igstPaise,
       totalTaxPaise: totals.totalTaxPaise,
+      roundOffPaise: totals.roundOffPaise,
       grandTotalPaise: totals.grandTotalPaise,
       balancePaise: totals.balancePaise,
       deliveryType: input.deliveryType,
@@ -533,6 +545,7 @@ export class BiltiesService {
           ? BigInt(input.insuredAmountPaise)
           : null,
       remarks: input.remarks ?? null,
+      hideAmounts: input.hideAmounts,
     };
 
     const charges = input.charges.map((c, index) => ({
@@ -540,6 +553,15 @@ export class BiltiesService {
       name: c.name,
       amountPaise: c.amountPaise,
       note: c.note ?? null,
+      sortOrder: index,
+    }));
+
+    const goods = input.goods.map((g, index) => ({
+      description: g.description,
+      packing: g.packing ?? null,
+      packages: g.packages ?? null,
+      weightGrams: g.weightGrams ?? null,
+      hsnCode: g.hsnCode ?? null,
       sortOrder: index,
     }));
 
@@ -570,6 +592,7 @@ export class BiltiesService {
       modeSetting: modeSetting ?? { code: input.mode },
       data: { ...data, customFields },
       charges,
+      goods,
     };
   }
 
@@ -640,6 +663,13 @@ export class BiltiesService {
         amountPaise: c.amountPaise,
         note: c.note,
       })),
+      goods: b.goods.map((g) => ({
+        description: g.description,
+        packing: g.packing,
+        packages: g.packages,
+        weightGrams: g.weightGrams,
+        hsnCode: g.hsnCode,
+      })),
       paymentType: b.paymentType,
       billTo: b.billTo,
       deliveryType: b.deliveryType,
@@ -649,6 +679,7 @@ export class BiltiesService {
       insurancePolicyDate: isoDate(b.insurancePolicyDate),
       insuredAmountPaise: num(b.insuredAmountPaise),
       remarks: b.remarks,
+      hideAmounts: b.hideAmounts,
       gstRateBps: b.gstRateBps,
       totals: {
         taxType: b.taxType,
@@ -661,6 +692,7 @@ export class BiltiesService {
         utgstPaise: b.utgstPaise,
         igstPaise: b.igstPaise,
         totalTaxPaise: b.totalTaxPaise,
+        roundOffPaise: b.roundOffPaise,
         grandTotalPaise: b.grandTotalPaise,
         advancePaise: b.advancePaise,
         balancePaise: b.balancePaise,

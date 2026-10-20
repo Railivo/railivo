@@ -69,6 +69,7 @@ export function toCollectionDto(c: CollectionRow): CollectionDto {
     collectedBy: c.collectedBy,
     agent: c.agent,
     serviceChargePaise: c.serviceChargePaise,
+    tdsPaise: c.tdsPaise,
     agentDuePaise: c.agentDuePaise,
     remittedPaise: c.remittedPaise,
     receivedOn: isoDate(c.receivedOn),
@@ -316,7 +317,7 @@ export class DeliveriesService {
       });
       await tx.bilty.update({
         where: { id: c.biltyId },
-        data: { collectedPaise: { decrement: c.amountPaise } },
+        data: { collectedPaise: { decrement: c.amountPaise + c.tdsPaise } },
       });
       await this.audit.record(
         {
@@ -347,7 +348,9 @@ export class DeliveriesService {
     input: CollectionInput & { agentId?: string | null },
   ) {
     const due = outstandingPaise(bilty);
-    if (input.amountPaise > due) {
+    // TDS the customer deducted settles the bilty along with the money (docs/PLAN.md 5.11).
+    const settles = input.amountPaise + (input.tdsPaise ?? 0);
+    if (settles > due) {
       throw new BadRequestException(
         due === 0 ? 'Nothing is due on this bilty' : 'That is more than what is due on this bilty',
       );
@@ -377,6 +380,7 @@ export class DeliveriesService {
         collectedBy: input.collectedBy,
         agentId,
         serviceChargePaise: input.serviceChargePaise,
+        tdsPaise: input.tdsPaise ?? 0,
         agentDuePaise: agentDuePaise(input),
         receivedOn: new Date(input.receivedOn),
         note: input.note ?? null,
@@ -387,7 +391,7 @@ export class DeliveriesService {
     });
     await tx.bilty.update({
       where: { id: bilty.id },
-      data: { collectedPaise: { increment: input.amountPaise } },
+      data: { collectedPaise: { increment: settles } },
     });
     await this.audit.record(
       {
@@ -402,6 +406,7 @@ export class DeliveriesService {
           mode: input.mode,
           collectedBy: input.collectedBy,
           serviceChargePaise: input.serviceChargePaise,
+          tdsPaise: input.tdsPaise,
           source: actor.source,
         }),
       },

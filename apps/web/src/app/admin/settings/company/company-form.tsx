@@ -211,6 +211,44 @@ export function CompanyForm({
               defaultValue={profile.printCopies.join(', ')}
               hint="Separate with commas, e.g. Shipper, Consignor, Consignee, Accounts"
             />
+            <fieldset>
+              <legend className="block text-sm font-medium text-slate-700">
+                Copies printed without amounts
+              </legend>
+              <p className="text-xs text-slate-500">
+                Ticked copies show “As agreed” instead of freight, charges and totals, e.g. the copy
+                that travels with the goods. A single bilty can also hide amounts on every copy.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {profile.printCopies.map((copy) => (
+                  <label key={copy} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      name="hideAmountsOnCopies"
+                      value={copy}
+                      defaultChecked={profile.hideAmountsOnCopies.includes(copy)}
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                    {copy}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                name="roundOffTotals"
+                defaultChecked={profile.roundOffTotals}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+              />
+              <span>
+                Round bilty totals to the nearest rupee
+                <span className="block text-xs text-slate-500">
+                  The difference (up to 50 paise) prints as a “Round off” line. Applies to bilties
+                  created or edited from now on; issued bilties keep their numbers.
+                </span>
+              </span>
+            </label>
             <TextField
               label="Loading charge types"
               name="loadingChargeTypes"
