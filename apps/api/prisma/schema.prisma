@@ -48,6 +48,8 @@ model Tenant {
   parties        Party[]
   bilties        Bilty[]
   accessRoles    AccessRole[]
+  collections    Collection[]
+  remittances    Remittance[]
 }
 
 model User {
@@ -180,15 +182,17 @@ model City {
 
 /// A railway station. Its parcel office acts as Railivo's warehouse, run by an agent.
 model Station {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  tenantId  String   @db.Uuid
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
   /// Indian Railways code, uppercase, e.g. RJT.
-  code      String
-  name      String
-  cityId    String   @db.Uuid
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  code        String
+  name        String
+  cityId      String   @db.Uuid
+  isActive    Boolean  @default(true)
+  /// Delivery here needs the receiver's name and mobile (docs/PLAN.md 5.6).
+  podRequired Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   tenant      Tenant         @relation(fields: [tenantId], references: [id])
   city        City           @relation(fields: [cityId], references: [id])
@@ -222,6 +226,8 @@ model Agent {
   stations     AgentStation[]
   leaseholders Leaseholder[]
   users        User[]
+  collections  Collection[]
+  remittances  Remittance[]
 
   @@index([tenantId, name])
 }
@@ -599,6 +605,15 @@ model Bilty {
   /// When the e-way bill's transport details were updated for the rail movement.
   ewayUpdatedAt DateTime?
 
+  /// Sum of payments received (collections not cancelled), kept up to date with them.
+  collectedPaise          Int       @default(0)
+  deliveredAt             DateTime?
+  receiverName            String?
+  receiverMobile          String?
+  deliveryNote            String?
+  /// Delivered by the office with To Pay still due (docs/PLAN.md 5.6).
+  deliveredWithBalanceDue Boolean   @default(false)
+
   tenant             Tenant        @relation(fields: [tenantId], references: [id])
   branch             Branch        @relation(fields: [branchId], references: [id])
   originStation      Station?      @relation("BiltyOrigin", fields: [originStationId], references: [id])
@@ -609,6 +624,7 @@ model Bilty {
   load               Load?         @relation(fields: [loadId], references: [id], onDelete: SetNull)
   charges            BiltyCharge[]
   events             BiltyEvent[]
+  collections        Collection[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, mode, fy, seq])
@@ -721,4 +737,75 @@ model BiltyCharge {
   bilty Bilty @relation(fields: [biltyId], references: [id], onDelete: Cascade)
 
   @@index([biltyId])
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+enum CollectedBy {
+  OFFICE
+  AGENT
+}
+
+/// Money received against a bilty, by the office or by an agent (docs/PLAN.md 5.6).
+model Collection {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  tenantId           String      @db.Uuid
+  biltyId            String      @db.Uuid
+  /// The bilty's branch, so branch-limited users only see their own.
+  branchId           String      @db.Uuid
+  amountPaise        Int
+  mode               PaymentMode
+  reference          String?
+  collectedBy        CollectedBy
+  agentId            String?     @db.Uuid
+  /// Agent collections: the agent's charge, deducted before they send the rest.
+  serviceChargePaise Int         @default(0)
+  /// What the agent owes for this collection: amount − service charge. 0 for the office.
+  agentDuePaise      Int         @default(0)
+  remittanceId       String?     @db.Uuid
+  receivedOn         DateTime    @db.Date
+  note               String?
+  createdById        String?     @db.Uuid
+  createdByName      String?
+  createdAt          DateTime    @default(now())
+  cancelledAt        DateTime?
+  cancelReason       String?
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  bilty      Bilty       @relation(fields: [biltyId], references: [id])
+  agent      Agent?      @relation(fields: [agentId], references: [id])
+  remittance Remittance? @relation(fields: [remittanceId], references: [id])
+
+  @@index([tenantId, receivedOn])
+  @@index([tenantId, agentId, remittanceId])
+  @@index([biltyId])
+}
+
+/// Money an agent sends to the office for the collections it settles.
+model Remittance {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @db.Uuid
+  agentId       String      @db.Uuid
+  amountPaise   Int
+  mode          PaymentMode
+  reference     String?
+  receivedOn    DateTime    @db.Date
+  note          String?
+  createdById   String?     @db.Uuid
+  createdByName String?
+  createdAt     DateTime    @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  agent       Agent        @relation(fields: [agentId], references: [id])
+  collections Collection[]
+
+  @@index([tenantId, agentId, receivedOn])
 }

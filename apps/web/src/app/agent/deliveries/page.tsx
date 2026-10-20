@@ -1,0 +1,117 @@
+import {
+  DELIVERY_TYPE_LABELS,
+  type DeliveryListItem,
+  formatInr,
+  PAYMENT_TYPE_LABELS,
+} from '@railivo/shared';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { StatusBadge } from '@/app/admin/bilties/status-badge';
+import { DeliverForm, DeliveryStepButtons } from '@/components/delivery-forms';
+import { Card, EmptyState } from '@/components/ui';
+import { adminFetch } from '@/lib/admin';
+import { formatDateTime } from '@/lib/dates';
+import { agentDeliverAction, agentStepAction } from './actions';
+
+export const metadata: Metadata = { title: 'Deliveries' };
+
+const VIEWS = [
+  { key: 'waiting', label: 'To get ready' },
+  { key: 'ready', label: 'Ready / out' },
+  { key: 'delivered', label: 'Delivered' },
+] as const;
+
+function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="font-mono text-sm font-semibold text-slate-900">{d.number}</p>
+          <p className="text-sm text-slate-600">
+            {d.originCode} → {d.destinationCode} · {d.packages} pkg ·{' '}
+            {DELIVERY_TYPE_LABELS[d.deliveryType]}
+          </p>
+        </div>
+        <StatusBadge status={d.status} />
+      </div>
+      <p className="mt-2 text-sm">
+        {d.consigneeName}
+        {d.consigneeMobile ? (
+          <a href={`tel:${d.consigneeMobile}`} className="ml-2 text-brand-700">
+            {d.consigneeMobile}
+          </a>
+        ) : null}
+      </p>
+      <p className="mt-1 text-sm font-semibold">
+        {d.outstandingPaise > 0
+          ? `Collect ${formatInr(d.outstandingPaise)} (${PAYMENT_TYPE_LABELS[d.paymentType]})`
+          : 'Nothing to collect'}
+      </p>
+      {done ? (
+        <p className="mt-1 text-xs text-slate-500">Delivered {formatDateTime(d.deliveredAt)}</p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <DeliveryStepButtons
+            action={agentStepAction.bind(null, d.id)}
+            status={d.status}
+            deliveryType={d.deliveryType}
+          />
+          <details className="rounded-md border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+              Deliver
+            </summary>
+            <div className="mt-3">
+              <DeliverForm
+                action={agentDeliverAction.bind(null, d.id)}
+                who="agent"
+                paymentType={d.paymentType}
+                outstandingPaise={d.outstandingPaise}
+                podRequired={d.podRequired}
+              />
+            </div>
+          </details>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export default async function AgentDeliveriesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const { view: v } = await searchParams;
+  const view = VIEWS.find((x) => x.key === v) ?? VIEWS[0];
+  const rows = await adminFetch<DeliveryListItem[]>(`/agent/deliveries?view=${view.key}`);
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-slate-900">Deliveries</h1>
+      <div className="flex gap-2">
+        {VIEWS.map((x) => (
+          <Link
+            key={x.key}
+            href={`/agent/deliveries?view=${x.key}`}
+            aria-current={x.key === view.key ? 'page' : undefined}
+            className={`flex-1 rounded-md px-3 py-2 text-center text-sm font-medium ${
+              x.key === view.key
+                ? 'bg-brand-600 text-white'
+                : 'bg-white text-slate-700 ring-1 ring-slate-200'
+            }`}
+          >
+            {x.label}
+          </Link>
+        ))}
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState title="Nothing here right now" />
+      ) : (
+        <div className="space-y-3">
+          {rows.map((d) => (
+            <DeliveryCard key={d.id} d={d} done={view.key === 'delivered'} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -119,7 +119,12 @@ Both **ops and agents** update statuses. Agents log in with their own account an
    - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
    - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
    - Each agent has a running **balance of To Pay money collected but not yet remitted**.
-5. Bilty is **delivered** and closed.
+   - A remittance is recorded against the agent collections it settles, and must add up to exactly what they owe for them (collected − service charge). A remittance entered by mistake can be cancelled; its collections become due again. A payment can be cancelled (with a reason) only while it is not part of a remittance.
+   - Payments can also be recorded before delivery (e.g. paid at the office), but never more than is still due on the bilty.
+5. Bilty is **delivered** and closed. Before delivery the agent or office marks it **ready for collection** (station delivery) or **out for delivery** (door); a failed door delivery comes back to the agent. Delivering a bilty that is still with the agent takes it through the right step automatically.
+6. **A To Pay bilty can only be delivered once fully paid.** Only someone with full access to deliveries (the office, never an agent) can deliver it with money still due, and must say why; it is marked on the bilty and stays on the "To Pay due" list.
+
+**Screens:** Deliveries (received, ready/out, To Pay due, delivered), the bilty's "Delivery and payments" section, Agent balances with each agent's statement and remittances, and in the agent area: Deliveries and My To Pay.
 
 ### 5.9 Customer notifications
 - Consignor and consignee are informed **at every step**: bilty created, loaded (with train number), arrived, out for delivery or ready for collection (with the delivery OTP), delivered.
@@ -330,7 +335,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins and 3B loads and tracking (2026-10-19). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money (2026-10-20, train-tracking provider still to choose). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 

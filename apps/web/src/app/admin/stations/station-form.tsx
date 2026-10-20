@@ -59,6 +59,12 @@ export function StationForm({ station }: { station?: StationDto }) {
           defaultChecked={station?.isActive ?? true}
           hint="Inactive stations can't be booked to or from."
         />
+        <CheckboxField
+          label="Proof of delivery required"
+          name="podRequired"
+          defaultChecked={station?.podRequired ?? false}
+          hint="Deliveries here must record the receiver's name and mobile."
+        />
         <div className="flex gap-2">
           <SubmitButton>{station ? 'Save changes' : 'Add station'}</SubmitButton>
           <Link href="/admin/stations" className={buttonClass('secondary')}>

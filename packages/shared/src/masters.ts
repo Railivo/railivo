@@ -32,6 +32,8 @@ export const stationInputSchema = z.object({
   cityName: z.string().trim().min(1, 'City is required').max(100),
   state: optionalText(60),
   isActive: z.boolean().default(true),
+  /** Delivery here needs the receiver's name and mobile (docs/PLAN.md 5.6). */
+  podRequired: z.boolean().default(false),
 });
 export type StationInput = z.infer<typeof stationInputSchema>;
 
@@ -165,6 +167,7 @@ export interface StationDto extends StationRef {
   cityId: string;
   state: string | null;
   isActive: boolean;
+  podRequired: boolean;
   agentCount: number;
 }
 

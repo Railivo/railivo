@@ -22,6 +22,7 @@ function toStationDto(station: StationRow): StationDto {
     cityId: station.cityId,
     state: station.city.state,
     isActive: station.isActive,
+    podRequired: station.podRequired,
     agentCount: station._count.agents,
   };
 }
@@ -74,6 +75,7 @@ export class StationsService {
             name: input.name,
             cityId,
             isActive: input.isActive,
+            podRequired: input.podRequired,
           },
           include: stationInclude,
         });
@@ -108,7 +110,13 @@ export class StationsService {
         const cityId = await findOrCreateCity(tx, user.tenantId, input.cityName, input.state);
         const updated = await tx.station.update({
           where: { id },
-          data: { code: input.code, name: input.name, cityId, isActive: input.isActive },
+          data: {
+            code: input.code,
+            name: input.name,
+            cityId,
+            isActive: input.isActive,
+            podRequired: input.podRequired,
+          },
           include: stationInclude,
         });
         await this.audit.record(
@@ -124,12 +132,14 @@ export class StationsService {
                 name: before.name,
                 city: before.city.name,
                 isActive: before.isActive,
+                podRequired: before.podRequired,
               },
               after: {
                 code: updated.code,
                 name: updated.name,
                 city: updated.city.name,
                 isActive: updated.isActive,
+                podRequired: updated.podRequired,
               },
             },
           },

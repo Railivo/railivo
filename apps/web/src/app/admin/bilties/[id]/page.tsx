@@ -23,6 +23,7 @@ import { formatDateTime } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
 import { CancelBiltyForm } from './cancel-form';
+import { DeliveryAndPayments } from './payments';
 
 export const metadata: Metadata = { title: 'Bilty' };
 
@@ -234,6 +235,8 @@ export default async function BiltyPage({
           </p>
         </Card>
       </div>
+
+      <DeliveryAndPayments bilty={bilty} user={user} />
 
       <Card className="p-5">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">History</p>

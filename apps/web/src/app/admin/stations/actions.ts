@@ -16,6 +16,7 @@ export async function saveStationAction(
     cityName: text(form, 'cityName'),
     state: text(form, 'state'),
     isActive: checkbox(form, 'isActive'),
+    podRequired: checkbox(form, 'podRequired'),
   });
   if (!parsed.success) {
     return {

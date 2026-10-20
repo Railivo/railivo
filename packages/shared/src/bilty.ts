@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DeliveryInfo } from './delivery';
 import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
 import type { StationRef } from './masters';
 import { numberTemplateProblems } from './numbering';
@@ -519,6 +520,11 @@ export interface BiltyDto {
   load: { id: string; number: string } | null;
   /** When the e-way bill transport details were updated for the rail movement. */
   ewayUpdatedAt: string | null;
+  /** Payments received against this bilty (not cancelled). */
+  collectedPaise: number;
+  /** Balance still to be collected. */
+  outstandingPaise: number;
+  delivery: DeliveryInfo;
   warnings: string[];
 }
 

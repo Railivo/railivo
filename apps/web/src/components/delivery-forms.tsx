@@ -1,0 +1,358 @@
+'use client';
+
+import {
+  formatInr,
+  PAYMENT_MODE_LABELS,
+  PAYMENT_MODES,
+  type PaymentType,
+  paiseToRupeesInput,
+  type ShipmentStatus,
+} from '@railivo/shared';
+import { useActionState, useState } from 'react';
+import { FormAlert, SubmitButton, TextField } from './form';
+import { buttonClass } from './ui';
+
+interface FormState {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  success?: string;
+}
+type Action = (prev: FormState, form: FormData) => Promise<FormState>;
+
+const inputClass = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
+
+function indiaToday() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+function FieldError({ state, name }: { state: FormState; name: string }) {
+  const message = state.fieldErrors?.[name];
+  return message ? <p className="mt-1 text-sm text-red-600">{message}</p> : null;
+}
+
+/**
+ * Amount, mode and reference of a payment. In the office it also asks who took the money
+ * (office or agent) and, for agents, their service charge; agents always record their own.
+ */
+function PaymentFields({
+  state,
+  who,
+  defaultRupees,
+  agents,
+  amountLabel = 'Amount received (₹)',
+}: {
+  state: FormState;
+  who: 'office' | 'agent';
+  defaultRupees?: string;
+  agents?: { id: string; name: string }[];
+  amountLabel?: string;
+}) {
+  const [collectedBy, setCollectedBy] = useState<'OFFICE' | 'AGENT'>(
+    who === 'agent' ? 'AGENT' : 'OFFICE',
+  );
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label htmlFor="amount" className="block text-sm font-medium text-slate-700">
+          {amountLabel}
+        </label>
+        <input
+          id="amount"
+          name="amount"
+          inputMode="decimal"
+          defaultValue={defaultRupees}
+          className={inputClass}
+        />
+        <FieldError state={state} name="collection.amountPaise" />
+      </div>
+      <div>
+        <label htmlFor="mode" className="block text-sm font-medium text-slate-700">
+          Paid by
+        </label>
+        <select id="mode" name="mode" defaultValue="CASH" className={inputClass}>
+          {PAYMENT_MODES.map((m) => (
+            <option key={m} value={m}>
+              {PAYMENT_MODE_LABELS[m]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {who === 'office' ? (
+        <div>
+          <label htmlFor="collectedBy" className="block text-sm font-medium text-slate-700">
+            Received by
+          </label>
+          <select
+            id="collectedBy"
+            name="collectedBy"
+            value={collectedBy}
+            onChange={(e) => setCollectedBy(e.target.value as 'OFFICE' | 'AGENT')}
+            className={inputClass}
+          >
+            <option value="OFFICE">Office (customer paid us directly)</option>
+            <option value="AGENT">Agent (agent collected it)</option>
+          </select>
+        </div>
+      ) : null}
+      {collectedBy === 'AGENT' && who === 'office' && agents && agents.length > 1 ? (
+        <div>
+          <label htmlFor="agentId" className="block text-sm font-medium text-slate-700">
+            Agent
+          </label>
+          <select id="agentId" name="agentId" className={inputClass}>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : collectedBy === 'AGENT' && who === 'office' && agents?.length === 1 ? (
+        <input type="hidden" name="agentId" value={agents[0]?.id} />
+      ) : null}
+      {collectedBy === 'AGENT' ? (
+        <div>
+          <label htmlFor="serviceCharge" className="block text-sm font-medium text-slate-700">
+            {who === 'agent' ? 'Your service charge (₹)' : 'Agent’s service charge (₹)'}
+          </label>
+          <input
+            id="serviceCharge"
+            name="serviceCharge"
+            inputMode="decimal"
+            className={inputClass}
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Deducted before the rest is sent to the office.
+          </p>
+          <FieldError state={state} name="collection.serviceChargePaise" />
+        </div>
+      ) : null}
+      <div>
+        <label htmlFor="reference" className="block text-sm font-medium text-slate-700">
+          Reference (UPI / cheque no.)
+        </label>
+        <input id="reference" name="reference" maxLength={80} className={inputClass} />
+      </div>
+      <div>
+        <label htmlFor="receivedOn" className="block text-sm font-medium text-slate-700">
+          Received on
+        </label>
+        <input
+          id="receivedOn"
+          name="receivedOn"
+          type="date"
+          defaultValue={indiaToday()}
+          className={inputClass}
+        />
+        <FieldError state={state} name="collection.receivedOn" />
+      </div>
+    </div>
+  );
+}
+
+/** Hand over a bilty, taking any To Pay due at the same time. */
+export function DeliverForm({
+  action,
+  who,
+  paymentType,
+  outstandingPaise,
+  podRequired,
+  canOverride,
+  agents,
+}: {
+  action: Action;
+  who: 'office' | 'agent';
+  paymentType: PaymentType;
+  outstandingPaise: number;
+  podRequired: boolean;
+  /** deliveries:FULL: may deliver with To Pay still due. */
+  canOverride?: boolean;
+  agents?: { id: string; name: string }[];
+}) {
+  const [state, formAction] = useActionState<FormState, FormData>(action, {});
+  const due = outstandingPaise > 0;
+  if (state.success) {
+    return (
+      <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+        {state.success}
+      </p>
+    );
+  }
+  return (
+    <form action={formAction} className="space-y-4">
+      <FormAlert state={state} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField
+          label={podRequired ? 'Receiver’s name (required here)' : 'Receiver’s name'}
+          name="receiverName"
+          state={state}
+          required={podRequired}
+        />
+        <TextField
+          label={podRequired ? 'Receiver’s mobile (required here)' : 'Receiver’s mobile'}
+          name="receiverMobile"
+          type="tel"
+          inputMode="tel"
+          state={state}
+          required={podRequired}
+        />
+      </div>
+      {due ? (
+        <fieldset className="space-y-2 rounded-md border border-amber-200 bg-amber-50/50 p-3">
+          <legend className="px-1 text-sm font-semibold text-amber-900">
+            {paymentType === 'TO_PAY' ? 'To Pay' : 'Balance'} due: {formatInr(outstandingPaise)}
+          </legend>
+          <PaymentFields
+            state={state}
+            who={who}
+            agents={agents}
+            defaultRupees={paiseToRupeesInput(outstandingPaise)}
+            amountLabel="Collected now (₹)"
+          />
+          {canOverride && paymentType === 'TO_PAY' ? (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="allowBalanceDue" className="mt-0.5 h-4 w-4" />
+              <span>
+                Deliver even though To Pay is still due
+                <span className="block text-xs text-slate-500">
+                  Office only, after speaking to the agent and customer. Say why in the note.
+                </span>
+              </span>
+            </label>
+          ) : null}
+          <FieldError state={state} name="allowBalanceDue" />
+        </fieldset>
+      ) : null}
+      <div>
+        <label htmlFor="note" className="block text-sm font-medium text-slate-700">
+          Note
+        </label>
+        <input id="note" name="note" maxLength={500} className={inputClass} />
+        <FieldError state={state} name="note" />
+      </div>
+      <SubmitButton pendingText="Saving…">Mark delivered</SubmitButton>
+    </form>
+  );
+}
+
+/** Ready for collection / out for delivery / back from a failed attempt. */
+export function DeliveryStepButtons({
+  action,
+  status,
+  deliveryType,
+}: {
+  action: Action;
+  status: ShipmentStatus;
+  deliveryType: 'STATION' | 'DOOR';
+}) {
+  const [state, formAction] = useActionState<FormState, FormData>(action, {});
+  const steps: { step: string; label: string }[] = [];
+  if (status === 'RECEIVED_AT_DESTINATION') {
+    steps.push(
+      deliveryType === 'DOOR'
+        ? { step: 'OUT_FOR_DELIVERY', label: 'Out for delivery' }
+        : { step: 'READY_FOR_COLLECTION', label: 'Ready for collection' },
+    );
+  }
+  if (status === 'READY_FOR_COLLECTION')
+    steps.push({ step: 'OUT_FOR_DELIVERY', label: 'Send out for delivery' });
+  if (status === 'OUT_FOR_DELIVERY')
+    steps.push({ step: 'RECEIVED_AT_DESTINATION', label: 'Delivery failed, back with agent' });
+  if (!steps.length) return null;
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <FormAlert state={state} />
+      <input
+        name="note"
+        placeholder="Note (optional)"
+        aria-label="Note"
+        maxLength={300}
+        className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+      />
+      {steps.map((s) => (
+        <SubmitButton
+          key={s.step}
+          name="step"
+          value={s.step}
+          variant="secondary"
+          pendingText="Saving…"
+        >
+          {s.label}
+        </SubmitButton>
+      ))}
+    </form>
+  );
+}
+
+/** Record money received outside delivery, e.g. paid at the office in advance. */
+export function PaymentForm({
+  action,
+  outstandingPaise,
+  agents,
+}: {
+  action: Action;
+  outstandingPaise: number;
+  agents?: { id: string; name: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, formAction] = useActionState<FormState, FormData>(action, {});
+  if (!open) {
+    return (
+      <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(true)}>
+        Record a payment
+      </button>
+    );
+  }
+  return (
+    <form action={formAction} className="space-y-3 rounded-md border border-slate-200 p-3">
+      <FormAlert state={state} />
+      <PaymentFields
+        state={state}
+        who="office"
+        agents={agents}
+        defaultRupees={paiseToRupeesInput(outstandingPaise)}
+      />
+      <div className="flex gap-2">
+        <SubmitButton pendingText="Saving…">Save payment</SubmitButton>
+        <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Cancel a payment entered by mistake, with a reason. */
+export function CancelPaymentButton({ action }: { action: Action }) {
+  const [open, setOpen] = useState(false);
+  const [state, formAction] = useActionState<FormState, FormData>(action, {});
+  if (state.success) return <span className="text-xs text-slate-500">{state.success}</span>;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-xs font-medium text-red-700 hover:underline"
+      >
+        Cancel
+      </button>
+    );
+  }
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <input
+        name="reason"
+        required
+        placeholder="Why?"
+        aria-label="Reason for cancelling"
+        className="rounded-md border border-slate-300 px-2 py-1 text-xs"
+      />
+      <SubmitButton variant="danger" pendingText="…">
+        Confirm cancel
+      </SubmitButton>
+      {state.error || state.fieldErrors?.reason ? (
+        <span className="text-xs text-red-700">{state.error ?? state.fieldErrors?.reason}</span>
+      ) : null}
+    </form>
+  );
+}

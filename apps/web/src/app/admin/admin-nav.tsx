@@ -19,6 +19,18 @@ const NAV: NavItem[] = [
   { label: 'Tasks', href: '/admin/tasks', group: 'Operations', need: [['tasks', 'VIEW']] },
   { label: 'Bilties', href: '/admin/bilties', group: 'Operations', need: [['bilties', 'VIEW']] },
   { label: 'Loads', href: '/admin/loads', group: 'Operations', need: [['loads', 'VIEW']] },
+  {
+    label: 'Deliveries',
+    href: '/admin/deliveries',
+    group: 'Operations',
+    need: [['deliveries', 'VIEW']],
+  },
+  {
+    label: 'Agent balances',
+    href: '/admin/agent-balances',
+    group: 'Operations',
+    need: [['deliveries', 'VIEW']],
+  },
   { label: 'Parties', href: '/admin/parties', group: 'Operations', need: [['parties', 'VIEW']] },
   {
     label: 'Rate lookup',
@@ -64,7 +76,6 @@ const NAV: NavItem[] = [
   },
   { label: 'Users', href: '/admin/settings/users', group: 'Settings', need: [['users', 'VIEW']] },
   { label: 'Roles', href: '/admin/settings/roles', group: 'Settings', need: [['users', 'VIEW']] },
-  { label: 'Deliveries & To Pay', milestone: 3, group: 'Coming next' },
   { label: 'WhatsApp updates', milestone: 4, group: 'Coming next' },
   { label: 'Online booking', milestone: 6, group: 'Coming next' },
   { label: 'Pickups & Partner app', milestone: 7, group: 'Coming next' },
