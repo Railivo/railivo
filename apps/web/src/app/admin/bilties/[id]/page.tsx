@@ -15,10 +15,12 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CustomFieldValues } from '@/components/custom-field-values';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
+import { customFieldsFor } from '@/lib/custom-fields';
 import { formatDateTime } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
@@ -64,12 +66,13 @@ export default async function BiltyPage({
     searchParams,
     requireAdminUser(),
   ]);
-  const [bilty, events] = await Promise.all([
+  const [bilty, events, fields] = await Promise.all([
     adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
     }),
     adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
+    customFieldsFor('BILTY'),
   ]);
   const t = bilty.totals;
   const canEdit =
@@ -235,6 +238,8 @@ export default async function BiltyPage({
           </p>
         </Card>
       </div>
+
+      <CustomFieldValues defs={fields} values={bilty.customFields} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
 

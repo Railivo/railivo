@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AgentDto, AgentInput } from '@railivo/shared';
 import { AuditService } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertStationsInTenant, stationRefSelect, toStationRef } from './mappers';
@@ -17,6 +18,7 @@ type AgentRow = Prisma.AgentGetPayload<{ include: typeof agentInclude }>;
 
 function toAgentDto(agent: AgentRow): AgentDto {
   return {
+    customFields: storedValues(agent.customFields),
     id: agent.id,
     name: agent.name,
     contactName: agent.contactName,
@@ -52,6 +54,7 @@ export class AgentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   async list(tenantId: string, stationId?: string): Promise<AgentDto[]> {
@@ -75,9 +78,17 @@ export class AgentsService {
   async create(user: CurrentUserContext, input: AgentInput): Promise<AgentDto> {
     const agent = await this.prisma.$transaction(async (tx) => {
       await assertStationsInTenant(tx, user.tenantId, input.stationIds);
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'AGENT',
+        input.customFields,
+        { stations: input.stationIds.length },
+        tx,
+      );
       const created = await tx.agent.create({
         data: {
           tenantId: user.tenantId,
+          customFields,
           ...agentData(input),
           stations: { create: input.stationIds.map((stationId) => ({ stationId })) },
         },
@@ -108,10 +119,18 @@ export class AgentsService {
       if (!before) throw new NotFoundException('Agent not found');
       await assertStationsInTenant(tx, user.tenantId, input.stationIds);
 
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'AGENT',
+        input.customFields,
+        { stations: input.stationIds.length },
+        tx,
+      );
       await tx.agentStation.deleteMany({ where: { agentId: id } });
       const updated = await tx.agent.update({
         where: { id },
         data: {
+          customFields,
           ...agentData(input),
           stations: { create: input.stationIds.map((stationId) => ({ stationId })) },
         },

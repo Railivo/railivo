@@ -13,7 +13,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
 import { readRupees } from '@/lib/amounts';
-import { errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { customFieldsFrom, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
 
 function invalid(error: Parameters<typeof zodFieldErrors>[0]): FormState {
   return { error: 'Please correct the highlighted fields.', fieldErrors: zodFieldErrors(error) };
@@ -32,6 +32,7 @@ export async function saveLoadAction(
     };
   }
   const parsed = loadInputSchema.safeParse({
+    customFields: customFieldsFrom(form),
     branchId: text(form, 'branchId'),
     originStationId: text(form, 'originStationId'),
     destinationStationId: text(form, 'destinationStationId'),

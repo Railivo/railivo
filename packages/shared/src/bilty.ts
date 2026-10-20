@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import type { DeliveryInfo } from './delivery';
 import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
 import type { StationRef } from './masters';
@@ -256,6 +257,8 @@ export type ChargeTypeInput = z.infer<typeof chargeTypeInputSchema>;
 
 export const partyInputSchema = z
   .object({
+    /** Custom fields set up by the company (docs/PLAN.md 9d). */
+    customFields: customValuesSchema,
     name: z.string().trim().min(1, 'Name is required').max(150),
     address: optionalText(400),
     city: optionalText(80),
@@ -302,6 +305,8 @@ export const biltyChargeSchema = z.object({
 export const biltyInputSchema = z
   .object({
     branchId: z.uuid('Choose a branch'),
+    /** Custom fields set up by the company (docs/PLAN.md 9d). */
+    customFields: customValuesSchema,
     mode: z.enum(TRANSPORT_MODES),
     biltyDate: z.iso.date(),
     /** Rail: stations. */
@@ -465,6 +470,7 @@ export interface ChargeTypeDto {
 }
 
 export interface PartyDto {
+  customFields: StoredCustomValues;
   id: string;
   name: string;
   address: string | null;
@@ -543,6 +549,7 @@ export interface BiltyDto {
   ewayUpdatedAt: string | null;
   /** Payments received against this bilty (not cancelled). */
   collectedPaise: number;
+  customFields: StoredCustomValues;
   /** Balance still to be collected. */
   outstandingPaise: number;
   delivery: DeliveryInfo;

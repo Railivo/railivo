@@ -2,12 +2,14 @@
 
 import {
   type AgentDto,
+  type CustomFieldDto,
   LEASEHOLDER_SOURCE_LABELS,
   LEASEHOLDER_SOURCES,
   type LeaseholderDto,
 } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import {
   CheckboxField,
   FormAlert,
@@ -23,9 +25,11 @@ import { saveLeaseholderAction } from './actions';
 export function LeaseholderForm({
   leaseholder,
   agents,
+  fields = [],
 }: {
   leaseholder?: LeaseholderDto;
   agents: AgentDto[];
+  fields?: CustomFieldDto[];
 }) {
   const [state, action] = useActionState<FormState, FormData>(
     saveLeaseholderAction.bind(null, leaseholder?.id ?? null),
@@ -97,6 +101,12 @@ export function LeaseholderForm({
           label="Active"
           name="isActive"
           defaultChecked={leaseholder?.isActive ?? true}
+        />
+        <CustomFieldsInput
+          defs={fields}
+          values={leaseholder?.customFields}
+          scope={{ source: leaseholder?.source ?? null }}
+          errors={state.fieldErrors}
         />
         <div className="flex gap-2">
           <SubmitButton>{leaseholder ? 'Save changes' : 'Add leaseholder'}</SubmitButton>

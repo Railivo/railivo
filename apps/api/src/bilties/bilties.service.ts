@@ -24,6 +24,7 @@ import {
 import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import { Prisma } from '../generated/prisma/client';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PartiesService } from '../parties/parties.service';
@@ -65,6 +66,7 @@ export class BiltiesService {
     private readonly settings: SettingsService,
     private readonly parties: PartiesService,
     private readonly events: ShipmentEventsService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   async list(
@@ -356,6 +358,8 @@ export class BiltiesService {
 
     // Route
     let originStationId: string | null = null;
+    let originCode: string | null = null;
+    let destinationCode: string | null = null;
     let destinationStationId: string | null = null;
     let originCity: string;
     let destinationCity: string;
@@ -376,6 +380,8 @@ export class BiltiesService {
       originCity = origin.city.name;
       destinationCity = destination.city.name;
       routeLabel = `${origin.code} → ${destination.code}`;
+      originCode = origin.code;
+      destinationCode = destination.code;
     } else {
       originCity = input.originCity as string;
       destinationCity = input.destinationCity as string;
@@ -528,7 +534,34 @@ export class BiltiesService {
       sortOrder: index,
     }));
 
-    return { profile, branch, modeSetting: modeSetting ?? { code: input.mode }, data, charges };
+    // The company's custom fields, checked against this bilty (docs/PLAN.md 9d).
+    const customFields = await this.customFields.apply(
+      tenantId,
+      'BILTY',
+      input.customFields,
+      {
+        mode: input.mode,
+        payment_type: input.paymentType,
+        delivery_type: input.deliveryType,
+        risk_type: input.riskType,
+        packages: input.packages,
+        actual_weight: input.actualWeightGrams / 1000,
+        chargeable_weight: input.chargeableWeightGrams / 1000,
+        declared_value: input.declaredValuePaise == null ? null : input.declaredValuePaise / 100,
+        freight: freightPaise / 100,
+        origin: originCode,
+        destination: destinationCode,
+        branch: branch.code,
+      },
+      tx,
+    );
+    return {
+      profile,
+      branch,
+      modeSetting: modeSetting ?? { code: input.mode },
+      data: { ...data, customFields },
+      charges,
+    };
   }
 
   private toDto(b: BiltyRow, ewayThresholdPaise: number): BiltyDto {
@@ -628,6 +661,7 @@ export class BiltiesService {
       load: b.load,
       ewayUpdatedAt: b.ewayUpdatedAt?.toISOString() ?? null,
       collectedPaise: b.collectedPaise,
+      customFields: storedValues(b.customFields),
       outstandingPaise: outstandingPaise(b),
       delivery: {
         deliveredAt: b.deliveredAt?.toISOString() ?? null,

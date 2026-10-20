@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { StationDto, StationInput } from '@railivo/shared';
 import { AuditService } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findOrCreateCity, rethrowUnique } from './mappers';
@@ -23,6 +24,7 @@ function toStationDto(station: StationRow): StationDto {
     state: station.city.state,
     isActive: station.isActive,
     podRequired: station.podRequired,
+    customFields: storedValues(station.customFields),
     agentCount: station._count.agents,
   };
 }
@@ -32,6 +34,7 @@ export class StationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   async list(tenantId: string, search?: string): Promise<StationDto[]> {
@@ -68,9 +71,17 @@ export class StationsService {
     try {
       const station = await this.prisma.$transaction(async (tx) => {
         const cityId = await findOrCreateCity(tx, user.tenantId, input.cityName, input.state);
+        const customFields = await this.customFields.apply(
+          user.tenantId,
+          'STATION',
+          input.customFields,
+          { code: input.code, city: input.cityName },
+          tx,
+        );
         const created = await tx.station.create({
           data: {
             tenantId: user.tenantId,
+            customFields,
             code: input.code,
             name: input.name,
             cityId,
@@ -108,9 +119,17 @@ export class StationsService {
         if (!before) throw new NotFoundException('Station not found');
 
         const cityId = await findOrCreateCity(tx, user.tenantId, input.cityName, input.state);
+        const customFields = await this.customFields.apply(
+          user.tenantId,
+          'STATION',
+          input.customFields,
+          { code: input.code, city: input.cityName },
+          tx,
+        );
         const updated = await tx.station.update({
           where: { id },
           data: {
+            customFields,
             code: input.code,
             name: input.name,
             cityId,

@@ -64,3 +64,13 @@ export function readGrid(form: FormData, prefix = 'perm'): Partial<Record<Permis
   }
   return out;
 }
+
+/** Custom field values a form sent as JSON in a hidden "customFields" field. */
+export function customFieldsFrom(form: FormData): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(String(form.get('customFields') ?? '{}'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}

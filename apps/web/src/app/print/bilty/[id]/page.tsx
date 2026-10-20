@@ -3,7 +3,9 @@ import {
   type BiltyDto,
   type BranchDto,
   type CompanyProfileDto,
+  type CustomFieldDto,
   DELIVERY_TYPE_LABELS,
+  displayCustomValue,
   formatGstRate,
   formatInr,
   PAYMENT_TYPE_LABELS,
@@ -16,6 +18,7 @@ import QRCode from 'qrcode';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
+import { customFieldsFor } from '@/lib/custom-fields';
 import { requireAdminUser } from '@/lib/session';
 import { PrintToolbar } from './print-toolbar';
 
@@ -65,12 +68,15 @@ function Copy({
   branch,
   copyName,
   qrSvg,
+  fields,
 }: {
   bilty: BiltyDto;
   company: CompanyProfileDto;
   branch: BranchDto | undefined;
   copyName: string;
   qrSvg: string | null;
+  /** Custom fields marked "show on print". */
+  fields: CustomFieldDto[];
 }) {
   const t = bilty.totals;
   const half = formatGstRate(bilty.gstRateBps / 2);
@@ -263,6 +269,16 @@ function Copy({
           {bilty.remarks ? (
             <p className="border-t border-slate-800 p-1">Remarks: {bilty.remarks}</p>
           ) : null}
+          {fields.length ? (
+            <p className="border-t border-slate-800 p-1">
+              {fields.map((f, i) => (
+                <span key={f.key}>
+                  {i ? ' · ' : ''}
+                  {f.label}: {displayCustomValue(f, bilty.customFields[f.key])}
+                </span>
+              ))}
+            </p>
+          ) : null}
         </div>
 
         <div className="border border-slate-800 text-[10.5px]">
@@ -341,14 +357,21 @@ function Copy({
 export default async function PrintBiltyPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminUser();
   const { id } = await params;
-  const [bilty, company, branches] = await Promise.all([
+  const [bilty, company, branches, defs] = await Promise.all([
     adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
     }),
     adminFetch<CompanyProfileDto>('/settings/company'),
     adminFetch<BranchDto[]>('/branches'),
+    customFieldsFor('BILTY'),
   ]);
+  const printFields = defs.filter(
+    (d) =>
+      d.showOnPrint &&
+      bilty.customFields[d.key] !== undefined &&
+      bilty.customFields[d.key] !== null,
+  );
   const branch = branches.find((b) => b.id === bilty.branch.id);
 
   // UPI payment QR for the balance due (https://www.npci.org.in UPI linking spec).
@@ -387,6 +410,7 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
             branch={branch}
             copyName={copyName}
             qrSvg={qrSvg}
+            fields={printFields}
           />
         ))}
       </div>

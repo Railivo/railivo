@@ -3,6 +3,7 @@
 import {
   type AgentDto,
   type BranchDto,
+  type CustomFieldDto,
   type LeaseholderDto,
   type LoadDto,
   paiseToRupeesInput,
@@ -10,6 +11,7 @@ import {
 } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { FormAlert, SelectField, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { buttonClass, Card } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
@@ -21,9 +23,17 @@ export interface LoadFormProps {
   stations: StationDto[];
   agents: AgentDto[];
   leaseholders: LeaseholderDto[];
+  fields?: CustomFieldDto[];
 }
 
-export function LoadForm({ load, branches, stations, agents, leaseholders }: LoadFormProps) {
+export function LoadForm({
+  load,
+  branches,
+  stations,
+  agents,
+  leaseholders,
+  fields = [],
+}: LoadFormProps) {
   const [state, action] = useActionState<FormState, FormData>(
     saveLoadAction.bind(null, load?.id ?? null),
     {},
@@ -179,6 +189,17 @@ export function LoadForm({ load, branches, stations, agents, leaseholders }: Loa
           />
         </section>
 
+        <CustomFieldsInput
+          defs={fields}
+          values={load?.customFields}
+          scope={{
+            origin: load?.originStation.code ?? null,
+            destination: load?.destinationStation?.code ?? null,
+            branch: load?.branch.code ?? null,
+            train_number: load?.trainNumber ?? null,
+          }}
+          errors={state.fieldErrors}
+        />
         <div className="flex gap-2">
           <SubmitButton>{load ? 'Save load' : 'Create load'}</SubmitButton>
           <Link
