@@ -1,14 +1,20 @@
 'use client';
 
-import { CREDIT_CYCLE_LABELS, CREDIT_CYCLES, type PartyDto } from '@railivo/shared';
+import {
+  CREDIT_CYCLE_LABELS,
+  CREDIT_CYCLES,
+  type CustomFieldDto,
+  type PartyDto,
+} from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { FormAlert, SelectField, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { buttonClass, Card } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
 import { savePartyAction } from './actions';
 
-export function PartyForm({ party }: { party?: PartyDto }) {
+export function PartyForm({ party, fields = [] }: { party?: PartyDto; fields?: CustomFieldDto[] }) {
   const [state, action] = useActionState<FormState, FormData>(
     savePartyAction.bind(null, party?.id ?? null),
     {},
@@ -84,6 +90,16 @@ export function PartyForm({ party }: { party?: PartyDto }) {
         </div>
 
         <TextAreaField label="Notes" name="notes" state={state} defaultValue={party?.notes} />
+        <CustomFieldsInput
+          defs={fields}
+          values={party?.customFields}
+          scope={{
+            is_credit_customer: party?.isCreditCustomer ?? false,
+            has_gstin: Boolean(party?.gstin),
+            city: party?.city ?? null,
+          }}
+          errors={state.fieldErrors}
+        />
         <div className="flex gap-2">
           <SubmitButton>{party ? 'Save party' : 'Add party'}</SubmitButton>
           <Link href="/admin/parties" className={buttonClass('secondary')}>

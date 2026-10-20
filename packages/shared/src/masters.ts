@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import { kgToGrams } from './freight';
 
 /** Empty strings from forms become undefined, so optional fields stay truly optional. */
@@ -27,6 +28,8 @@ const phoneSchema = z
   .regex(/^\+?[0-9][0-9 -]{6,18}$/, 'Enter a valid phone number');
 
 export const stationInputSchema = z.object({
+  /** Custom fields set up by the company (docs/PLAN.md 9d). */
+  customFields: customValuesSchema,
   code: stationCodeSchema,
   name: z.string().trim().min(1, 'Name is required').max(100),
   cityName: z.string().trim().min(1, 'City is required').max(100),
@@ -38,6 +41,8 @@ export const stationInputSchema = z.object({
 export type StationInput = z.infer<typeof stationInputSchema>;
 
 export const agentInputSchema = z.object({
+  /** Custom fields set up by the company (docs/PLAN.md 9d). */
+  customFields: customValuesSchema,
   name: z.string().trim().min(1, 'Name is required').max(120),
   contactName: optionalText(120),
   phone: phoneSchema,
@@ -68,6 +73,8 @@ export const LEASEHOLDER_SOURCE_LABELS: Record<LeaseholderSource, string> = {
 };
 
 export const leaseholderInputSchema = z.object({
+  /** Custom fields set up by the company (docs/PLAN.md 9d). */
+  customFields: customValuesSchema,
   name: z.string().trim().min(1, 'Name is required').max(120),
   contactName: optionalText(120),
   phone: z.preprocess(
@@ -164,6 +171,7 @@ export interface StationRef {
 }
 
 export interface StationDto extends StationRef {
+  customFields: StoredCustomValues;
   cityId: string;
   state: string | null;
   isActive: boolean;
@@ -172,6 +180,7 @@ export interface StationDto extends StationRef {
 }
 
 export interface AgentDto {
+  customFields: StoredCustomValues;
   id: string;
   name: string;
   contactName: string | null;
@@ -199,6 +208,7 @@ export interface LeaseDto {
 }
 
 export interface LeaseholderDto {
+  customFields: StoredCustomValues;
   id: string;
   name: string;
   contactName: string | null;

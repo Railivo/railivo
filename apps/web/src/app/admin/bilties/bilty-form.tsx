@@ -5,6 +5,7 @@ import {
   type BranchDto,
   billedPartyRole,
   type ChargeTypeDto,
+  type CustomFieldDto,
   calculateBiltyTotals,
   calculateFreight,
   DELIVERY_TYPE_LABELS,
@@ -35,6 +36,7 @@ import {
   useState,
   useTransition,
 } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { FormAlert, SubmitButton } from '@/components/form';
 import { type NewStation, StationCombobox } from '@/components/station-combobox';
 import { buttonClass, Card } from '@/components/ui';
@@ -283,7 +285,11 @@ export interface BiltyFormProps {
   ewayThresholdPaise: number;
   /** Can add a missing station to the master from the form (masters:EDIT). */
   canAddStations: boolean;
+  /** The company's custom fields for bilties (Settings → Custom fields). */
+  customFieldDefs?: CustomFieldDto[];
 }
+
+const NO_FIELDS: CustomFieldDto[] = [];
 
 export function BiltyForm({
   bilty,
@@ -294,6 +300,7 @@ export function BiltyForm({
   parties,
   ewayThresholdPaise,
   canAddStations,
+  customFieldDefs = NO_FIELDS,
 }: BiltyFormProps) {
   // Stations added from this form join the list straight away.
   const [stationList, setStationList] = useState(stations);
@@ -373,6 +380,7 @@ export function BiltyForm({
   const [insurancePolicyDate, setInsurancePolicyDate] = useState(bilty?.insurancePolicyDate ?? '');
   const [insuredAmount, setInsuredAmount] = useState(rupeesInput(bilty?.insuredAmountPaise));
   const [remarks, setRemarks] = useState(bilty?.remarks ?? '');
+  const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
 
   /* ----- rail rate from the master ----- */
   const [masterRate, setMasterRate] = useState<
@@ -515,6 +523,40 @@ export function BiltyForm({
 
   const allErrors = { ...calc.problems, ...errors };
 
+  // What custom field conditions and formulas see: rupees and kg, like the API.
+  const originCode = stationList.find((x) => x.id === originStationId)?.code ?? null;
+  const destinationCode = stationList.find((x) => x.id === destinationStationId)?.code ?? null;
+  const customScope = useMemo(
+    () => ({
+      mode,
+      payment_type: paymentType,
+      delivery_type: deliveryType,
+      risk_type: riskType,
+      packages: Number(packages) || 0,
+      actual_weight: (actual.grams ?? 0) / 1000,
+      chargeable_weight: (effectiveChargeableGrams ?? 0) / 1000,
+      declared_value: calc.declaredValuePaise == null ? null : calc.declaredValuePaise / 100,
+      freight: (calc.freightPaise ?? 0) / 100,
+      origin: mode === 'RAIL' ? originCode : null,
+      destination: mode === 'RAIL' ? destinationCode : null,
+      branch: branch?.code ?? null,
+    }),
+    [
+      mode,
+      paymentType,
+      deliveryType,
+      riskType,
+      packages,
+      actual.grams,
+      effectiveChargeableGrams,
+      calc.declaredValuePaise,
+      calc.freightPaise,
+      originCode,
+      destinationCode,
+      branch?.code,
+    ],
+  );
+
   const payload = JSON.stringify({
     branchId,
     mode,
@@ -555,6 +597,7 @@ export function BiltyForm({
     insurancePolicyDate,
     insuredAmountPaise: calc.insuredAmountPaise,
     remarks,
+    customFields: customValues,
   });
 
   const addStation = async (n: NewStation) => {
@@ -1073,6 +1116,18 @@ export function BiltyForm({
             />
           </Field>
         </Section>
+
+        {customFieldDefs.length ? (
+          <Card className="p-5">
+            <CustomFieldsInput
+              defs={customFieldDefs}
+              values={bilty?.customFields}
+              scope={customScope}
+              errors={allErrors}
+              onChange={setCustomValues}
+            />
+          </Card>
+        ) : null}
       </div>
 
       {/* Live summary */}

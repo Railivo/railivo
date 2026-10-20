@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
+import { customFieldsFor } from '@/lib/custom-fields';
 import { DeleteLeaseButton } from '../delete-lease-button';
 import { LeaseholderForm } from '../leaseholder-form';
 
@@ -21,6 +22,7 @@ function formatDate(date: string | null) {
 
 export default async function LeaseholderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const fields = await customFieldsFor('LEASEHOLDER');
   const [leaseholder, agents] = await Promise.all([
     adminFetch<LeaseholderDto>(`/leaseholders/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
@@ -37,7 +39,7 @@ export default async function LeaseholderPage({ params }: { params: Promise<{ id
           title={leaseholder.name}
           back={{ href: '/admin/leaseholders', label: 'Leaseholders' }}
         />
-        <LeaseholderForm leaseholder={leaseholder} agents={agents} />
+        <LeaseholderForm leaseholder={leaseholder} agents={agents} fields={fields} />
       </div>
 
       <section className="max-w-5xl">

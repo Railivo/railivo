@@ -3,7 +3,14 @@
 import { partyInputSchema } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import {
+  checkbox,
+  customFieldsFrom,
+  errorState,
+  type FormState,
+  text,
+  zodFieldErrors,
+} from '@/lib/forms';
 
 export async function savePartyAction(
   id: string | null,
@@ -11,6 +18,7 @@ export async function savePartyAction(
   form: FormData,
 ): Promise<FormState> {
   const parsed = partyInputSchema.safeParse({
+    customFields: customFieldsFrom(form),
     name: text(form, 'name'),
     address: text(form, 'address'),
     city: text(form, 'city'),

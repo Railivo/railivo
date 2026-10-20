@@ -1,8 +1,9 @@
 'use client';
 
-import type { AgentDto, StationRef } from '@railivo/shared';
+import type { AgentDto, CustomFieldDto, StationRef } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import {
   CheckboxField,
   FormAlert,
@@ -15,7 +16,15 @@ import { buttonClass, Card } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
 import { saveAgentAction } from './actions';
 
-export function AgentForm({ agent, stations }: { agent?: AgentDto; stations: StationRef[] }) {
+export function AgentForm({
+  agent,
+  stations,
+  fields = [],
+}: {
+  agent?: AgentDto;
+  stations: StationRef[];
+  fields?: CustomFieldDto[];
+}) {
   const [state, action] = useActionState<FormState, FormData>(
     saveAgentAction.bind(null, agent?.id ?? null),
     {},
@@ -79,6 +88,12 @@ export function AgentForm({ agent, stations }: { agent?: AgentDto; stations: Sta
           placeholder="e.g. trains they handle, working hours, payment terms"
         />
         <CheckboxField label="Active" name="isActive" defaultChecked={agent?.isActive ?? true} />
+        <CustomFieldsInput
+          defs={fields}
+          values={agent?.customFields}
+          scope={{ stations: agent?.stations.length ?? 0 }}
+          errors={state.fieldErrors}
+        />
         <div className="flex gap-2">
           <SubmitButton>{agent ? 'Save changes' : 'Add agent'}</SubmitButton>
           <Link href="/admin/agents" className={buttonClass('secondary')}>

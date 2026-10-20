@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import {
   AT_DESTINATION_STATUSES,
   can,
+  displayCustomValue,
   formatInr,
   LOAD_STATUS_LABELS,
   PAYMENT_MODE_LABELS,
@@ -16,10 +17,12 @@ import {
   type ReportResult,
   reportByKey,
   SHIPMENT_STATUS_LABELS,
+  type StoredCustomValues,
   stateByCode,
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import { RemittancesService } from '../delivery/remittances.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -89,6 +92,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly remittances: RemittancesService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   /** The reports this user may open. */
@@ -215,6 +219,31 @@ export class ReportsService {
       orderBy: [{ biltyDate: 'asc' }, { number: 'asc' }],
       take: REPORT_ROW_LIMIT + 1,
     });
+    // The company's own bilty fields marked "show in reports" become extra columns.
+    const extra = (await this.customFields.list(ctx.tenantId, 'BILTY')).filter(
+      (d) => d.isActive && d.showOnReport,
+    );
+    const extraColumn = (d: (typeof extra)[number]): ReportColumn =>
+      c(
+        `cf_${d.key}`,
+        d.label,
+        d.type === 'MONEY' || (d.type === 'FORMULA' && d.formulaFormat === 'MONEY')
+          ? 'money'
+          : d.type === 'WEIGHT'
+            ? 'weight'
+            : d.type === 'DATE'
+              ? 'date'
+              : 'text',
+      );
+    const extraCell = (d: (typeof extra)[number], v: unknown): ReportCell => {
+      if (v === undefined || v === null || v === '') return null;
+      if (d.type === 'MONEY' || d.type === 'WEIGHT' || d.type === 'DATE')
+        return v as number | string;
+      // Formula money is kept in rupees; report money columns are paise.
+      if (d.type === 'FORMULA' && d.formulaFormat === 'MONEY')
+        return Math.round((v as number) * 100);
+      return displayCustomValue(d, v as StoredCustomValues[string]);
+    };
     return {
       columns: [
         c('date', 'Date', 'date'),
@@ -233,8 +262,12 @@ export class ReportsService {
         c('tax', 'GST', 'money'),
         c('total', 'Total', 'money'),
         c('status', 'Status'),
+        ...extra.map(extraColumn),
       ],
       rows: bilties.map((b) => ({
+        ...Object.fromEntries(
+          extra.map((d) => [`cf_${d.key}`, extraCell(d, storedValues(b.customFields)[d.key])]),
+        ),
         date: isoDate(b.biltyDate),
         number: b.number,
         branch: b.branch.code,

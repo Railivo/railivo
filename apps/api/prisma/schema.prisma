@@ -41,17 +41,18 @@ model Tenant {
   leases       Lease[]
   rates        Rate[]
 
-  companyProfile CompanyProfile?
-  branches       Branch[]
-  modeSettings   ModeSetting[]
-  chargeTypes    ChargeType[]
-  parties        Party[]
-  bilties        Bilty[]
-  accessRoles    AccessRole[]
-  collections    Collection[]
-  remittances    Remittance[]
-  tasks          Task[]
-  taskRules      TaskRule[]
+  companyProfile  CompanyProfile?
+  branches        Branch[]
+  modeSettings    ModeSetting[]
+  chargeTypes     ChargeType[]
+  parties         Party[]
+  bilties         Bilty[]
+  accessRoles     AccessRole[]
+  collections     Collection[]
+  remittances     Remittance[]
+  tasks           Task[]
+  taskRules       TaskRule[]
+  customFieldDefs CustomField[]
 }
 
 model User {
@@ -188,17 +189,19 @@ model City {
 
 /// A railway station. Its parcel office acts as Railivo's warehouse, run by an agent.
 model Station {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @db.Uuid
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @db.Uuid
   /// Indian Railways code, uppercase, e.g. RJT.
-  code        String
-  name        String
-  cityId      String   @db.Uuid
-  isActive    Boolean  @default(true)
+  code         String
+  name         String
+  cityId       String   @db.Uuid
+  isActive     Boolean  @default(true)
   /// Delivery here needs the receiver's name and mobile (docs/PLAN.md 5.6).
-  podRequired Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  podRequired  Boolean  @default(false)
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   tenant      Tenant         @relation(fields: [tenantId], references: [id])
   city        City           @relation(fields: [cityId], references: [id])
@@ -216,17 +219,19 @@ model Station {
 
 /// Works one or more stations: receives, holds, loads and hands over parcels. Paid by Railivo.
 model Agent {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @db.Uuid
-  name        String
-  contactName String?
-  phone       String
-  altPhone    String?
-  email       String?
-  notes       String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @db.Uuid
+  name         String
+  contactName  String?
+  phone        String
+  altPhone     String?
+  email        String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   tenant       Tenant         @relation(fields: [tenantId], references: [id])
   stations     AgentStation[]
@@ -259,18 +264,20 @@ enum LeaseholderSource {
 
 /// Holds a train lease from Railways. Usually reached and paid through an agent.
 model Leaseholder {
-  id          String            @id @default(uuid(7)) @db.Uuid
-  tenantId    String            @db.Uuid
-  name        String
-  contactName String?
-  phone       String?
-  email       String?
-  source      LeaseholderSource
-  viaAgentId  String?           @db.Uuid
-  notes       String?
-  isActive    Boolean           @default(true)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id           String            @id @default(uuid(7)) @db.Uuid
+  tenantId     String            @db.Uuid
+  name         String
+  contactName  String?
+  phone        String?
+  email        String?
+  source       LeaseholderSource
+  viaAgentId   String?           @db.Uuid
+  notes        String?
+  isActive     Boolean           @default(true)
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields Json              @default("{}")
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   tenant   Tenant  @relation(fields: [tenantId], references: [id])
   viaAgent Agent?  @relation(fields: [viaAgentId], references: [id], onDelete: SetNull)
@@ -439,6 +446,8 @@ model Party {
   isCreditCustomer Boolean      @default(false)
   creditCycle      CreditCycle?
   notes            String?
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields     Json         @default("{}")
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -536,10 +545,12 @@ model Bilty {
   /// Status before ON_HOLD, to resume to.
   heldFrom ShipmentStatus?
 
-  biltyDate   DateTime @db.Date
-  createdById String?  @db.Uuid
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  biltyDate    DateTime @db.Date
+  createdById  String?  @db.Uuid
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   branchGstin     String?
   branchStateCode String
@@ -712,9 +723,11 @@ model Load {
   arrivedAt        DateTime?
   notes            String?
 
-  createdById String?  @db.Uuid
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdById  String?  @db.Uuid
+  /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
+  customFields Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   bilties Bilty[]
 
@@ -911,4 +924,36 @@ model TaskRule {
   tasks        Task[]
 
   @@unique([tenantId, builtInKey])
+}
+
+/// A field a company adds to one kind of record (docs/PLAN.md 9d).
+model CustomField {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @db.Uuid
+  /// BILTY, PARTY, LOAD, AGENT, STATION or LEASEHOLDER.
+  entity        String
+  key           String
+  label         String
+  /// TEXT, LONG_TEXT, NUMBER, MONEY, WEIGHT, DATE, BOOLEAN, SELECT, MULTI_SELECT, PHONE, EMAIL, FORMULA.
+  type          String
+  options       String[] @default([])
+  required      Boolean  @default(false)
+  helpText      String?
+  defaultValue  String?
+  showWhen      String?
+  requiredWhen  String?
+  formula       String?
+  formulaFormat String   @default("NUMBER")
+  showOnForm    Boolean  @default(true)
+  showOnDetail  Boolean  @default(true)
+  showOnPrint   Boolean  @default(false)
+  showOnReport  Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, entity, key])
 }

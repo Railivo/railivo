@@ -14,6 +14,7 @@ import {
 import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import { Prisma } from '../generated/prisma/client';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,6 +46,7 @@ export class LoadsService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly events: ShipmentEventsService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   /* ---------- Reading ---------- */
@@ -132,9 +134,17 @@ export class LoadsService {
           });
           const number = `${profile.tenantCode}/${branch.code}/LOAD/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
 
+          const customFields = await this.customFields.apply(
+            user.tenantId,
+            'LOAD',
+            input.customFields,
+            await this.loadScope(tx, input, branch.code),
+            tx,
+          );
           const load = await tx.load.create({
             data: {
               tenantId: user.tenantId,
+              customFields,
               branchId: branch.id,
               fy,
               seq: seq.lastSeq,
@@ -184,9 +194,18 @@ export class LoadsService {
       }
       await this.assertRefs(tx, user.tenantId, input);
 
+      const branchCode = (await tx.branch.findUniqueOrThrow({ where: { id: before.branchId } }))
+        .code;
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'LOAD',
+        input.customFields,
+        await this.loadScope(tx, input, branchCode),
+        tx,
+      );
       const updated = await tx.load.update({
         where: { id },
-        data: this.loadData(input),
+        data: { ...this.loadData(input), customFields },
         include: loadInclude,
       });
       // Bilties on the load carry the train number for tracking and printing.
@@ -604,6 +623,22 @@ export class LoadsService {
     }
   }
 
+  /** A load's own fields as custom-field formulas and conditions see them. */
+  private async loadScope(db: Prisma.TransactionClient, input: LoadInput, branch: string) {
+    const ids = [input.originStationId, input.destinationStationId].filter((v): v is string => !!v);
+    const stations = await db.station.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true },
+    });
+    const code = (id?: string | null) => stations.find((st) => st.id === id)?.code ?? null;
+    return {
+      origin: code(input.originStationId),
+      destination: code(input.destinationStationId),
+      branch,
+      train_number: input.trainNumber ?? null,
+    };
+  }
+
   private loadData(input: LoadInput) {
     return {
       originStationId: input.originStationId,
@@ -716,6 +751,7 @@ export class LoadsService {
     };
     const agent = (id: string | null) => agents.find((a) => a.id === id) ?? null;
     return {
+      customFields: storedValues(l.customFields),
       id: l.id,
       number: l.number,
       status: l.status,

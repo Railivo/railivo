@@ -3,7 +3,14 @@
 import { leaseholderInputSchema, leaseInputSchema, rupeesToPaise } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import {
+  checkbox,
+  customFieldsFrom,
+  errorState,
+  type FormState,
+  text,
+  zodFieldErrors,
+} from '@/lib/forms';
 
 export async function saveLeaseholderAction(
   id: string | null,
@@ -11,6 +18,7 @@ export async function saveLeaseholderAction(
   form: FormData,
 ): Promise<FormState> {
   const parsed = leaseholderInputSchema.safeParse({
+    customFields: customFieldsFrom(form),
     name: text(form, 'name'),
     contactName: text(form, 'contactName'),
     phone: text(form, 'phone'),

@@ -3,7 +3,14 @@
 import { stationInputSchema } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import {
+  checkbox,
+  customFieldsFrom,
+  errorState,
+  type FormState,
+  text,
+  zodFieldErrors,
+} from '@/lib/forms';
 
 export async function saveStationAction(
   id: string | null,
@@ -11,6 +18,7 @@ export async function saveStationAction(
   form: FormData,
 ): Promise<FormState> {
   const parsed = stationInputSchema.safeParse({
+    customFields: customFieldsFrom(form),
     code: text(form, 'code'),
     name: text(form, 'name'),
     cityName: text(form, 'cityName'),

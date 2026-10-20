@@ -1,14 +1,21 @@
 'use client';
 
-import type { StationDto } from '@railivo/shared';
+import type { CustomFieldDto, StationDto } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { CheckboxField, FormAlert, SubmitButton, TextField } from '@/components/form';
 import { buttonClass, Card } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
 import { saveStationAction } from './actions';
 
-export function StationForm({ station }: { station?: StationDto }) {
+export function StationForm({
+  station,
+  fields = [],
+}: {
+  station?: StationDto;
+  fields?: CustomFieldDto[];
+}) {
   const [state, action] = useActionState<FormState, FormData>(
     saveStationAction.bind(null, station?.id ?? null),
     {},
@@ -64,6 +71,12 @@ export function StationForm({ station }: { station?: StationDto }) {
           name="podRequired"
           defaultChecked={station?.podRequired ?? false}
           hint="Deliveries here must record the receiver's name and mobile."
+        />
+        <CustomFieldsInput
+          defs={fields}
+          values={station?.customFields}
+          scope={{ code: station?.code ?? null, city: station?.city ?? null }}
+          errors={state.fieldErrors}
         />
         <div className="flex gap-2">
           <SubmitButton>{station ? 'Save changes' : 'Add station'}</SubmitButton>

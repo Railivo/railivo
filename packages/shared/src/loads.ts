@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import type { StationRef } from './masters';
 import type { ShipmentStatus } from './statuses';
 
@@ -31,6 +32,8 @@ export const trainNumberSchema = z
 export const loadInputSchema = z
   .object({
     branchId: z.uuid('Choose a branch'),
+    /** Custom fields set up by the company (docs/PLAN.md 9d). */
+    customFields: customValuesSchema,
     originStationId: z.uuid('Choose the station the train is loaded at'),
     destinationStationId: optionalId(),
     trainNumber: z.preprocess(blank, trainNumberSchema.optional()),
@@ -121,6 +124,7 @@ export interface LoadBiltyRow {
 }
 
 export interface LoadDto {
+  customFields: StoredCustomValues;
   id: string;
   number: string;
   status: LoadStatus;

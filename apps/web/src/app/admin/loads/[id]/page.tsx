@@ -3,10 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
+import { CustomFieldValues } from '@/components/custom-field-values';
 import { Card, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
+import { customFieldsFor } from '@/lib/custom-fields';
 import { formatDateTime, formatDay } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { count } from '@/lib/text';
@@ -98,6 +100,7 @@ function NextStep({ load }: { load: LoadDto }) {
 
 export default async function LoadPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, { user }] = await Promise.all([params, requireAdminUser()]);
+  const fields = await customFieldsFor('LOAD');
   const load = await adminFetch<LoadDto>(`/loads/${id}`).catch((error) => {
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
@@ -206,6 +209,8 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
           </dl>
         </Card>
       </div>
+
+      <CustomFieldValues defs={fields} values={load.customFields} />
 
       <section>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">

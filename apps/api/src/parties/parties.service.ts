@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BiltyPartyInput, PartyDto, PartyInput } from '@railivo/shared';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import type { Party, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -15,6 +16,7 @@ export function toPartyDto(p: Party): PartyDto {
     mobile: p.mobile,
     email: p.email,
     isCreditCustomer: p.isCreditCustomer,
+    customFields: storedValues(p.customFields),
     creditCycle: p.creditCycle,
     notes: p.notes,
   };
@@ -34,11 +36,21 @@ function partyData(input: PartyInput) {
   };
 }
 
+/** A customer's own fields as custom-field formulas and conditions see them. */
+function partyScope(input: PartyInput) {
+  return {
+    is_credit_customer: input.isCreditCustomer,
+    has_gstin: Boolean(input.gstin),
+    city: input.city ?? null,
+  };
+}
+
 @Injectable()
 export class PartiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   async list(tenantId: string, search?: string, creditOnly = false): Promise<PartyDto[]> {
@@ -71,8 +83,14 @@ export class PartiesService {
   }
 
   async create(user: CurrentUserContext, input: PartyInput): Promise<PartyDto> {
+    const customFields = await this.customFields.apply(
+      user.tenantId,
+      'PARTY',
+      input.customFields,
+      partyScope(input),
+    );
     const party = await this.prisma.party.create({
-      data: { tenantId: user.tenantId, ...partyData(input) },
+      data: { tenantId: user.tenantId, customFields, ...partyData(input) },
     });
     await this.audit.record({
       tenantId: user.tenantId,
@@ -89,7 +107,17 @@ export class PartiesService {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.party.findFirst({ where: { id, tenantId: user.tenantId } });
       if (!before) throw new NotFoundException('Party not found');
-      const updated = await tx.party.update({ where: { id }, data: partyData(input) });
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'PARTY',
+        input.customFields,
+        partyScope(input),
+        tx,
+      );
+      const updated = await tx.party.update({
+        where: { id },
+        data: { ...partyData(input), customFields },
+      });
       await this.audit.record(
         {
           tenantId: user.tenantId,

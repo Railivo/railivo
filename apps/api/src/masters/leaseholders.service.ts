@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { LeaseDto, LeaseholderDto, LeaseholderInput, LeaseInput } from '@railivo/shared';
 import { AuditService } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertStationsInTenant, leaseInclude, toLeaseDto } from './mappers';
@@ -24,6 +25,7 @@ function toLeaseholderDto(row: LeaseholderRow): LeaseholderDto {
     viaAgent: row.viaAgent,
     notes: row.notes,
     isActive: row.isActive,
+    customFields: storedValues(row.customFields),
     leases: row.leases.map(toLeaseDto),
   };
 }
@@ -62,6 +64,7 @@ export class LeaseholdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly customFields: CustomFieldsService,
   ) {}
 
   async list(tenantId: string): Promise<LeaseholderDto[]> {
@@ -85,8 +88,15 @@ export class LeaseholdersService {
   async create(user: CurrentUserContext, input: LeaseholderInput): Promise<LeaseholderDto> {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.assertAgentInTenant(tx, user.tenantId, input.viaAgentId);
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'LEASEHOLDER',
+        input.customFields,
+        { source: input.source },
+        tx,
+      );
       const created = await tx.leaseholder.create({
-        data: { tenantId: user.tenantId, ...leaseholderData(input) },
+        data: { tenantId: user.tenantId, customFields, ...leaseholderData(input) },
         include: leaseholderInclude,
       });
       await this.audit.record(
@@ -114,9 +124,16 @@ export class LeaseholdersService {
       const before = await tx.leaseholder.findFirst({ where: { id, tenantId: user.tenantId } });
       if (!before) throw new NotFoundException('Leaseholder not found');
       await this.assertAgentInTenant(tx, user.tenantId, input.viaAgentId);
+      const customFields = await this.customFields.apply(
+        user.tenantId,
+        'LEASEHOLDER',
+        input.customFields,
+        { source: input.source },
+        tx,
+      );
       const updated = await tx.leaseholder.update({
         where: { id },
-        data: leaseholderData(input),
+        data: { ...leaseholderData(input), customFields },
         include: leaseholderInclude,
       });
       await this.audit.record(
