@@ -1,8 +1,10 @@
 # Railivo: Product & Build Plan
 
-Status: **v6** · Last updated: 2026-10-20
+Status: **v7** · Last updated: 2026-10-20
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v7** (from the owner on 2026-10-20): **loading through a hub** (new section 5.5a). Bilties from any station are sent to a hub such as Ahmedabad, where a loading agent loads them on trains from nearby stations, by lease or railway booking. Railivo follows them from sent, to received at the hub, to loaded, and then the train. The agent's loading costs (local cartage, labour, railway freight, lease) are billed to us on a weekly or monthly statement, kept separate from To Pay money. **Photos** (new section 5.10): ops and agents add parcel photos to a bilty, there is a gallery, and proof-of-delivery photos are taken at delivery. Photos are stored in Cloudflare R2. These come next as milestones **3G** and **3H**, before the rest of 3F.
 
 **What changed in v6** (from the owner's answers on 2026-10-20): Railivo is sold on subscription to freight forwarders, cargo and logistics companies, agents and anyone starting or running a logistics business, so **every module must be customisable from the admin screens**. New milestone **3F Customisation studio** (section 9d): custom fields with types, formulas and conditions; formula charges; workflow rules per status step; form, print and report builders. GST, money totals, bilty numbering and the core status sequence stay protected. Office tasks in 3E are built on **editable task rules**. The design system and two-level navigation (top sections, left page dock) are in decision 0012.
 
@@ -102,7 +104,7 @@ The workflow and structure weren't clear enough to finish and release. This plan
 5. **E-way bills:** when goods move by rail, the e-way bill's transport details must be updated. Railivo shows which bilties on a load need it and records when it was done (direct e-way bill portal integration comes later).
 6. Status moves to **in transit**. Live train position comes from a train-tracking provider chosen in milestone 3 (Indian Railways has no official public API, so the provider must be swappable); until then ops update manually.
 7. At destination, the **destination agent or ops** marks it **arrived** and **received** (held safely at the parcel office). Receiving can be bilty by bilty, so a short or missing parcel stays visible as "arrived, not received".
-8. Only issued **rail** bilties booked from the load's station can go on it, and only while it is being prepared. Taking a bilty off, or cancelling the load, puts its bilties back to "bilty generated". A bilty on a load must be taken off before it can be cancelled.
+8. Only issued **rail** bilties booked from the load's station can go on it, or bilties received at a hub that loads from that station (section 5.5a), and only while it is being prepared. Taking a bilty off, or cancelling the load, puts its bilties back to "bilty generated". A bilty on a load must be taken off before it can be cancelled.
 9. Load numbers follow the bilty pattern per branch and financial year: `NL/RJT/LOAD/26-27/0001`.
 
 Load statuses: **being prepared → loaded → in transit → arrived** (or **cancelled** while being prepared). Bilty statuses on the load: added to load → handed to rail → in transit → arrived at destination → received at destination.
@@ -115,10 +117,34 @@ Both **ops and agents** update statuses. Agents log in with their own account an
 
 **Who pays whom:** Railivo pays the agent; the agent pays the leaseholder; the leaseholder pays Railways (deposits and per-trip charges) and receives the MR.
 
+### 5.5a Loading through a hub (e.g. Ahmedabad)
+Some bilties are not loaded where they were booked. Naad sends them by road to **Ahmedabad**, where its loading agent there loads them on different trains: from Ahmedabad (ADI), or from Sabarmati (SBT) after moving the goods there locally. The train is booked through a lease or directly with the railway. The agent pays the labour, and bills Naad weekly or monthly.
+
+1. **Loading hubs** are a master (Masters → Loading hubs): a name (e.g. Ahmedabad), the stations it loads from (ADI, SBT) and its **loading agents**. A tenant can have any number of hubs.
+2. **Hub dispatch.** Ops picks issued rail bilties that are not on a load, from **any station** (the bilty can say Rajkot → Howrah or Ahmedabad → Howrah), and sends them to a hub. A dispatch records:
+   - the hub and its loading agent;
+   - the date sent;
+   - the vehicle, transporter and driver's mobile;
+   - notes.
+
+   Ops prints a **dispatch list** (packages and weights per bilty). Numbers follow the load pattern: `NL/RJT/DSP/26-27/0001`.
+3. **Received at the hub.** The loading agent (in the agent area) or ops confirms what arrived, bilty by bilty, so a short or missing parcel stays visible. A dispatch is **sent → received → closed**. It closes by itself when every bilty on it is on a load, and can be cancelled while nothing is received. Taking a bilty off a dispatch puts it back with the branch.
+4. **Hub loads.** The agent or ops makes a load at one of the hub's stations, the same kind of load as section 5.5. It takes bilties **received at that hub**, whatever station they were booked from. The load records how it was booked:
+   - **lease:** the leaseholder, and the MR;
+   - **railway booking:** the PWB and the railway freight paid.
+
+   From there it is the normal flow: loaded, train number, in transit (followed on the train), arrived, received. A bilty can be on only one open dispatch and one load at a time.
+5. **Bilty status stays protected.** Being sent to a hub doesn't add a status. The bilty stays *bilty generated* until it is on a load. Its page and lists show where it is, for example "Sent to Ahmedabad hub (DSP no.)" or "At Ahmedabad hub since 21 Oct". The dispatch steps are recorded in the bilty's history.
+6. **Loading charges.** On a hub load or a dispatch, the agent or ops enters what the work cost. Each line has a type, an amount and a note. The types are a setting: local cartage (e.g. to Sabarmati), labour/hamali, railway freight, lease charge, other. Charges entered by an agent wait for **office approval**. An approved charge can't be changed once it is on a statement.
+7. **Loading agent statement.** Each loading agent has a billing cycle (weekly or monthly). The statement for a period lists the approved charges, by load and dispatch, with totals by type. **Payments to the agent** are recorded with amount, date, mode and reference, and settle the oldest charges first. A payment entered by mistake can be cancelled with a reason. The agent's **balance owed** is always shown. This is **separate from the agent's To Pay balance** (section 5.6), which is money the agent owes Naad. The two are never netted automatically.
+8. **Follow-up.** The "Sent to hubs" screen and report show what is on the way, at the hub and not yet loaded, with how long each has waited. Task rules (section 9c) remind ops when a dispatch isn't received, or a bilty isn't loaded, within the hours set. After loading, the train is followed like any load.
+
+**Screens:** Operations → Hub dispatches (new, list, dispatch page with print); the load form's booking type and loading charges; Money → Loading agents (statements, payments, balances). In the agent area, loading agents see Hub (dispatches to receive, bilties at the hub, make a load) and My loading charges.
+
 ### 5.6 Last mile: delivery
 1. Delivery to the receiver's door by an assigned driver, or **self-collection** from the destination agent at the station. This is chosen at booking.
 2. **Delivery is confirmed with an OTP** sent to the consignee when the parcel is ready (section 5.9). If the OTP can't be used, **only ops or an admin** can confirm the delivery without it, after speaking to both the agent and the customer, and must note that; this is audited. Agents cannot skip the OTP. Requiring the OTP is a setting, switched on once notifications are live (milestone 4); until then deliveries are confirmed by name and mobile of the receiver.
-3. **Proof of delivery is optional; each station has a setting for whether it's required**: receiver name and mobile, and later a photo or signature.
+3. **Proof of delivery is optional; each station has a setting for whether it's required**: receiver name and mobile, and **POD photos** (section 5.10). A station can also require a photo. A signature comes later.
 4. **To Pay collection** is recorded at delivery:
    - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
    - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
@@ -160,6 +186,14 @@ How most shipments are booked today. Uses the same bilty, statuses and rates as 
 11. On save, a **bilty number** is issued from that branch and mode's series for the current financial year (section 9a), and the bilty stores a **copy of the rate, charges and tax used**, so later changes to masters never change an existing bilty.
 12. Ops prints **four copies: Shipper, Consignor, Consignee, Accounts** (A4 PDF) with the tenant's header, branch GSTIN, PAN, bank details, payment QR, branches and terms.
 13. **Train number** is optional at booking and comes from the load (section 5.5): it can be entered after loading and is required before the load goes in transit. The train number is used for live tracking (milestone 3).
+
+### 5.10 Photos and proof of delivery
+1. **Photos belong to a bilty.** Each has a category, an optional caption, who took it and when. The categories are a setting: parcel, packing, loading, arrival, damage, proof of delivery (POD), other.
+2. **Who adds them.** Ops add photos from the bilty page. Agents add them from the agent area, for bilties at their stations or their hub. Both can use the phone camera or the gallery, and several photos at once. Photos are made smaller in the browser before upload (about 1600 px, a few hundred KB), so uploads work on a phone network.
+3. **POD photos** are taken in the delivery step. They are required when the station's setting says so.
+4. **Gallery.** The bilty page shows its photos, and they open full size. Operations → Photos shows every photo, newest first, filtered by date, branch, station, agent, category and bilty number. The agent area has the same gallery for the agent's own bilties.
+5. **Rules.** Photos are images only, up to 10 MB each. They are kept private and shown through short-lived links, never public URLs. Public tracking does not show photos. A photo can be removed, with a reason, by the person who added it on the same day, or by someone with full access to bilties. A removal is audited, and the photo is kept for audit.
+6. **Storage.** Files go to **Cloudflare R2**, which is S3-compatible, behind a small storage layer, so the provider can change (e.g. AWS S3 Mumbai at go-live) without code changes elsewhere.
 
 ## 6. Shipment statuses
 
@@ -233,8 +267,9 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 
 | Area | View | Edit | Full (adds) |
 |---|---|---|---|
-| Bilties | see, print | create, edit | cancel |
-| Loads | see, print manifest | create, add bilties, update status, e-way updates | cancel a load |
+| Bilties | see, print, see photos | create, edit, add photos | cancel, remove anyone's photo |
+| Loads | see, print manifest | create, add bilties, update status, e-way updates; hub dispatches and receiving; enter loading charges | cancel a load or dispatch |
+| Loading agent payments | see statements and balances | approve loading charges, record payments to loading agents | cancel a payment |
 | Deliveries and To Pay | see | deliver, record collections | deliver without OTP, record remittances |
 | Agent part payments | | | accept less from an agent than the ticked bilties add up to |
 | Parties | see | add, edit | delete, credit (TBB) terms |
@@ -256,7 +291,7 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 ## 9c. Office tasks and reports
 
 **Tasks.** Each person's home page shows **My tasks**, overdue first.
-- **Automatic tasks**, worked out from the data: enter train number; update e-way bills; arrived but not received; bilties waiting over a day for a load; loads still being prepared after a day; deliveries waiting more than the station's limit; To Pay not yet collected; agent money overdue for remittance; TBB bills due; bilties above the e-way bill limit without an e-way bill; loads without an MR; booked routes with no rate in the master.
+- **Automatic tasks**, worked out from the data: enter train number; update e-way bills; arrived but not received; bilties waiting over a day for a load; loads still being prepared after a day; deliveries waiting more than the station's limit; To Pay not yet collected; agent money overdue for remittance; TBB bills due; bilties above the e-way bill limit without an e-way bill; loads without an MR; booked routes with no rate in the master; hub dispatches not received; bilties at a hub not yet loaded; loading charges waiting for approval; POD photo missing where the station requires it.
 - **Manual tasks**: a title, notes, who it's assigned to, a due date and an optional repeat (daily, weekly, monthly), optionally linked to a bilty, load, party or agent. Marking a repeating task done creates the next one. Examples: day-end cash tally, call agents for remittances.
 
 **Reports.** Every report filters by date range, branch, mode, station, party and agent (where they apply), shows totals, and exports to **Excel and CSV**. A report never recalculates an issued bilty; it reads the stored numbers.
@@ -269,7 +304,8 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 | GST | GST sales register (GSTR-1-ready: B2B, B2C, HSN/SAC summary); tax summary by rate and state (CGST/SGST, IGST, UTGST) |
 | Operations | Load register; in-transit bilties; arrived not received; deliveries pending with ageing; transit time by route; e-way bill compliance |
 | Agents and leaseholders | Agent work log (every status update; the basis for paying agents); agent performance (time to load, receive, deliver); loads and MR amounts by leaseholder |
-| Margin | Freight earned against MR cost, per load and per route |
+| Hubs | Sent to hubs (on the way, at the hub, not loaded, with waiting time); hub loading register (loads from each hub, trains, booking type); loading charges by agent, type and period; loading agent statement and payments |
+| Margin | Freight earned against MR cost and loading charges, per load and per route |
 | Control | Audit log (who did what, when); login history |
 
 ## 9d. Customisation studio (milestone 3F)
@@ -346,6 +382,8 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 3D | **Delivery and money** | **Delivery** with optional proof per station and office override; **To Pay collections** (customer direct or via agent, agent's service charge); remittances and agent balances; train-tracking provider chosen and connected (manual status until then) |
 | 3E | **Reports, dashboard and office tasks** | Every report in section 9c with Excel/CSV export (done); dashboard with live figures; office tasks: manual tasks with assignment, due dates and repeats, and automatic tasks from **editable task rules** |
 | 3F | **Customisation studio** | Custom fields with types, formulas and conditions; formula charges; workflow rules and sub-steps per status; form, print and report builders (section 9d) |
+| 3G | **Loading through hubs** | Loading hubs; hub dispatches with print; received at hub; hub loads by lease or railway booking; loading charges with approval; loading agent statements and payments; "Sent to hubs" follow-up, reports and task rules (section 5.5a) |
+| 3H | **Photos and POD** | Parcel photos on bilties from ops and agents (phone camera); photo gallery; POD photos at delivery with a per-station requirement; Cloudflare R2 storage (section 5.10) |
 | 4 | **Customer notifications** | WhatsApp at every step with SMS and voice-call fallback; editable templates (English, Hindi); **OTP-based delivery**; message log on each bilty. Needs the owner's WhatsApp Business verification, DLT registration and provider accounts |
 | 5 | **Go-live** | Paid hosting in India with daily backups and monitoring; security review; CA confirms GST; privacy policy and terms; staff training; **Naad issues real bilties on Railivo** |
 | 6 | **Online booking** | Customers get a quote from pincodes, book and pay on the website; the booking becomes a bilty |
@@ -354,7 +392,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). Next: 3F-2 formula charges, then workflow rules and the builders. The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). Next: 3G loading through hubs, then 3H photos and POD, then 3F-2 formula charges, workflow rules and the builders (v7). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 
