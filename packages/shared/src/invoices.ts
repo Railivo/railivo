@@ -119,6 +119,8 @@ export interface InvoiceDto {
     grandTotalPaise: number;
     advancePaise: number;
     billedPaise: number;
+    /** Credit (−) and debit (+) notes on its bilties since the bill was made. */
+    notesPaise: number;
     receivedPaise: number;
     duePaise: number;
   };

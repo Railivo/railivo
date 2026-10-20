@@ -200,7 +200,16 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
               <span>Amount billed</span>
               <span className="tabular-nums">{formatInr(t.billedPaise)}</span>
             </div>
-            {t.receivedPaise ? (
+            {t.notesPaise ? (
+              <div className="flex justify-between px-1.5 py-0.5">
+                <span>{t.notesPaise < 0 ? 'Credit notes' : 'Debit notes'} since</span>
+                <span className="tabular-nums">
+                  {t.notesPaise < 0 ? '−' : '+'}
+                  {formatInr(Math.abs(t.notesPaise))}
+                </span>
+              </div>
+            ) : null}
+            {t.receivedPaise || t.notesPaise ? (
               <>
                 <div className="flex justify-between px-1.5 py-0.5">
                   <span>Received</span>

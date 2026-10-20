@@ -49,7 +49,8 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
           Delivery and payments
         </p>
         <p className="text-sm">
-          Collected {formatInr(bilty.collectedPaise)} of {formatInr(bilty.totals.balancePaise)}
+          Collected {formatInr(bilty.collectedPaise)} of{' '}
+          {formatInr(bilty.totals.balancePaise + bilty.notesPaise)}
           {bilty.outstandingPaise > 0 ? (
             <span className="ml-2 font-semibold text-amber-800">
               Due {formatInr(bilty.outstandingPaise)}

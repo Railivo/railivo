@@ -59,6 +59,7 @@ model Tenant {
   loadingPayments LoadingPayment[]
   shareLinks      ShareLink[]
   invoices        Invoice[]
+  biltyNotes      BiltyNote[]
   quotations      Quotation[]
 }
 
@@ -627,7 +628,10 @@ model Bilty {
   /// Added to reach a whole rupee when round-off is on; can be negative.
   roundOffPaise     Int     @default(0)
   grandTotalPaise   Int
+  /// Still to be paid by the billed party: the issued balance plus credit and debit notes.
   balancePaise      Int
+  /// Net of active credit (−) and debit (+) notes, already included in balancePaise.
+  notesPaise        Int     @default(0)
 
   deliveryType          DeliveryType
   riskType              RiskType
@@ -675,6 +679,7 @@ model Bilty {
   hubDispatch        HubDispatch?      @relation(fields: [hubDispatchId], references: [id], onDelete: SetNull)
   quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
   quotationLine      QuotationLine?    @relation(fields: [quotationLineId], references: [id], onDelete: SetNull)
+  notes              BiltyNote[]
   hubItems           HubDispatchItem[]
   charges            BiltyCharge[]
   goods              BiltyGoodsLine[]
@@ -1380,4 +1385,57 @@ model ShareLink {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, kind, entityId])
+}
+
+enum NoteKind {
+  CREDIT
+  DEBIT
+}
+
+/// A credit note (lowers what the billed party owes) or debit note (raises it) against a bilty,
+/// with its GST worked out like the bilty's (docs/PLAN.md 5.11).
+model BiltyNote {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @db.Uuid
+  branchId      String    @db.Uuid
+  biltyId       String    @db.Uuid
+  /// The bill the bilty was on when the note was made.
+  invoiceId     String?   @db.Uuid
+  kind          NoteKind
+  fy            String
+  seq           Int
+  number        String
+  noteDate      DateTime  @db.Date
+  reason        String
+  taxablePaise  Int
+  cgstPaise     Int
+  sgstPaise     Int
+  utgstPaise    Int
+  igstPaise     Int
+  totalTaxPaise Int
+  totalPaise    Int
+  createdById   String?   @db.Uuid
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bilty  Bilty  @relation(fields: [biltyId], references: [id])
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, branchId, fy, kind, seq])
+  @@index([tenantId, biltyId])
+  @@index([tenantId, invoiceId])
+}
+
+/// Last credit or debit note number issued per branch, financial year and kind.
+model BiltyNoteSequence {
+  tenantId String   @db.Uuid
+  branchId String   @db.Uuid
+  fy       String
+  kind     NoteKind
+  lastSeq  Int
+
+  @@id([tenantId, branchId, fy, kind])
 }

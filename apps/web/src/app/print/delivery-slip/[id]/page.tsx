@@ -77,7 +77,7 @@ export default async function DeliverySlipPage({ params }: { params: Promise<{ i
           </Box>
           <Box title={toPay ? 'To Pay' : 'Payment'}>
             {toPay
-              ? `${formatInr(bilty.totals.balancePaise)} · received ${formatInr(bilty.collectedPaise)}${
+              ? `${formatInr(bilty.totals.balancePaise + bilty.notesPaise)} · received ${formatInr(bilty.collectedPaise)}${
                   bilty.outstandingPaise
                     ? ` · due ${formatInr(bilty.outstandingPaise)}`
                     : ' · paid in full'
