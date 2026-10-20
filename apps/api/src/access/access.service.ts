@@ -16,6 +16,7 @@ import {
   NO_ACCESS,
   normalisePermissions,
   PERMISSION_AREA_INFO,
+  PERMISSION_AREAS,
   type PermissionOverrides,
   type Permissions,
   type Role,
@@ -84,6 +85,22 @@ export class AccessService {
         });
       }
       roles = await db.accessRole.findMany({ where: { tenantId } });
+    }
+
+    // Areas added after a standard role was created get that role's default level. Areas the
+    // tenant has set are never touched.
+    for (const role of roles) {
+      const defaults = BUILT_IN_ROLES.find((b) => b.key === role.builtInKey)?.permissions;
+      const saved = role.permissions as Record<string, unknown>;
+      const missing = PERMISSION_AREAS.filter((a) => !(a in saved));
+      if (defaults && missing.length) {
+        const filled = toJson({
+          ...saved,
+          ...Object.fromEntries(missing.map((a) => [a, defaults[a]])),
+        });
+        await db.accessRole.update({ where: { id: role.id }, data: { permissions: filled } });
+        role.permissions = filled as typeof role.permissions;
+      }
     }
 
     const unlinked = await db.user.findMany({

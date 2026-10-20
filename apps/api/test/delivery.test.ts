@@ -345,7 +345,7 @@ describe('agent remittances', () => {
     // Operations can see balances but recording money needs Full.
     expect((await ops.post('/remittances', { ...remit, amountPaise: 39000 })).status).toBe(403);
     expect(
-      (await admin.post('/remittances', { ...remit, amountPaise: 38000 })).body.message,
+      (await admin.post('/remittances', { ...remit, amountPaise: 39001 })).body.message,
     ).toMatch(/add up to ₹390.00/);
     const r = await admin.post('/remittances', { ...remit, amountPaise: 39000 });
     expect(r.status).toBe(201);
@@ -383,5 +383,78 @@ describe('agent remittances', () => {
         },
       }),
     ).toBe(3);
+  });
+
+  it('accepts part payments only with the part-payment permission, oldest bilties first', async () => {
+    const hwh = await agent('HWH');
+    const one = await received();
+    const two = await received();
+    await hwh.post(`/agent/bilties/${one.id}/deliver`, {
+      collection: cash(21000, { serviceChargePaise: 1000 }),
+    });
+    await hwh.post(`/agent/bilties/${two.id}/deliver`, {
+      collection: cash(21000, { serviceChargePaise: 2000 }),
+    });
+    const statement = `/agent-balances/${agents.HWH}`;
+    const ids = (await ops.get(statement)).body.unremitted.map((c: { id: string }) => c.id);
+    const remit = { agentId: agents.HWH, collectionIds: ids, mode: 'CASH', receivedOn: today };
+
+    // Accounts has full access to deliveries but not part payments.
+    const roles = await roleIds(admin);
+    await admin.post('/users', {
+      name: 'Acc',
+      email: 'acc@naad.example',
+      accessRoleId: roles.ACCOUNTS,
+      password: PASSWORD,
+    });
+    const accToken = (
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ tenantSlug: 'naad', email: 'acc@naad.example', password: PASSWORD })
+    ).body.accessToken;
+    const acc = (path: string, body: object) =>
+      request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${accToken}`).send(body);
+    const denied = await acc('/remittances', { ...remit, amountPaise: 25000 });
+    expect(denied.status).toBe(403);
+    expect(denied.body.message).toMatch(/Agent part payments/);
+
+    // Admin has it, and must say why.
+    expect(
+      (await admin.post('/remittances', { ...remit, amountPaise: 25000 })).body.message,
+    ).toMatch(/Say why/);
+    const part = await admin.post('/remittances', {
+      ...remit,
+      amountPaise: 25000,
+      note: 'Rest next week',
+    });
+    expect(part.status).toBe(201);
+
+    // ₹200 settled the first bilty in full; ₹50 went to the second, ₹140 is still due.
+    const after = (await ops.get(statement)).body;
+    expect(after.balance).toMatchObject({ outstandingPaise: 14000, remittedPaise: 25000 });
+    expect(
+      after.unremitted.map((c: { biltyNumber: string; remittedPaise: number }) => [
+        c.biltyNumber,
+        c.remittedPaise,
+      ]),
+    ).toEqual([[two.number, 5000]]);
+
+    // The rest, in full, needs no special permission.
+    expect(
+      (
+        await acc('/remittances', {
+          ...remit,
+          collectionIds: [after.unremitted[0].id],
+          amountPaise: 14000,
+        })
+      ).status,
+    ).toBe(201);
+    expect((await ops.get('/agent-balances')).body[0].outstandingPaise).toBe(0);
+
+    // Cancelling the part payment puts its ₹250 back on the agent.
+    expect(
+      (await admin.post(`/remittances/${part.body.id}/cancel`, { reason: 'Entered twice' })).status,
+    ).toBe(204);
+    expect((await ops.get(statement)).body.balance.outstandingPaise).toBe(25000);
   });
 });

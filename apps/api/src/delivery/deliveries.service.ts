@@ -70,7 +70,7 @@ export function toCollectionDto(c: CollectionRow): CollectionDto {
     agent: c.agent,
     serviceChargePaise: c.serviceChargePaise,
     agentDuePaise: c.agentDuePaise,
-    remittanceId: c.remittanceId,
+    remittedPaise: c.remittedPaise,
     receivedOn: isoDate(c.receivedOn),
     note: c.note,
     createdByName: c.createdByName,
@@ -305,9 +305,9 @@ export class DeliveriesService {
       });
       if (!c) throw new NotFoundException('Payment not found');
       if (c.cancelledAt) throw new BadRequestException('This payment is already cancelled');
-      if (c.remittanceId) {
+      if (c.remittedPaise > 0) {
         throw new BadRequestException(
-          'The agent has already sent this money; cancel the remittance first',
+          'The agent has already sent money for this payment; cancel that remittance first',
         );
       }
       await tx.collection.update({

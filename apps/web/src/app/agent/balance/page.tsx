@@ -43,7 +43,9 @@ export default async function AgentBalancePage() {
                       : ''}
                   </span>
                 </span>
-                <span className="font-semibold tabular-nums">{formatInr(c.agentDuePaise)}</span>
+                <span className="font-semibold tabular-nums">
+                  {formatInr(c.agentDuePaise - c.remittedPaise)}
+                </span>
               </div>
             ))}
           </Card>
