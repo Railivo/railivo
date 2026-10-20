@@ -1,8 +1,10 @@
 # Railivo: Product & Build Plan
 
-Status: **v4 for owner review** · Last updated: 2026-10-19
+Status: **v5** · Last updated: 2026-10-19
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v5** (from the owner's answers on 2026-10-19): milestone 3 continues as **3C permissions** (editable roles with None / View / Edit / Full per area, per-user overrides, branch limits; new section 9b), then **3D delivery and money**, then **3E reports, dashboard and office tasks** (automatic and manual tasks, every report listed in new section 9c, all exportable to Excel).
 
 **What changed in v4** (from the owner's answers on 2026-10-19): next comes "Run the business" (milestone 3): staff and agent logins, loads with train numbers and manifests, status updates by ops and agents, tracking, delivery and To Pay collections (customer direct or through an agent who deducts a service charge). Customer notifications by WhatsApp with SMS and voice-call fallback, and OTP-based delivery, follow in milestone 4 (new section 5.9). Go-live with real bilties is milestone 5; online booking moves to milestone 6.
 
@@ -214,6 +216,52 @@ Each tenant has its own settings. The platform super admin can change any tenant
 - **Print:** copy names and order (Shipper, Consignor, Consignee, Accounts), and which sections to show.
 - **States and union territories:** GST state code, and whether UTGST applies.
 
+## 9b. Permissions (roles and access)
+
+Each tenant controls who can do what, from **Settings → Users** and **Settings → Roles**.
+
+- **Areas and levels.** Access is set per area, at one of four levels: **None · View · Edit · Full**. Each level includes the one before it.
+
+| Area | View | Edit | Full (adds) |
+|---|---|---|---|
+| Bilties | see, print | create, edit | cancel |
+| Loads | see, print manifest | create, add bilties, update status, e-way updates | cancel a load |
+| Deliveries and To Pay | see | deliver, record collections | deliver without OTP, record remittances |
+| Parties | see | add, edit | delete, credit (TBB) terms |
+| Rates | see, rate lookup | add, edit | import, delete |
+| Masters (stations, agents, leaseholders) | see | add, edit | delete |
+| Settings (company, branches, modes, charges) | see | edit | |
+| Users and roles | see | create, edit users | change roles and permissions |
+| Reports | see | | export to Excel/CSV |
+| Tasks | see own | create and assign | see and edit everyone's |
+| Audit log | | | see |
+
+- **Roles are editable templates.** Every tenant starts with ready-made roles (Super admin, Admin, Operations, Accounts, Agent, Station staff), and can edit them or add its own (e.g. "Booking clerk"). A user has one role.
+- **Per-user overrides.** A user's page can switch to "Customise for this user" and change individual areas. The page always shows what the person can actually do.
+- **Branch limits.** A user can be limited to some branches; they then only see and create bilties, loads and reports for those branches. Empty means all branches.
+- **Agents** keep their station-based access (section 5.5); their role sets which agent actions they may take.
+- **Safety rules.** Super admin always has full access to everything and can't be edited or locked out; there is always at least one active super admin; nobody can raise their own access. Permission changes take effect at once (the person is signed out everywhere) and are recorded in the audit log.
+- Permissions are checked **in the API** on every request; the menu and buttons only hide what a person can't use.
+
+## 9c. Office tasks and reports
+
+**Tasks.** Each person's home page shows **My tasks**, overdue first.
+- **Automatic tasks**, worked out from the data: enter train number; update e-way bills; arrived but not received; bilties waiting over a day for a load; loads still being prepared after a day; deliveries waiting more than the station's limit; To Pay not yet collected; agent money overdue for remittance; TBB bills due; bilties above the e-way bill limit without an e-way bill; loads without an MR; booked routes with no rate in the master.
+- **Manual tasks**: a title, notes, who it's assigned to, a due date and an optional repeat (daily, weekly, monthly), optionally linked to a bilty, load, party or agent. Marking a repeating task done creates the next one. Examples: day-end cash tally, call agents for remittances.
+
+**Reports.** Every report filters by date range, branch, mode, station, party and agent (where they apply), shows totals, and exports to **Excel and CSV**. A report never recalculates an issued bilty; it reads the stored numbers.
+
+| Group | Reports |
+|---|---|
+| Dashboard | Today and this month: bilties and revenue, To Pay due, loads moving, deliveries pending, overdue tasks |
+| Bookings | Bilty register; bookings by day / month / branch / mode; by route and station; by party (consignor, consignee, billing party); cancelled bilties; charges breakdown (hamali, packing, etc.) |
+| Money | Day book (all receipts by mode); To Pay outstanding; collections by agent; agent balance and remittance statement; TBB outstanding with ageing (0–30, 31–60, 61–90, 90+ days); party ledger |
+| GST | GST sales register (GSTR-1-ready: B2B, B2C, HSN/SAC summary); tax summary by rate and state (CGST/SGST, IGST, UTGST) |
+| Operations | Load register; in-transit bilties; arrived not received; deliveries pending with ageing; transit time by route; e-way bill compliance |
+| Agents and leaseholders | Agent work log (every status update; the basis for paying agents); agent performance (time to load, receive, deliver); loads and MR amounts by leaseholder |
+| Margin | Freight earned against MR cost, per load and per route |
+| Control | Audit log (who did what, when); login history |
+
 ## 10. Technical structure
 
 One repository (monorepo). TypeScript everywhere.
@@ -269,7 +317,11 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 0 | **Foundation** | Log in to an empty admin panel on staging; code checks run on every change |
 | 1 | **Masters and rates** | Manage cities, stations, agents, leaseholders and leases; add and edit station-to-station rates; import your rate chart; look up the rate and freight between any two stations |
 | 2A | **Settings and bilty** | Edit company profile, branches, numbering, modes and GST, charge types; add rates by mode; keep an address book of parties and credit (TBB) customers; create a bilty (rail, road or air) with rate from the master or a fixed amount, extra charges, automatic GST and branch-wise numbering; print four copies |
-| 3 | **Run the business** | **Staff and agent logins** with roles (agents see only their stations); **loads** with train number, leaseholder, agents and printable manifest; e-way bill update reminders; **status updates** by ops and agents (loaded → in transit → arrived → received → delivered); "needs train number" and other ops task lists; **tracking** for ops and a **public tracking page** (LR number + mobile); train-tracking provider chosen and connected (manual status until then); **delivery** with optional proof; **To Pay collections** (customer direct or via agent, agent's service charge, remittances, agent balances); **day book** and Excel exports |
+| 3A | **Staff and agent logins** | Create staff and agent accounts; agents see only their stations; change password |
+| 3B | **Loads and tracking** | **Loads** with train number, leaseholder, agents and printable manifest; e-way bill update reminders; **status updates** by ops and agents (loaded → in transit → arrived → received); status history on each bilty; ops task lists; **public tracking page** (LR number + mobile) |
+| 3C | **Permissions** | Editable roles with None / View / Edit / Full per area; per-user overrides; branch limits; enforced in the API (section 9b) |
+| 3D | **Delivery and money** | **Delivery** with optional proof per station and office override; **To Pay collections** (customer direct or via agent, agent's service charge); remittances and agent balances; train-tracking provider chosen and connected (manual status until then) |
+| 3E | **Reports, dashboard and office tasks** | Dashboard; every report in section 9c with Excel/CSV export; automatic and manual tasks with assignment, due dates and repeats |
 | 4 | **Customer notifications** | WhatsApp at every step with SMS and voice-call fallback; editable templates (English, Hindi); **OTP-based delivery**; message log on each bilty. Needs the owner's WhatsApp Business verification, DLT registration and provider accounts |
 | 5 | **Go-live** | Paid hosting in India with daily backups and monitoring; security review; CA confirms GST; privacy policy and terms; staff training; **Naad issues real bilties on Railivo** |
 | 6 | **Online booking** | Customers get a quote from pincodes, book and pay on the website; the booking becomes a bilty |
