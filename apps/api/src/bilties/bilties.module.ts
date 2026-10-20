@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { AgentDeliveriesController, DeliveriesController } from '../delivery/deliveries.controller';
 import { DeliveriesService } from '../delivery/deliveries.service';
 import { RemittancesService } from '../delivery/remittances.service';
+import { AgentHubController, HubsController } from '../hubs/hubs.controller';
+import { HubsService } from '../hubs/hubs.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { SettingsController } from '../settings/settings.controller';
@@ -14,7 +16,7 @@ import { BiltiesController } from './bilties.controller';
 import { BiltiesService } from './bilties.service';
 
 /**
- * Settings, parties, bilties, loads, tracking, delivery and To Pay (docs/PLAN.md 5.5–5.8, 9a).
+ * Settings, parties, bilties, loads, hubs, tracking, delivery and To Pay (docs/PLAN.md 5.5–5.8, 9a).
  * One module because they share settings and the status-change service.
  */
 @Module({
@@ -27,6 +29,8 @@ import { BiltiesService } from './bilties.service';
     TrackingController,
     DeliveriesController,
     AgentDeliveriesController,
+    HubsController,
+    AgentHubController,
   ],
   providers: [
     SettingsService,
@@ -36,6 +40,7 @@ import { BiltiesService } from './bilties.service';
     ShipmentEventsService,
     DeliveriesService,
     RemittancesService,
+    HubsService,
   ],
 })
 export class BiltiesModule {}

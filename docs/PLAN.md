@@ -139,6 +139,8 @@ Some bilties are not loaded where they were booked. Naad sends them by road to *
 7. **Loading agent statement.** Each loading agent has a billing cycle (weekly or monthly). The statement for a period lists the approved charges, by load and dispatch, with totals by type. **Payments to the agent** are recorded with amount, date, mode and reference, and settle the oldest charges first. A payment entered by mistake can be cancelled with a reason. The agent's **balance owed** is always shown. This is **separate from the agent's To Pay balance** (section 5.6), which is money the agent owes Naad. The two are never netted automatically.
 8. **Follow-up.** The "Sent to hubs" screen and report show what is on the way, at the hub and not yet loaded, with how long each has waited. Task rules (section 9c) remind ops when a dispatch isn't received, or a bilty isn't loaded, within the hours set. After loading, the train is followed like any load.
 
+*Built in 3G-1 (decision 0015):* loading hubs, dispatches with print, receiving at the hub (agent or office), hub loads by lease or railway booking, the bilty's hub status and history, the "Sent to hubs" report and both task rules. Loading charges, statements and payments come in 3G-2.
+
 **Screens:** Operations → Hub dispatches (new, list, dispatch page with print); the load form's booking type and loading charges; Money → Loading agents (statements, payments, balances). In the agent area, loading agents see Hub (dispatches to receive, bilties at the hub, make a load) and My loading charges.
 
 ### 5.6 Last mile: delivery
@@ -392,7 +394,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). Next: 3G loading through hubs, then 3H photos and POD, then 3F-2 formula charges, workflow rules and the builders (v7). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). 3G-1 hubs and dispatches (2026-10-20). Next: 3G-2 loading charges and statements, then 3H photos and POD, then 3F-2 formula charges, workflow rules and the builders (v7). The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 

@@ -91,7 +91,7 @@ const titles = (rows: { title: string }[]) => rows.map((r) => r.title);
 describe('task rules', () => {
   it('starts with the standard rules and opens and closes tasks as the work is done', async () => {
     const rules = (await admin.get('/task-rules')).body;
-    expect(rules).toHaveLength(11);
+    expect(rules).toHaveLength(13);
     expect(rules.find((r: { trigger: string }) => r.trigger === 'LOAD_NEEDS_TRAIN')).toMatchObject({
       enabled: true,
       assigneeRole: { name: 'Operations' },

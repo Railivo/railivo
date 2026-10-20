@@ -19,6 +19,7 @@ export const REPORT_GROUPS = [
   'Money',
   'GST',
   'Operations',
+  'Hubs',
   'Agents and leaseholders',
   'Margin',
   'Control',
@@ -180,6 +181,15 @@ export const REPORTS: readonly ReportDefinition[] = [
     title: 'In transit',
     description: 'Bilties on loads that have not been received at the destination.',
     filters: ['branch', 'station'],
+    permission: ['loads', 'VIEW'],
+  }),
+  R({
+    key: 'sent-to-hubs',
+    group: 'Hubs',
+    title: 'Sent to hubs',
+    description:
+      'Bilties on the way to a loading hub or waiting there for a train, with how long they have waited.',
+    filters: ['branch'],
     permission: ['loads', 'VIEW'],
   }),
   R({

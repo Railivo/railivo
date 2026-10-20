@@ -39,6 +39,10 @@ const biltyInclude = {
   createdBy: { select: { name: true } },
   charges: { orderBy: { sortOrder: 'asc' } },
   load: { select: { id: true, number: true } },
+  hubDispatch: {
+    select: { id: true, number: true, sentOn: true, status: true, hub: { select: { name: true } } },
+  },
+  hubItems: { select: { dispatchId: true, receivedAt: true } },
 } satisfies Prisma.BiltyInclude;
 
 type BiltyRow = Prisma.BiltyGetPayload<{ include: typeof biltyInclude }>;
@@ -303,6 +307,11 @@ export class BiltiesService {
         where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
       });
       if (!bilty) throw new NotFoundException('Bilty not found');
+      if (bilty.hubDispatchId && !bilty.loadId) {
+        throw new BadRequestException(
+          'This bilty is on a hub dispatch. Take it off the dispatch first, then cancel it.',
+        );
+      }
       if (!canTransition(bilty.status, 'CANCELLED', bilty.heldFrom ?? undefined)) {
         throw new BadRequestException(
           bilty.loadId
@@ -659,6 +668,19 @@ export class BiltiesService {
       cancelledAt: b.cancelledAt?.toISOString() ?? null,
       cancelReason: b.cancelReason,
       load: b.load,
+      hub:
+        b.hubDispatch && b.hubDispatch.status !== 'CANCELLED'
+          ? {
+              dispatchId: b.hubDispatch.id,
+              dispatchNumber: b.hubDispatch.number,
+              hubName: b.hubDispatch.hub.name,
+              sentOn: b.hubDispatch.sentOn.toISOString().slice(0, 10),
+              receivedAt:
+                b.hubItems
+                  .find((i) => i.dispatchId === b.hubDispatch?.id)
+                  ?.receivedAt?.toISOString() ?? null,
+            }
+          : null,
       ewayUpdatedAt: b.ewayUpdatedAt?.toISOString() ?? null,
       collectedPaise: b.collectedPaise,
       customFields: storedValues(b.customFields),

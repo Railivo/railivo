@@ -69,7 +69,12 @@ export class TrackingController {
     const bilty = await this.prisma.bilty.findFirst({
       where: { tenantId: tenant.id, number: query.number, status: { not: 'CANCELLED' } },
       include: {
-        events: { orderBy: { createdAt: 'asc' }, select: { toStatus: true, createdAt: true } },
+        // Status changes only; hub steps stay internal.
+        events: {
+          where: { label: null },
+          orderBy: { createdAt: 'asc' },
+          select: { toStatus: true, createdAt: true },
+        },
       },
     });
     if (

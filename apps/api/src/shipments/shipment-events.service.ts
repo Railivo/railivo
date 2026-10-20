@@ -79,6 +79,19 @@ export class ShipmentEventsService {
     });
   }
 
+  /** Records a step that doesn't change the status, e.g. "Sent to Ahmedabad hub". */
+  async recordStep(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    bilty: { id: string; status: ShipmentStatus },
+    label: string,
+    note?: string | null,
+  ) {
+    await tx.biltyEvent.create({
+      data: { ...this.eventData(actor, bilty.id, bilty.status, bilty.status, note ?? null), label },
+    });
+  }
+
   async list(tenantId: string, biltyId: string): Promise<BiltyEventDto[]> {
     const events = await this.prisma.biltyEvent.findMany({
       where: { tenantId, biltyId },
@@ -89,6 +102,7 @@ export class ShipmentEventsService {
       fromStatus: e.fromStatus,
       toStatus: e.toStatus,
       note: e.note,
+      label: e.label,
       source: e.source,
       actorName: e.actorName,
       createdAt: e.createdAt.toISOString(),

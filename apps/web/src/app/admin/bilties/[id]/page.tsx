@@ -122,6 +122,19 @@ export default async function BiltyPage({
           {bilty.cancelReason}
         </p>
       ) : null}
+      {bilty.hub && !bilty.load ? (
+        <p className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
+          {bilty.hub.receivedAt
+            ? `At ${bilty.hub.hubName} hub since ${new Date(bilty.hub.receivedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}, waiting for a train.`
+            : `Sent to ${bilty.hub.hubName} hub on ${new Date(`${bilty.hub.sentOn}T00:00:00`).toLocaleDateString('en-IN', { dateStyle: 'medium' })}, not yet confirmed there.`}{' '}
+          <Link
+            href={`/admin/dispatches/${bilty.hub.dispatchId}`}
+            className="font-medium underline"
+          >
+            {bilty.hub.dispatchNumber}
+          </Link>
+        </p>
+      ) : null}
       {bilty.warnings.map((w) => (
         <p key={w} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {w}
@@ -251,7 +264,9 @@ export default async function BiltyPage({
           <ol className="mt-3 space-y-3 border-l-2 border-slate-200 pl-4">
             {events.map((e) => (
               <li key={e.id} className="text-sm">
-                <p className="font-medium text-slate-900">{SHIPMENT_STATUS_LABELS[e.toStatus]}</p>
+                <p className="font-medium text-slate-900">
+                  {e.label ?? SHIPMENT_STATUS_LABELS[e.toStatus]}
+                </p>
                 <p className="text-xs text-slate-500">
                   {formatDateTime(e.createdAt)}
                   {e.actorName ? ` · ${e.actorName}` : ''}

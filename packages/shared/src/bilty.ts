@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import type { DeliveryInfo } from './delivery';
 import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
+import type { BiltyHubInfo } from './hubs';
 import type { StationRef } from './masters';
 import { numberTemplateProblems } from './numbering';
 import type { ShipmentStatus } from './statuses';
@@ -545,6 +546,8 @@ export interface BiltyDto {
   cancelReason: string | null;
   /** The load (train) the bilty is on, if any. */
   load: { id: string; number: string } | null;
+  /** Sent to a loading hub (docs/PLAN.md 5.5a). */
+  hub: BiltyHubInfo | null;
   /** When the e-way bill transport details were updated for the rail movement. */
   ewayUpdatedAt: string | null;
   /** Payments received against this bilty (not cancelled). */
