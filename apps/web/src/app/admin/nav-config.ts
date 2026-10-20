@@ -62,7 +62,6 @@ export const SECTIONS: NavSection[] = [
         icon: PackageCheck,
         need: [['deliveries', 'VIEW']],
       },
-      { label: 'Parties', href: '/admin/parties', icon: Contact, need: [['parties', 'VIEW']] },
       {
         label: 'Rate lookup',
         href: '/admin/rate-lookup',
@@ -102,6 +101,7 @@ export const SECTIONS: NavSection[] = [
     key: 'masters',
     label: 'Masters',
     items: [
+      { label: 'Customers', href: '/admin/parties', icon: Contact, need: [['parties', 'VIEW']] },
       { label: 'Rates', href: '/admin/rates', icon: Tags, need: [['rates', 'VIEW']] },
       { label: 'Stations', href: '/admin/stations', icon: MapPin, need: [['masters', 'VIEW']] },
       { label: 'Agents', href: '/admin/agents', icon: Handshake, need: [['masters', 'VIEW']] },

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 
-export const metadata: Metadata = { title: 'Parties' };
+export const metadata: Metadata = { title: 'Customers' };
 
 export default async function PartiesPage({
   searchParams,
@@ -29,9 +29,9 @@ export default async function PartiesPage({
   return (
     <div className="max-w-5xl">
       <PageHeader
-        title="Parties"
-        description="Consignors and consignees. Parties are saved automatically from bilties; set credit (TBB) customers here."
-        actions={<LinkButton href="/admin/parties/new">Add party</LinkButton>}
+        title="Customers"
+        description="Your customer master: consignors and consignees. Customers are also saved automatically from bilties; mark credit (TBB) customers here."
+        actions={<LinkButton href="/admin/parties/new">Add customer</LinkButton>}
       />
       <SearchForm defaultValue={q} placeholder="Search name, mobile, GSTIN or city">
         <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -46,14 +46,14 @@ export default async function PartiesPage({
         </label>
       </SearchForm>
       {parties.length === 0 ? (
-        <EmptyState title={q || credit ? 'No parties match' : 'No parties yet'}>
+        <EmptyState title={q || credit ? 'No customers match' : 'No customers yet'}>
           {q || credit ? null : 'They are added automatically when you create bilties.'}
         </EmptyState>
       ) : (
         <Table>
           <thead>
             <tr>
-              <Th>Party</Th>
+              <Th>Customer</Th>
               <Th>Mobile</Th>
               <Th>GSTIN</Th>
               <Th>Credit</Th>

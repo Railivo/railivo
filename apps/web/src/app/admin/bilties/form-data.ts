@@ -8,18 +8,21 @@ import type {
   StationDto,
 } from '@railivo/shared';
 import { adminFetch } from '@/lib/admin';
+import { userCan } from '@/lib/session';
 import type { BiltyFormProps } from './bilty-form';
 
 /** Everything the bilty form needs from masters and settings. */
 export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>> {
-  const [branches, modes, stations, chargeTypes, parties, company] = await Promise.all([
-    adminFetch<BranchDto[]>('/branches'),
-    adminFetch<ModeSettingDto[]>('/settings/modes'),
-    adminFetch<StationDto[]>('/stations'),
-    adminFetch<ChargeTypeDto[]>('/settings/charge-types'),
-    adminFetch<PartyDto[]>('/parties'),
-    adminFetch<CompanyProfileDto>('/settings/company'),
-  ]);
+  const [branches, modes, stations, chargeTypes, parties, company, canAddStations] =
+    await Promise.all([
+      adminFetch<BranchDto[]>('/branches'),
+      adminFetch<ModeSettingDto[]>('/settings/modes'),
+      adminFetch<StationDto[]>('/stations'),
+      adminFetch<ChargeTypeDto[]>('/settings/charge-types'),
+      adminFetch<PartyDto[]>('/parties'),
+      adminFetch<CompanyProfileDto>('/settings/company'),
+      userCan('masters', 'EDIT'),
+    ]);
   return {
     branches: branches.filter((b) => b.isActive),
     modes,
@@ -27,5 +30,6 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     chargeTypes,
     parties,
     ewayThresholdPaise: company.ewayBillThresholdPaise,
+    canAddStations,
   };
 }

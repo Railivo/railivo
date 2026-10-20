@@ -16,7 +16,7 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
   });
   return (
     <>
-      <PageHeader title={party.name} back={{ href: '/admin/parties', label: 'Parties' }} />
+      <PageHeader title={party.name} back={{ href: '/admin/parties', label: 'Customers' }} />
       <PartyForm party={party} />
     </>
   );
