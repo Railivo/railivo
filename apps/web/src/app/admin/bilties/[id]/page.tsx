@@ -143,6 +143,21 @@ View, print or save the bilty:`}
                 Edit
               </LinkButton>
             ) : null}
+            {[
+              'RECEIVED_AT_DESTINATION',
+              'READY_FOR_COLLECTION',
+              'OUT_FOR_DELIVERY',
+              'DELIVERED',
+            ].includes(bilty.status) ? (
+              <LinkButton
+                href={`/print/delivery-slip/${id}`}
+                target="_blank"
+                variant="secondary"
+                hint="A slip to hand over with the goods: bilty, packages, To Pay received, and lines for the receiver's name, mobile and signature."
+              >
+                Delivery slip
+              </LinkButton>
+            ) : null}
             {can(user.permissions, 'bilties', 'EDIT') ? (
               <LinkButton
                 href={`/admin/bilties/new?from=${id}`}
