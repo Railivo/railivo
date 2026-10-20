@@ -1,0 +1,261 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  can,
+  PHOTO_CATEGORIES,
+  PHOTO_MAX_BYTES,
+  type PhotoCategory,
+  type PhotoDto,
+  type PhotoMeta,
+  type PublicPhotoDto,
+  sniffImageType,
+} from '@railivo/shared';
+import { branchScope } from '../access/access.service';
+import { AuditService, toJson } from '../audit/audit.service';
+import type { CurrentUserContext } from '../auth/auth.types';
+import type { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
+
+/** An uploaded file as multer hands it over (memory storage). */
+export interface UploadedImage {
+  buffer: Buffer;
+  size: number;
+}
+
+type Row = Prisma.PhotoGetPayload<{
+  include: {
+    bilty: { select: { id: true; number: true } };
+    load: { select: { id: true; number: true } };
+  };
+}>;
+
+const include = {
+  bilty: { select: { id: true, number: true } },
+  load: { select: { id: true, number: true } },
+} satisfies Prisma.PhotoInclude;
+
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const istDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+export interface PhotoFilters {
+  biltyId?: string;
+  loadId?: string;
+  category?: PhotoCategory;
+  branchId?: string;
+  from?: string;
+  to?: string;
+  /** Part of a bilty or load number. */
+  q?: string;
+  /** Older than this photo, for the next page. */
+  before?: string;
+}
+
+/**
+ * Photos on bilties and loads (docs/PLAN.md 5.10). Files go to private storage; the API hands
+ * out short-lived links. A removed photo stays in storage and in the table, marked removed.
+ */
+@Injectable()
+export class PhotosService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async addToBilty(
+    user: CurrentUserContext,
+    biltyId: string,
+    file: UploadedImage | undefined,
+    meta: PhotoMeta,
+  ): Promise<PhotoDto> {
+    const bilty = await this.prisma.bilty.findFirst({
+      where: { id: biltyId, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+      select: { id: true, branchId: true },
+    });
+    if (!bilty) throw new NotFoundException('Bilty not found');
+    return this.save(user, { branchId: bilty.branchId, biltyId: bilty.id }, file, meta);
+  }
+
+  async addToLoad(
+    user: CurrentUserContext,
+    loadId: string,
+    file: UploadedImage | undefined,
+    meta: PhotoMeta,
+  ): Promise<PhotoDto> {
+    const load = await this.prisma.load.findFirst({
+      where: { id: loadId, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+      select: { id: true, branchId: true },
+    });
+    if (!load) throw new NotFoundException('Load not found');
+    return this.save(user, { branchId: load.branchId, loadId: load.id }, file, meta);
+  }
+
+  private async save(
+    user: CurrentUserContext,
+    target: { branchId: string; biltyId?: string; loadId?: string },
+    file: UploadedImage | undefined,
+    meta: PhotoMeta,
+  ): Promise<PhotoDto> {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a photo');
+    if (file.size > PHOTO_MAX_BYTES) throw new BadRequestException('A photo can be up to 10 MB');
+    const contentType = sniffImageType(file.buffer);
+    if (!contentType) throw new BadRequestException('Only JPEG, PNG or WebP photos can be added');
+    this.storage.assertReady();
+
+    const now = new Date();
+    const key = `${user.tenantId}/photos/${istDay(now).slice(0, 7)}/${randomUUID()}.${EXT[contentType]}`;
+    await this.storage.put(key, file.buffer, contentType);
+    const me = await this.prisma.user.findUnique({
+      where: { id: user.userId },
+      select: { name: true },
+    });
+    const row = await this.prisma.photo.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId: target.branchId,
+        biltyId: target.biltyId ?? null,
+        loadId: target.loadId ?? null,
+        category: meta.category,
+        caption: meta.caption ?? null,
+        storageKey: key,
+        contentType,
+        sizeBytes: file.size,
+        width: meta.width ?? null,
+        height: meta.height ?? null,
+        takenById: user.userId,
+        takenByName: me?.name ?? null,
+      },
+      include,
+    });
+    return this.toDto(row);
+  }
+
+  async list(user: CurrentUserContext, f: PhotoFilters, take = 60): Promise<PhotoDto[]> {
+    const before = f.before
+      ? await this.prisma.photo.findFirst({
+          where: { id: f.before, tenantId: user.tenantId },
+          select: { createdAt: true },
+        })
+      : null;
+    const rows = await this.prisma.photo.findMany({
+      where: {
+        tenantId: user.tenantId,
+        ...branchScope(user.branchIds),
+        removedAt: null,
+        ...(f.biltyId ? { biltyId: f.biltyId } : {}),
+        ...(f.loadId ? { loadId: f.loadId } : {}),
+        ...(f.category && PHOTO_CATEGORIES.includes(f.category) ? { category: f.category } : {}),
+        ...(f.branchId ? { branchId: f.branchId } : {}),
+        ...(f.from || f.to || before
+          ? {
+              createdAt: {
+                ...(f.from ? { gte: new Date(`${f.from}T00:00:00+05:30`) } : {}),
+                ...(f.to ? { lte: new Date(`${f.to}T23:59:59.999+05:30`) } : {}),
+                ...(before ? { lt: before.createdAt } : {}),
+              },
+            }
+          : {}),
+        ...(f.q
+          ? {
+              OR: [
+                { bilty: { number: { contains: f.q, mode: 'insensitive' as const } } },
+                { load: { number: { contains: f.q, mode: 'insensitive' as const } } },
+              ],
+            }
+          : {}),
+      },
+      include,
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(take, 120),
+    });
+    return Promise.all(rows.map((r) => this.toDto(r)));
+  }
+
+  /**
+   * Removing a photo needs a reason. The person who added it may remove it on the same day;
+   * after that, or for anyone else's photo, it needs full access to bilties.
+   */
+  async remove(user: CurrentUserContext, id: string, reason: string): Promise<PhotoDto> {
+    const photo = await this.prisma.photo.findFirst({
+      where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+    });
+    if (!photo) throw new NotFoundException('Photo not found');
+    if (photo.removedAt) throw new BadRequestException('This photo is already removed');
+    const own = photo.takenById === user.userId && istDay(photo.createdAt) === istDay(new Date());
+    if (!own && !can(user.permissions, 'bilties', 'FULL')) {
+      throw new ForbiddenException(
+        'Only the person who added it can remove a photo, on the same day. Ask an admin.',
+      );
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.photo.update({
+        where: { id },
+        data: { removedAt: new Date(), removedReason: reason, removedById: user.userId },
+        include,
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'photo.removed',
+          entityType: 'Photo',
+          entityId: id,
+          data: toJson({ reason, biltyId: photo.biltyId, loadId: photo.loadId }),
+        },
+        tx,
+      );
+      return updated;
+    });
+    return this.toDto(row);
+  }
+
+  /** Photos for a shared link: a load's own photos, or a bilty's. */
+  async forShare(
+    tenantId: string,
+    where: { biltyId?: string; loadId?: string },
+  ): Promise<PublicPhotoDto[]> {
+    const rows = await this.prisma.photo.findMany({
+      where: { tenantId, removedAt: null, ...where },
+      orderBy: { createdAt: 'asc' },
+      take: 60,
+    });
+    return Promise.all(
+      rows.map(async (r) => ({
+        id: r.id,
+        url: await this.storage.link(r.storageKey, r.contentType, 60 * 60),
+        category: r.category,
+        caption: r.caption,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    );
+  }
+
+  private async toDto(r: Row): Promise<PhotoDto> {
+    return {
+      id: r.id,
+      url: await this.storage.link(r.storageKey, r.contentType),
+      category: r.category,
+      caption: r.caption,
+      width: r.width,
+      height: r.height,
+      sizeBytes: r.sizeBytes,
+      bilty: r.bilty,
+      load: r.load,
+      takenById: r.takenById,
+      takenByName: r.takenByName,
+      createdAt: r.createdAt.toISOString(),
+      removedAt: r.removedAt?.toISOString() ?? null,
+      removedReason: r.removedReason,
+    };
+  }
+}

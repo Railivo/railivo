@@ -14,6 +14,7 @@ import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReportsModule } from './reports/reports.module';
+import { StorageModule } from './storage/storage.module';
 import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
 
@@ -28,6 +29,7 @@ import { UsersModule } from './users/users.module';
       }),
     }),
     PrismaModule,
+    StorageModule,
     AuditModule,
     AccessModule,
     CustomFieldsModule,

@@ -60,6 +60,7 @@ model Tenant {
   shareLinks      ShareLink[]
   invoices        Invoice[]
   biltyNotes      BiltyNote[]
+  photos          Photo[]
   quotations      Quotation[]
 }
 
@@ -680,6 +681,7 @@ model Bilty {
   quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
   quotationLine      QuotationLine?    @relation(fields: [quotationLineId], references: [id], onDelete: SetNull)
   notes              BiltyNote[]
+  photos             Photo[]
   hubItems           HubDispatchItem[]
   charges            BiltyCharge[]
   goods              BiltyGoodsLine[]
@@ -780,6 +782,7 @@ model Load {
 
   bilties        Bilty[]
   loadingCharges LoadingCharge[]
+  photos         Photo[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, fy, seq])
@@ -1438,4 +1441,45 @@ model BiltyNoteSequence {
   lastSeq  Int
 
   @@id([tenantId, branchId, fy, kind])
+}
+
+enum PhotoCategory {
+  PARCEL
+  PACKING
+  LOADING
+  ARRIVAL
+  DAMAGE
+  POD
+  OTHER
+}
+
+/// A photo on a bilty or a load (docs/PLAN.md 5.10). The file is in private storage; removed
+/// photos are kept for audit.
+model Photo {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  tenantId      String        @db.Uuid
+  branchId      String        @db.Uuid
+  biltyId       String?       @db.Uuid
+  loadId        String?       @db.Uuid
+  category      PhotoCategory
+  caption       String?
+  storageKey    String
+  contentType   String
+  sizeBytes     Int
+  width         Int?
+  height        Int?
+  takenById     String?       @db.Uuid
+  takenByName   String?
+  createdAt     DateTime      @default(now())
+  removedAt     DateTime?
+  removedReason String?
+  removedById   String?       @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bilty  Bilty? @relation(fields: [biltyId], references: [id])
+  load   Load?  @relation(fields: [loadId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, biltyId])
+  @@index([tenantId, loadId])
 }

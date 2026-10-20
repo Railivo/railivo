@@ -9,6 +9,7 @@ import {
   formatInr,
   type NoteListItem,
   PAYMENT_TYPE_LABELS,
+  type PhotoDto,
   SHIPMENT_STATUS_LABELS,
   type ShareLinkDto,
   stateByCode,
@@ -18,6 +19,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomFieldValues } from '@/components/custom-field-values';
+import { PhotoGrid, PhotoUploader } from '@/components/photos';
 import { SharePanel } from '@/components/share-panel';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
@@ -77,13 +79,14 @@ export default async function BiltyPage({
     adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
     customFieldsFor('BILTY'),
   ]);
-  const [links, notes] = await Promise.all([
+  const [links, notes, photos] = await Promise.all([
     adminFetch<ShareLinkDto[]>(`/share-links?kind=BILTY&id=${id}`).catch(
       () => [] as ShareLinkDto[],
     ),
     can(user.permissions, 'deliveries', 'VIEW')
       ? adminFetch<NoteListItem[]>(`/notes?biltyId=${id}`).catch(() => [] as NoteListItem[])
       : Promise.resolve([] as NoteListItem[]),
+    adminFetch<PhotoDto[]>(`/photos?biltyId=${id}`).catch(() => [] as PhotoDto[]),
   ]);
   const t = bilty.totals;
   // A bilty's numbers are fixed while credit or debit notes stand against them.
@@ -388,6 +391,20 @@ View, print or save the bilty:`}
       ) : null}
 
       <CustomFieldValues defs={fields} values={bilty.customFields} />
+
+      <Card className="space-y-3 p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Photos ({photos.length})
+        </p>
+        {can(user.permissions, 'bilties', 'EDIT') && bilty.status !== 'CANCELLED' ? (
+          <PhotoUploader target={{ kind: 'bilty', id }} />
+        ) : null}
+        <PhotoGrid
+          photos={photos}
+          userId={user.id}
+          canRemoveAny={can(user.permissions, 'bilties', 'FULL')}
+        />
+      </Card>
 
       <DeliveryAndPayments bilty={bilty} user={user} />
 

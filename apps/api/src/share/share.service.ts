@@ -14,6 +14,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { BiltiesService } from '../bilties/bilties.service';
 import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
+import { PhotosService } from '../photos/photos.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsService } from '../settings/settings.service';
@@ -67,6 +68,7 @@ export class ShareService {
     private readonly loads: LoadsService,
     private readonly customFields: CustomFieldsService,
     private readonly quotations: QuotationsService,
+    private readonly photos: PhotosService,
   ) {}
 
   async create(user: CurrentUserContext, input: ShareLinkInput): Promise<ShareLinkDto> {
@@ -167,6 +169,12 @@ export class ShareService {
       where: { id: link.id },
       data: { viewCount: { increment: 1 }, lastViewedAt: new Date() },
     });
+    const photos =
+      link.kind === 'BILTY'
+        ? await this.photos.forShare(tenantId, { biltyId: link.entityId })
+        : link.kind === 'LOAD'
+          ? await this.photos.forShare(tenantId, { loadId: link.entityId })
+          : [];
     return {
       kind: link.kind as ShareKind,
       expiresAt: link.expiresAt.toISOString(),
@@ -181,6 +189,7 @@ export class ShareService {
       load: load ? { ...load, customFields: {} } : null,
       bilties: bilties.map((b) => forSharing(b, keys)),
       quotation,
+      photos,
     };
   }
 

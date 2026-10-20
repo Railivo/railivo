@@ -20,6 +20,11 @@ export async function adminFetch<T>(path: string, init: RequestInit = {}): Promi
   }
 }
 
+/** Sends a file (multipart form) to the API as the logged-in admin user. */
+export function adminUpload<T>(path: string, form: FormData) {
+  return adminFetch<T>(path, { method: 'POST', body: form });
+}
+
 export function adminSend<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown) {
   return adminFetch<T>(path, {
     method,

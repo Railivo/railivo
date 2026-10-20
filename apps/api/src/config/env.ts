@@ -1,24 +1,56 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.url(),
-  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  CORS_ORIGINS: z
-    .string()
-    .default('')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean),
-    ),
-  /** Shared with the web server so it can forward the visitor's IP (see common/client-ip.ts). */
-  PROXY_SHARED_SECRET: z.string().min(32).optional(),
-  /** Number of proxies in front of the API (0 locally, usually 1 when hosted). */
-  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-});
+const blank = (v: unknown) => (v === '' ? undefined : v);
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess(blank, schema.optional());
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    DATABASE_URL: z.url(),
+    JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      ),
+    /** Shared with the web server so it can forward the visitor's IP (see common/client-ip.ts). */
+    PROXY_SHARED_SECRET: z.string().min(32).optional(),
+    /** Number of proxies in front of the API (0 locally, usually 1 when hosted). */
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /**
+     * Where photos and documents are kept (decision 0018): `local` files on this machine for
+     * development and tests, or `s3` for Cloudflare R2 or any S3-compatible store.
+     */
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_LOCAL_DIR: z.string().default('.data/uploads'),
+    S3_ENDPOINT: optional(z.url()),
+    S3_REGION: z.preprocess(blank, z.string().default('auto')),
+    S3_BUCKET: optional(z.string()),
+    S3_ACCESS_KEY_ID: optional(z.string()),
+    S3_SECRET_ACCESS_KEY: optional(z.string()),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const key of [
+        'S3_ENDPOINT',
+        'S3_BUCKET',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+      ] as const) {
+        if (!env[key])
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is needed when STORAGE_DRIVER=s3`,
+          });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
