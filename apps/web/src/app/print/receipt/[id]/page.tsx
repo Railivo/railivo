@@ -4,6 +4,7 @@ import {
   type CollectionDto,
   type CompanyProfileDto,
   formatInr,
+  type InvoiceDto,
   PAYMENT_MODE_LABELS,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
@@ -34,19 +35,25 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   });
-  const [bilty, company] = await Promise.all([
+  const [bilty, company, invoice] = await Promise.all([
     adminFetch<BiltyDto>(`/bilties/${c.biltyId}`),
     adminFetch<CompanyProfileDto>('/settings/company'),
+    c.invoiceId ? adminFetch<InvoiceDto>(`/invoices/${c.invoiceId}`) : Promise.resolve(null),
   ]);
-  const payer = bilty.billTo === 'CONSIGNOR' ? bilty.consignor : bilty.consignee;
-  const settled = c.amountPaise + c.tdsPaise;
+  const payer =
+    invoice?.party ?? (bilty.billTo === 'CONSIGNOR' ? bilty.consignor : bilty.consignee);
+  // A payment against a bill is split over its bilties; the receipt shows the whole payment.
+  const whole = invoice?.payments.find((p) => p.receiptNumber === c.receiptNumber);
+  const amountPaise = whole?.amountPaise ?? c.amountPaise;
+  const tdsPaise = whole?.tdsPaise ?? c.tdsPaise;
+  const settled = amountPaise + tdsPaise;
 
   return (
     <div className="min-h-dvh bg-slate-200 print:bg-white">
       <style>{'@page { size: A5 landscape; margin: 8mm; }'}</style>
       <PrintToolbar
-        backHref={`/admin/bilties/${c.biltyId}`}
-        backLabel="Back to bilty"
+        backHref={invoice ? `/admin/invoices/${invoice.id}` : `/admin/bilties/${c.biltyId}`}
+        backLabel={invoice ? 'Back to bill' : 'Back to bilty'}
         note="Receipt on A5."
       />
       <section className="relative mx-auto my-6 w-full max-w-[200mm] bg-white p-[8mm] text-[12px] leading-snug text-black print:my-0">
@@ -78,19 +85,25 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <div className="mt-3">
           <Line label="Received with thanks from">{payer.name}</Line>
           <Line label="The sum of">
-            {formatInr(c.amountPaise)} ({amountInWords(c.amountPaise)})
+            {formatInr(amountPaise)} ({amountInWords(amountPaise)})
           </Line>
           <Line label="By">
             {PAYMENT_MODE_LABELS[c.mode]}
             {c.reference ? ` · ${c.reference}` : ''}
           </Line>
-          <Line label="Against bilty">
-            {bilty.number} dated {day(bilty.biltyDate)} · {bilty.originCity} →{' '}
-            {bilty.destinationCity}
-          </Line>
-          {c.tdsPaise ? (
+          {invoice ? (
+            <Line label="Against bill">
+              {invoice.number} dated {day(invoice.invoiceDate)} ({invoice.lines.length} bilties)
+            </Line>
+          ) : (
+            <Line label="Against bilty">
+              {bilty.number} dated {day(bilty.biltyDate)} · {bilty.originCity} →{' '}
+              {bilty.destinationCity}
+            </Line>
+          )}
+          {tdsPaise ? (
             <Line label="TDS deducted">
-              {formatInr(c.tdsPaise)} (bilty settled by {formatInr(settled)})
+              {formatInr(tdsPaise)} ({invoice ? 'bill' : 'bilty'} settled by {formatInr(settled)})
             </Line>
           ) : null}
           {c.note ? <Line label="Note">{c.note}</Line> : null}
@@ -98,7 +111,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
 
         <div className="mt-8 flex items-end justify-between">
           <p className="border-2 border-black px-3 py-1 text-lg font-extrabold tabular-nums">
-            {formatInr(c.amountPaise)}
+            {formatInr(amountPaise)}
           </p>
           <div className="text-center">
             <p className="font-semibold">For {company.legalName}</p>

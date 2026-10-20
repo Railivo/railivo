@@ -13,7 +13,6 @@ import {
   type DeliverInput,
   type DeliveryListItem,
   deliveryProblems,
-  financialYear,
   outstandingPaise,
   type ShipmentStatus,
 } from '@railivo/shared';
@@ -21,6 +20,7 @@ import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
+import { nextReceiptNumber, refreshInvoiceStatus } from '../invoices/billing';
 import { PrismaService } from '../prisma/prisma.service';
 import { type Actor, ShipmentEventsService } from '../shipments/shipment-events.service';
 
@@ -63,6 +63,7 @@ export function toCollectionDto(c: CollectionRow): CollectionDto {
   return {
     id: c.id,
     receiptNumber: c.receiptNumber,
+    invoiceId: c.invoiceId,
     biltyId: c.biltyId,
     biltyNumber: c.bilty.number,
     amountPaise: c.amountPaise,
@@ -321,6 +322,11 @@ export class DeliveriesService {
         where: { id: c.biltyId },
         data: { collectedPaise: { decrement: c.amountPaise + c.tdsPaise } },
       });
+      const billed = await tx.bilty.findUnique({
+        where: { id: c.biltyId },
+        select: { invoiceId: true },
+      });
+      await refreshInvoiceStatus(tx, billed?.invoiceId);
       await this.audit.record(
         {
           tenantId: user.tenantId,
@@ -371,7 +377,7 @@ export class DeliveriesService {
       if (!agent) throw new NotFoundException('Agent not found');
     }
 
-    const receiptNumber = await this.nextReceiptNumber(
+    const receiptNumber = await nextReceiptNumber(
       tx,
       user.tenantId,
       bilty.branchId,
@@ -402,6 +408,12 @@ export class DeliveriesService {
       where: { id: bilty.id },
       data: { collectedPaise: { increment: settles } },
     });
+    // A bilty on a bill: the bill may now be part paid or paid.
+    const billed = await tx.bilty.findUnique({
+      where: { id: bilty.id },
+      select: { invoiceId: true },
+    });
+    await refreshInvoiceStatus(tx, billed?.invoiceId);
     await this.audit.record(
       {
         tenantId: user.tenantId,
@@ -422,21 +434,6 @@ export class DeliveriesService {
       tx,
     );
     return row;
-  }
-
-  /** The next money receipt number for the branch and financial year, e.g. NL/RJT/RCPT/26-27/0001. */
-  private async nextReceiptNumber(tx: Db, tenantId: string, branchId: string, receivedOn: string) {
-    const [profile, branch] = await Promise.all([
-      tx.companyProfile.findUnique({ where: { tenantId }, select: { tenantCode: true } }),
-      tx.branch.findUniqueOrThrow({ where: { id: branchId }, select: { code: true } }),
-    ]);
-    const fy = financialYear(receivedOn);
-    const seq = await tx.receiptSequence.upsert({
-      where: { tenantId_branchId_fy: { tenantId, branchId, fy } },
-      create: { tenantId, branchId, fy, lastSeq: 1 },
-      update: { lastSeq: { increment: 1 } },
-    });
-    return `${profile?.tenantCode ?? 'RV'}/${branch.code}/RCPT/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
   }
 
   /** One payment with its bilty, for the printed money receipt. */

@@ -217,6 +217,8 @@ export interface CollectionDto {
   id: string;
   /** Money receipt number; null for payments recorded before receipts were numbered. */
   receiptNumber: string | null;
+  /** Received against this bill (the receipt then covers several bilties). */
+  invoiceId: string | null;
   biltyId: string;
   biltyNumber: string;
   amountPaise: number;

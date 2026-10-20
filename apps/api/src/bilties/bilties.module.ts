@@ -9,6 +9,8 @@ import {
   LoadingChargesController,
 } from '../hubs/loading-charges.controller';
 import { LoadingChargesService } from '../hubs/loading-charges.service';
+import { InvoicesController } from '../invoices/invoices.controller';
+import { InvoicesService } from '../invoices/invoices.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { SettingsController } from '../settings/settings.controller';
@@ -42,6 +44,7 @@ import { BiltiesService } from './bilties.service';
     AgentLoadingChargesController,
     ShareLinksController,
     PublicShareController,
+    InvoicesController,
   ],
   providers: [
     SettingsService,
@@ -54,6 +57,7 @@ import { BiltiesService } from './bilties.service';
     HubsService,
     LoadingChargesService,
     ShareService,
+    InvoicesService,
   ],
 })
 export class BiltiesModule {}

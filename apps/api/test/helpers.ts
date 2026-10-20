@@ -19,7 +19,7 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE "AuditLog", "Session", "Collection", "Remittance", "BiltyEvent", "Load", "LoadSequence", "BiltyCharge", "Bilty", "BiltySequence", "Party",
       "ChargeType", "ModeSetting", "Branch", "CompanyProfile", "Rate", "Lease", "Leaseholder",
-      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
+      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 
