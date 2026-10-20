@@ -12,4 +12,5 @@ export * from './rate-chart';
 export * from './reports';
 export * from './roles';
 export * from './statuses';
+export * from './tasks';
 export * from './users';

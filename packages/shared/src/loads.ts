@@ -163,25 +163,6 @@ export interface LoadListItem {
   createdAt: string;
 }
 
-export interface OpsTasks {
-  /** Loaded, but the train number hasn't been entered yet: the first job after loading. */
-  needsTrainNumber: LoadListItem[];
-  /** Bilties on moving loads whose e-way bill still needs its transport details updated. */
-  ewayPending: {
-    id: string;
-    number: string;
-    loadId: string;
-    loadNumber: string;
-    ewayBillNumber: string;
-  }[];
-  /** Bilties issued over a day ago and not yet on a load. */
-  waitingForLoad: { id: string; number: string; biltyDate: string; destination: string }[];
-  /** Loads still being prepared for over a day. */
-  staleOpenLoads: LoadListItem[];
-  /** Arrived at destination but not yet received by the agent. */
-  arrivedNotReceived: { id: string; number: string; destination: string; arrivedAt: string }[];
-}
-
 export interface PublicTracking {
   number: string;
   from: string;

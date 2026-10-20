@@ -50,6 +50,8 @@ model Tenant {
   accessRoles    AccessRole[]
   collections    Collection[]
   remittances    Remittance[]
+  tasks          Task[]
+  taskRules      TaskRule[]
 }
 
 model User {
@@ -78,12 +80,14 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  tenant     Tenant      @relation(fields: [tenantId], references: [id])
-  agent      Agent?      @relation(fields: [agentId], references: [id], onDelete: SetNull)
-  accessRole AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
-  sessions   Session[]
-  auditLogs  AuditLog[]
-  bilties    Bilty[]
+  tenant        Tenant      @relation(fields: [tenantId], references: [id])
+  agent         Agent?      @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  accessRole    AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
+  sessions      Session[]
+  auditLogs     AuditLog[]
+  bilties       Bilty[]
+  tasksAssigned Task[]      @relation("TaskAssignee")
+  taskRules     TaskRule[]  @relation("TaskRuleAssignee")
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -110,8 +114,10 @@ model AccessRole {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
-  users  User[]
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  users     User[]
+  tasks     Task[]
+  taskRules TaskRule[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, builtInKey])
@@ -826,4 +832,83 @@ model RemittanceAllocation {
 
   @@index([collectionId])
   @@index([remittanceId])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum TaskRepeat {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Office work: entered by people or created by a task rule (docs/PLAN.md 9c, 9d).
+model Task {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  tenantId        String       @db.Uuid
+  branchId        String?      @db.Uuid
+  title           String
+  notes           String?
+  status          TaskStatus   @default(OPEN)
+  priority        TaskPriority @default(NORMAL)
+  repeat          TaskRepeat   @default(NONE)
+  dueAt           DateTime?
+  assigneeRoleId  String?      @db.Uuid
+  assigneeUserId  String?      @db.Uuid
+  /// BILTY, LOAD, PARTY or AGENT, with the record's id and number/name.
+  linkType        String?
+  linkId          String?      @db.Uuid
+  linkLabel       String?
+  ruleId          String?      @db.Uuid
+  createdById     String?      @db.Uuid
+  createdByName   String?
+  createdAt       DateTime     @default(now())
+  completedAt     DateTime?
+  completedByName String?
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  assigneeRole AccessRole? @relation(fields: [assigneeRoleId], references: [id], onDelete: SetNull)
+  assigneeUser User?       @relation("TaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  rule         TaskRule?   @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, dueAt])
+  @@index([ruleId, linkId, status])
+}
+
+/// "When [trigger] and [conditions], create a task for [role / person], due in [hours]".
+model TaskRule {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  tenantId       String       @db.Uuid
+  name           String
+  enabled        Boolean      @default(true)
+  trigger        String
+  /// { minAgeHours, branchIds, modes, paymentTypes, minAmountPaise }
+  conditions     Json
+  assigneeRoleId String?      @db.Uuid
+  assigneeUserId String?      @db.Uuid
+  dueInHours     Int
+  priority       TaskPriority @default(NORMAL)
+  titleTemplate  String?
+  /// Set for the rules every company starts with, so they are created only once.
+  builtInKey     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  assigneeRole AccessRole? @relation(fields: [assigneeRoleId], references: [id], onDelete: SetNull)
+  assigneeUser User?       @relation("TaskRuleAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  tasks        Task[]
+
+  @@unique([tenantId, builtInKey])
 }

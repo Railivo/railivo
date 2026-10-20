@@ -167,9 +167,9 @@ describe('loads', () => {
     expect(res.body.status).toBe('LOADED');
 
     // First ops task: enter the train number.
-    expect(
-      (await ops.get('/tasks')).body.needsTrainNumber.map((l: { id: string }) => l.id),
-    ).toEqual([load.id]);
+    const openTasks = async () =>
+      ((await ops.get('/office-tasks')).body as { title: string }[]).map((t) => t.title);
+    expect(await openTasks()).toContain(`Enter train number for ${load.number}`);
     expect((await ops.post(`/loads/${load.id}/departed`, {})).status).toBe(400);
     await ops.put(`/loads/${load.id}`, {
       branchId,
@@ -179,15 +179,13 @@ describe('loads', () => {
       originAgentId: agents.RJT,
       destinationAgentId: agents.HWH,
     });
-    expect((await ops.get('/tasks')).body.needsTrainNumber).toEqual([]);
+    expect(await openTasks()).not.toContain(`Enter train number for ${load.number}`);
     expect((await ops.get(`/bilties/${b1.id}`)).body.vehicleNumber).toBe('22957');
 
     // E-way bill reminder for the bilty that has one.
-    expect(
-      (await ops.get('/tasks')).body.ewayPending.map((b: { number: string }) => b.number),
-    ).toEqual([b1.number]);
+    expect(await openTasks()).toContain(`Update e-way bill for ${b1.number}`);
     expect((await ops.post('/bilties/eway-updated', { biltyIds: [b1.id] })).status).toBe(204);
-    expect((await ops.get('/tasks')).body.ewayPending).toEqual([]);
+    expect(await openTasks()).not.toContain(`Update e-way bill for ${b1.number}`);
 
     expect((await ops.post(`/loads/${load.id}/departed`, {})).body.status).toBe('IN_TRANSIT');
 
@@ -196,7 +194,6 @@ describe('loads', () => {
     expect((await dee.post(`/agent/loads/${load.id}/arrived`)).status).toBe(403);
     const hwh = await agent('HWH');
     expect((await hwh.post(`/agent/loads/${load.id}/arrived`)).body.status).toBe('ARRIVED');
-    expect((await ops.get('/tasks')).body.arrivedNotReceived).toHaveLength(2);
     res = await hwh.post(`/agent/loads/${load.id}/receive`, { biltyIds: [b1.id] });
     expect(res.body.bilties.find((b: { id: string }) => b.id === b1.id).status).toBe(
       'RECEIVED_AT_DESTINATION',

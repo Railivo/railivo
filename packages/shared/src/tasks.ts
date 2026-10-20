@@ -1,0 +1,356 @@
+import { z } from 'zod';
+import { PAYMENT_TYPES, TRANSPORT_MODES } from './bilty';
+
+/** Office tasks and the rules that create them (docs/PLAN.md sections 9c and 9d). */
+
+export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
+  LOW: 'Low',
+  NORMAL: 'Normal',
+  HIGH: 'High',
+};
+
+export const TASK_REPEATS = ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY'] as const;
+export type TaskRepeat = (typeof TASK_REPEATS)[number];
+export const TASK_REPEAT_LABELS: Record<TaskRepeat, string> = {
+  NONE: 'Does not repeat',
+  DAILY: 'Every day',
+  WEEKLY: 'Every week',
+  MONTHLY: 'Every month',
+};
+
+export const TASK_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const TASK_LINK_TYPES = ['BILTY', 'LOAD', 'PARTY', 'AGENT'] as const;
+export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
+
+/* ---------- Rules ---------- */
+
+/** What a rule watches for. Each creates one task per matching record, closed once resolved. */
+export const TASK_TRIGGERS = {
+  LOAD_NEEDS_TRAIN: {
+    label: 'Load loaded without a train number',
+    link: 'LOAD',
+    conditions: ['minAgeHours', 'branchIds'],
+    title: 'Enter train number for {ref}',
+  },
+  EWAY_UPDATE_PENDING: {
+    label: 'E-way bill transport details not updated',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'modes'],
+    title: 'Update e-way bill for {ref}',
+  },
+  WAITING_FOR_LOAD: {
+    label: 'Rail bilty waiting for a load',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'paymentTypes'],
+    title: 'Put {ref} on a load',
+  },
+  LOAD_STILL_OPEN: {
+    label: 'Load still being prepared',
+    link: 'LOAD',
+    conditions: ['minAgeHours', 'branchIds'],
+    title: 'Finish preparing {ref}',
+  },
+  ARRIVED_NOT_RECEIVED: {
+    label: 'Arrived but not received by the agent',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds'],
+    title: 'Confirm {ref} is received at destination',
+  },
+  DELIVERY_PENDING: {
+    label: 'Received at destination, not delivered',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'paymentTypes'],
+    title: 'Deliver {ref}',
+  },
+  TO_PAY_DUE_AFTER_DELIVERY: {
+    label: 'Delivered with To Pay still due',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
+    title: 'Collect To Pay for {ref}',
+  },
+  AGENT_REMITTANCE_OVERDUE: {
+    label: 'Agent has not sent collected To Pay',
+    link: 'AGENT',
+    conditions: ['minAgeHours', 'minAmountPaise'],
+    title: 'Get To Pay money from {ref}',
+  },
+  TBB_OVERDUE: {
+    label: 'TBB (credit) bilty unpaid',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
+    title: 'Follow up payment for {ref}',
+  },
+  EWAY_MISSING: {
+    label: 'Goods over the e-way bill limit without an e-way bill',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'modes'],
+    title: 'Add e-way bill to {ref}',
+  },
+  LOAD_WITHOUT_MR: {
+    label: 'Load in transit without the MR amount',
+    link: 'LOAD',
+    conditions: ['minAgeHours', 'branchIds'],
+    title: 'Enter MR for {ref}',
+  },
+} as const satisfies Record<
+  string,
+  { label: string; link: TaskLinkType; conditions: readonly string[]; title: string }
+>;
+export type TaskTrigger = keyof typeof TASK_TRIGGERS;
+export const TASK_TRIGGER_KEYS = Object.keys(TASK_TRIGGERS) as TaskTrigger[];
+
+export const ruleConditionsSchema = z.object({
+  /** Only once the situation has lasted this long. */
+  minAgeHours: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 365)
+    .default(0),
+  /** Empty means all branches. */
+  branchIds: z.array(z.uuid()).max(100).default([]),
+  modes: z.array(z.enum(TRANSPORT_MODES)).max(3).default([]),
+  paymentTypes: z.array(z.enum(PAYMENT_TYPES)).max(3).default([]),
+  /** Only when the amount involved is at least this much. */
+  minAmountPaise: z.number().int().min(0).max(100_000_000_00).default(0),
+});
+export type RuleConditions = z.infer<typeof ruleConditionsSchema>;
+
+function blank(value: unknown) {
+  return value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value;
+}
+const optionalId = () => z.preprocess((v) => (v === '' ? null : v), z.uuid().nullable().optional());
+
+export const taskRuleInputSchema = z.object({
+  name: z.string().trim().min(2, 'Give the rule a name').max(80),
+  enabled: z.boolean().default(true),
+  trigger: z.enum(TASK_TRIGGER_KEYS as [TaskTrigger, ...TaskTrigger[]]),
+  conditions: ruleConditionsSchema.default({
+    minAgeHours: 0,
+    branchIds: [],
+    modes: [],
+    paymentTypes: [],
+    minAmountPaise: 0,
+  }),
+  /** Who gets the task: a role, a person, or nobody (everyone with tasks access sees it). */
+  assigneeRoleId: optionalId(),
+  assigneeUserId: optionalId(),
+  /** Due this many hours after the task is created. */
+  dueInHours: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 90)
+    .default(4),
+  priority: z.enum(TASK_PRIORITIES).default('NORMAL'),
+  /** "{ref}" is replaced with the bilty / load / agent. Blank uses the trigger's default. */
+  titleTemplate: z.preprocess(blank, z.string().trim().max(120).optional()),
+});
+export type TaskRuleInput = z.infer<typeof taskRuleInputSchema>;
+
+/** The rules every company starts with: the task lists Railivo had before rules were editable. */
+export const DEFAULT_TASK_RULES: readonly (Omit<
+  TaskRuleInput,
+  'assigneeRoleId' | 'assigneeUserId'
+> & {
+  assignToBuiltInRole: 'OPS' | 'ACCOUNTS';
+})[] = [
+  {
+    name: 'Enter train number',
+    trigger: 'LOAD_NEEDS_TRAIN',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 2,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Update e-way bills',
+    trigger: 'EWAY_UPDATE_PENDING',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 4,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Bilties waiting for a load',
+    trigger: 'WAITING_FOR_LOAD',
+    conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 8,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Loads still being prepared',
+    trigger: 'LOAD_STILL_OPEN',
+    conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 8,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Arrived, not received',
+    trigger: 'ARRIVED_NOT_RECEIVED',
+    conditions: { minAgeHours: 12, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 6,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Deliveries waiting',
+    trigger: 'DELIVERY_PENDING',
+    conditions: { minAgeHours: 72, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'To Pay due after delivery',
+    trigger: 'TO_PAY_DUE_AFTER_DELIVERY',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 48,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'ACCOUNTS',
+  },
+  {
+    name: 'Agent money overdue',
+    trigger: 'AGENT_REMITTANCE_OVERDUE',
+    conditions: { minAgeHours: 72, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'ACCOUNTS',
+  },
+  {
+    name: 'TBB overdue',
+    trigger: 'TBB_OVERDUE',
+    conditions: {
+      minAgeHours: 30 * 24,
+      branchIds: [],
+      modes: [],
+      paymentTypes: [],
+      minAmountPaise: 0,
+    },
+    dueInHours: 48,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'ACCOUNTS',
+  },
+  {
+    name: 'Missing e-way bill',
+    trigger: 'EWAY_MISSING',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 2,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Load without MR',
+    trigger: 'LOAD_WITHOUT_MR',
+    conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'LOW',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+];
+
+/* ---------- Manual tasks ---------- */
+
+export const taskInputSchema = z.object({
+  title: z.string().trim().min(2, 'What needs doing?').max(160),
+  notes: z.preprocess(blank, z.string().trim().max(2000).optional()),
+  assigneeRoleId: optionalId(),
+  assigneeUserId: optionalId(),
+  branchId: optionalId(),
+  dueAt: z.preprocess(blank, z.iso.datetime({ offset: true }).optional()),
+  priority: z.enum(TASK_PRIORITIES).default('NORMAL'),
+  repeat: z.enum(TASK_REPEATS).default('NONE'),
+  linkType: z.preprocess(blank, z.enum(TASK_LINK_TYPES).optional()),
+  linkId: optionalId(),
+});
+export type TaskInput = z.infer<typeof taskInputSchema>;
+
+/** Next due date for a repeating task, counted from the previous due date (or now). */
+export function nextDue(repeat: TaskRepeat, from: Date): Date | null {
+  const d = new Date(from);
+  if (repeat === 'DAILY') d.setUTCDate(d.getUTCDate() + 1);
+  else if (repeat === 'WEEKLY') d.setUTCDate(d.getUTCDate() + 7);
+  else if (repeat === 'MONTHLY') d.setUTCMonth(d.getUTCMonth() + 1);
+  else return null;
+  return d;
+}
+
+/** Fills "{ref}" in a title. */
+export function taskTitle(template: string, ref: string): string {
+  return template.replaceAll('{ref}', ref);
+}
+
+/* ---------- Shapes returned by the API ---------- */
+
+export interface TaskDto {
+  id: string;
+  title: string;
+  notes: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  repeat: TaskRepeat;
+  dueAt: string | null;
+  overdue: boolean;
+  assigneeRole: { id: string; name: string } | null;
+  assigneeUser: { id: string; name: string } | null;
+  link: { type: TaskLinkType; id: string; label: string; href: string } | null;
+  rule: { id: string; name: string } | null;
+  createdByName: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  completedByName: string | null;
+}
+
+export interface TaskRuleDto extends TaskRuleInput {
+  id: string;
+  assigneeRole: { id: string; name: string } | null;
+  assigneeUser: { id: string; name: string } | null;
+  openTasks: number;
+  createdAt: string;
+}
+
+export interface TaskAssignees {
+  roles: { id: string; name: string }[];
+  users: { id: string; name: string }[];
+}
+
+export interface DashboardData {
+  today: string;
+  bookings: {
+    today: { bilties: number; valuePaise: number };
+    month: { bilties: number; valuePaise: number };
+    /** Last 30 days, oldest first. */
+    daily: { date: string; bilties: number; valuePaise: number }[];
+    byMode: { mode: string; bilties: number }[];
+    topRoutes: { route: string; bilties: number; valuePaise: number }[];
+  } | null;
+  operations: {
+    loadsMoving: number;
+    inTransitBilties: number;
+    awaitingDelivery: number;
+    deliveredToday: number;
+  } | null;
+  money: {
+    toPayDuePaise: number;
+    agentsOwePaise: number;
+    collectedTodayPaise: number;
+  } | null;
+  tasks: { open: number; overdue: number; dueToday: number; top: TaskDto[] } | null;
+}

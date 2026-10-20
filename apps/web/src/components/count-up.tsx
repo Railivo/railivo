@@ -1,17 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { compactInr } from './area-chart';
 
 /** A number that counts up from zero when it first appears (instantly with reduced motion). */
 export function CountUp({
   value,
   durationMs = 900,
-  format = (n) => n.toLocaleString('en-IN'),
+  kind = 'number',
 }: {
   value: number;
   durationMs?: number;
-  format?: (n: number) => string;
+  /** "inr": value is paise, shown as ₹ in thousands / lakh / crore. */
+  kind?: 'number' | 'inr';
 }) {
+  const format = (n: number) => (kind === 'inr' ? compactInr(n) : n.toLocaleString('en-IN'));
   const [shown, setShown] = useState(0);
   const started = useRef(false);
 
