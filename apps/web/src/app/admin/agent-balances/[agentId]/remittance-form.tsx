@@ -158,7 +158,12 @@ export function RemittanceForm({
         </label>
         <input id="note" name="note" maxLength={300} required={part} className={inputClass} />
       </div>
-      <SubmitButton pendingText="Saving…">Record money received</SubmitButton>
+      <SubmitButton
+        pendingText="Saving…"
+        hint="Records money the agent sent you, settling the ticked collections. Their balance goes down by this amount."
+      >
+        Record money received
+      </SubmitButton>
     </form>
   );
 }

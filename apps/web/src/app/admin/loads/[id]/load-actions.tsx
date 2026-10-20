@@ -39,7 +39,12 @@ export function MarkLoadedForm({ loadId }: { loadId: string }) {
             <p className="text-sm text-red-600">{state.fieldErrors.reportedBy}</p>
           ) : null}
           <NoteField />
-          <SubmitButton pendingText="Saving…">Mark loaded</SubmitButton>
+          <SubmitButton
+            pendingText="Saving…"
+            hint="Tells Railivo the parcels are in the train. Every bilty on the load becomes 'Handed to rail'. Bilties can't be added or taken off after this."
+          >
+            Mark loaded
+          </SubmitButton>
         </>
       )}
     </ActionForm>
@@ -53,6 +58,7 @@ export function StepForm({
   variant = 'primary',
   withNote = true,
   confirm,
+  hint,
 }: {
   loadId: string;
   step: 'departed' | 'arrived' | 'cancel';
@@ -61,13 +67,15 @@ export function StepForm({
   withNote?: boolean;
   /** Asks before submitting, for actions that are hard to undo. */
   confirm?: string;
+  /** Explains what the step does. */
+  hint?: string;
 }) {
   return (
     <ActionForm action={loadStepAction.bind(null, loadId, step)}>
       {() => (
         <>
           {withNote ? <NoteField /> : null}
-          <ConfirmSubmit variant={variant} confirm={confirm}>
+          <ConfirmSubmit variant={variant} confirm={confirm} hint={hint}>
             {label}
           </ConfirmSubmit>
         </>
@@ -125,7 +133,12 @@ export function AddBiltiesForm({ loadId, bilties }: { loadId: string; bilties: E
               );
             }}
           />
-          <SubmitButton pendingText="Adding…">Add ticked bilties</SubmitButton>
+          <SubmitButton
+            pendingText="Adding…"
+            hint="Puts the ticked bilties on this load. They show as 'Added to load' and are printed on the manifest."
+          >
+            Add ticked bilties
+          </SubmitButton>
         </>
       )}
     </ActionForm>
@@ -156,7 +169,12 @@ export function ReceiveForm({ loadId, bilties }: { loadId: string; bilties: Load
             }}
           />
           <NoteField />
-          <SubmitButton pendingText="Saving…">Mark received</SubmitButton>
+          <SubmitButton
+            pendingText="Saving…"
+            hint="Tick only what is in hand at the parcel office. Unticked bilties stay 'Arrived, not received', so a short or missing parcel stays visible."
+          >
+            Mark received
+          </SubmitButton>
         </>
       )}
     </ActionForm>
@@ -181,7 +199,11 @@ export function EwayForm({ bilties, revalidate }: { bilties: LoadBiltyRow[]; rev
               );
             }}
           />
-          <SubmitButton variant="secondary" pendingText="Saving…">
+          <SubmitButton
+            variant="secondary"
+            pendingText="Saving…"
+            hint="Records that you entered the train details on the e-way bill portal yourself. Railivo doesn't change the portal."
+          >
             Mark ticked as updated
           </SubmitButton>
         </>
@@ -207,6 +229,7 @@ export function RemoveBiltyButton({
         type="button"
         disabled={pending}
         aria-label={`Take ${number} off the load`}
+        title="Take this bilty off the load; it goes back to waiting for a load"
         className="text-sm font-medium text-red-700 hover:underline disabled:opacity-60"
         onClick={() =>
           start(async () => {

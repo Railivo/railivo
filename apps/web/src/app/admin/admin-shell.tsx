@@ -80,7 +80,7 @@ function Dock({
   return (
     <nav
       aria-label={`${section.label} pages`}
-      className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-max max-w-[calc(100vw-2rem)] gap-1 overflow-x-auto rounded-full bg-ink p-1.5 shadow-float md:sticky md:top-28 md:bottom-auto md:mx-0 md:w-auto md:flex-col md:overflow-visible"
+      className="fixed inset-x-0 bottom-3 z-30 mx-auto flex w-max max-w-[calc(100vw-1.5rem)] gap-0.5 overflow-x-auto rounded-[26px] bg-ink p-1.5 shadow-float [scrollbar-width:none] md:sticky md:top-28 md:bottom-auto md:mx-0 md:w-[84px] md:flex-col md:overflow-visible"
     >
       {section.items.map((item) => {
         const Icon = item.icon;
@@ -89,14 +89,14 @@ function Dock({
           <Link
             key={item.href}
             href={item.href}
-            aria-label={item.label}
+            title={item.hint ?? item.label}
             aria-current={active ? 'page' : undefined}
-            className={`group relative grid size-11 shrink-0 place-items-center rounded-full transition-all duration-200 ${
+            className={`flex w-[68px] shrink-0 flex-col items-center gap-1 rounded-[20px] px-1 pt-2 pb-1.5 text-center transition-all duration-200 md:w-full ${
               active ? 'bg-white text-ink' : 'text-white/70 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Icon className="size-[18px]" strokeWidth={2} />
-            <span className="pointer-events-none absolute left-full ml-3 hidden -translate-x-1 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-float transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 md:block">
+            <Icon className="size-[18px]" strokeWidth={2} aria-hidden="true" />
+            <span className="line-clamp-2 text-[10.5px] leading-tight font-semibold">
               {item.label}
             </span>
           </Link>

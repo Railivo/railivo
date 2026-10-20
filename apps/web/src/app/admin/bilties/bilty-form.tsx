@@ -38,6 +38,7 @@ import {
 } from 'react';
 import { CustomFieldsInput } from '@/components/custom-fields-input';
 import { FormAlert, SubmitButton } from '@/components/form';
+import { Hint } from '@/components/hint';
 import { type NewStation, StationCombobox } from '@/components/station-combobox';
 import { buttonClass, Card } from '@/components/ui';
 import { gramsToKgInput, readKg, readRupees } from '@/lib/amounts';
@@ -96,10 +97,22 @@ function Field({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  /** What this part of the bilty is for, behind a ⓘ. */
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <Card className="p-5">
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      <h2 className="mb-4 flex items-center gap-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+        {title}
+        {hint ? <Hint>{hint}</Hint> : null}
+      </h2>
       {children}
     </Card>
   );
@@ -113,34 +126,45 @@ function Choice<T extends string>({
 }: {
   name: string;
   value: T;
-  options: { value: T; label: string }[];
+  /** A hint per option explains the chosen one underneath. */
+  options: { value: T; label: string; hint?: string }[];
   onChange: (value: T) => void;
 }) {
+  const chosen = options.find((o) => o.value === value)?.hint;
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={name}>
-      {options.map((o) => (
-        <label
-          key={o.value}
-          className={`cursor-pointer rounded-xl border px-3 py-1.5 text-sm font-medium ${
-            value === o.value
-              ? 'border-brand-600 bg-brand-50 text-brand-700'
-              : 'border-slate-300 text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <input
-            type="radio"
-            name={name}
-            value={o.value}
-            checked={value === o.value}
-            onChange={() => onChange(o.value)}
-            className="sr-only"
-          />
-          {o.label}
-        </label>
-      ))}
+    <div>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={name}>
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={`cursor-pointer rounded-xl border px-3 py-1.5 text-sm font-medium ${
+              value === o.value
+                ? 'border-brand-600 bg-brand-50 text-brand-700'
+                : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="sr-only"
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {chosen ? <p className="mt-1.5 text-xs text-slate-500">{chosen}</p> : null}
     </div>
   );
 }
+
+const PAYMENT_HINTS: Record<PaymentType, string> = {
+  TO_PAY: 'The consignee pays at delivery. GST is billed to the consignee.',
+  PAID: 'The consignor pays now, at booking. GST is billed to the consignor.',
+  TBB: 'To be billed: a credit customer pays later on their billing cycle (weekly, monthly…).',
+};
 
 /* ---------- parties ---------- */
 
@@ -720,7 +744,10 @@ export function BiltyForm({
           </div>
         </Section>
 
-        <Section title="Parties">
+        <Section
+          title="Parties"
+          hint="Start typing a name, mobile or GSTIN to pick a saved customer from Masters → Customers, or type new details."
+        >
           <div className="grid gap-6 md:grid-cols-2">
             <PartyFields
               title="Consignor (sender)"
@@ -807,14 +834,28 @@ export function BiltyForm({
           </div>
         </Section>
 
-        <Section title="Rate and charges">
+        <Section
+          title="Rate and charges"
+          hint="Freight comes from the rate or a fixed amount. Add extra charges (hamali, packing, docket…) only when the work was done; the list is in Settings → Charge types."
+        >
           <Choice
             name="Rate basis"
             value={rateBasis}
             onChange={setRateBasis}
             options={[
-              { value: 'PER_KG', label: mode === 'RAIL' ? 'Per kg from rate master' : 'Per kg' },
-              { value: 'FIXED', label: 'Fixed amount' },
+              {
+                value: 'PER_KG',
+                label: mode === 'RAIL' ? 'Per kg from rate master' : 'Per kg',
+                hint:
+                  mode === 'RAIL'
+                    ? 'Freight = chargeable weight × the rate saved for this route (Masters → Rates), at least its minimum charge.'
+                    : 'Freight = chargeable weight × the rate you type.',
+              },
+              {
+                value: 'FIXED',
+                label: 'Fixed amount',
+                hint: 'Type one freight amount for the whole consignment, e.g. ₹4,000 FIX. Weight is still recorded.',
+              },
             ]}
           />
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -969,7 +1010,11 @@ export function BiltyForm({
             name="Payment type"
             value={paymentType}
             onChange={setPaymentType}
-            options={PAYMENT_TYPES.map((p) => ({ value: p, label: PAYMENT_TYPE_LABELS[p] }))}
+            options={PAYMENT_TYPES.map((p) => ({
+              value: p,
+              label: PAYMENT_TYPE_LABELS[p],
+              hint: PAYMENT_HINTS[p],
+            }))}
           />
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             {paymentType === 'TBB' ? (
@@ -1000,7 +1045,10 @@ export function BiltyForm({
           </p>
         </Section>
 
-        <Section title="Documents">
+        <Section
+          title="Documents"
+          hint="The customer's invoice and e-way bill. Railivo warns when the goods value is at or above the e-way bill limit and no e-way bill number is entered."
+        >
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Invoice no." error={allErrors.invoiceNumber}>
               <input
@@ -1054,6 +1102,10 @@ export function BiltyForm({
                   options={DELIVERY_TYPES.map((d) => ({
                     value: d,
                     label: DELIVERY_TYPE_LABELS[d],
+                    hint:
+                      d === 'DOOR'
+                        ? "Delivered to the consignee's address (add a door delivery charge if it applies)."
+                        : 'The consignee collects it from the destination parcel office.',
                   }))}
                 />
               </div>
@@ -1066,8 +1118,16 @@ export function BiltyForm({
                   value={riskType}
                   onChange={setRiskType}
                   options={[
-                    { value: 'OWNER', label: "Owner's risk" },
-                    { value: 'INSURED', label: 'Insured' },
+                    {
+                      value: 'OWNER',
+                      label: "Owner's risk",
+                      hint: 'Not insured: the customer accepts the risk. Printed on the bilty.',
+                    },
+                    {
+                      value: 'INSURED',
+                      label: 'Insured',
+                      hint: "Enter the customer's insurance company, policy and amount; they print on the bilty.",
+                    },
                   ]}
                 />
               </div>
@@ -1209,7 +1269,14 @@ export function BiltyForm({
             <p className="mt-2 text-sm text-red-600">{calc.totalsError}</p>
           ) : null}
           <div className="mt-5 flex flex-col gap-2">
-            <SubmitButton pendingText="Saving…">
+            <SubmitButton
+              pendingText="Saving…"
+              hint={
+                editing
+                  ? 'Saves your corrections. The bilty number stays the same.'
+                  : 'Saves the bilty and gives it the next number for this branch and mode. You can print it straight away.'
+              }
+            >
               {editing ? 'Save changes' : 'Create bilty'}
             </SubmitButton>
             <Link

@@ -10,6 +10,7 @@ import {
 } from '@railivo/shared';
 import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton, TextField } from './form';
+import { WithHint } from './hint';
 import { buttonClass } from './ui';
 
 interface FormState {
@@ -231,7 +232,12 @@ export function DeliverForm({
         <input id="note" name="note" maxLength={500} className={inputClass} />
         <FieldError state={state} name="note" />
       </div>
-      <SubmitButton pendingText="Saving…">Mark delivered</SubmitButton>
+      <SubmitButton
+        pendingText="Saving…"
+        hint="Closes the bilty as delivered to the person named above. Any To Pay money entered here is recorded at the same time."
+      >
+        Mark delivered
+      </SubmitButton>
     </form>
   );
 }
@@ -247,18 +253,34 @@ export function DeliveryStepButtons({
   deliveryType: 'STATION' | 'DOOR';
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
-  const steps: { step: string; label: string }[] = [];
+  const steps: { step: string; label: string; hint: string }[] = [];
   if (status === 'RECEIVED_AT_DESTINATION') {
     steps.push(
       deliveryType === 'DOOR'
-        ? { step: 'OUT_FOR_DELIVERY', label: 'Out for delivery' }
-        : { step: 'READY_FOR_COLLECTION', label: 'Ready for collection' },
+        ? {
+            step: 'OUT_FOR_DELIVERY',
+            label: 'Out for delivery',
+            hint: 'The parcel has left with the delivery person for the door address.',
+          }
+        : {
+            step: 'READY_FOR_COLLECTION',
+            label: 'Ready for collection',
+            hint: 'The parcel is at the parcel office and the receiver can come and collect it.',
+          },
     );
   }
   if (status === 'READY_FOR_COLLECTION')
-    steps.push({ step: 'OUT_FOR_DELIVERY', label: 'Send out for delivery' });
+    steps.push({
+      step: 'OUT_FOR_DELIVERY',
+      label: 'Send out for delivery',
+      hint: 'Use when the receiver asks for it to be brought to them instead of collecting.',
+    });
   if (status === 'OUT_FOR_DELIVERY')
-    steps.push({ step: 'RECEIVED_AT_DESTINATION', label: 'Delivery failed, back with agent' });
+    steps.push({
+      step: 'RECEIVED_AT_DESTINATION',
+      label: 'Delivery failed, back with agent',
+      hint: 'The receiver could not be reached or refused it; the parcel is back at the parcel office. Add the reason in the note.',
+    });
   if (!steps.length) return null;
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
@@ -277,6 +299,7 @@ export function DeliveryStepButtons({
           value={s.step}
           variant="secondary"
           pendingText="Saving…"
+          hint={s.hint}
         >
           {s.label}
         </SubmitButton>
@@ -299,9 +322,11 @@ export function PaymentForm({
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
   if (!open) {
     return (
-      <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(true)}>
-        Record a payment
-      </button>
+      <WithHint hint="For money received before or without delivery, e.g. paid at the office. It can't be more than what is still due.">
+        <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(true)}>
+          Record a payment
+        </button>
+      </WithHint>
     );
   }
   return (
@@ -333,6 +358,7 @@ export function CancelPaymentButton({ action }: { action: Action }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
+        title="Cancel a payment entered by mistake. Not possible once it is part of an agent remittance."
         className="text-xs font-medium text-red-700 hover:underline"
       >
         Cancel

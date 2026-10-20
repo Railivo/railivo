@@ -196,7 +196,12 @@ export function NewDispatchForm({
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Dispatch</h2>
           <Details hubs={hubs} hubId={hubId} onHub={setHubId} state={state} />
           <div className="flex flex-col gap-2 pt-2">
-            <SubmitButton pendingText="Sending…">Send ticked bilties</SubmitButton>
+            <SubmitButton
+              pendingText="Sending…"
+              hint="Creates a dispatch number for the vehicle. The loading agent sees it in their login and confirms what arrives."
+            >
+              Send ticked bilties
+            </SubmitButton>
             <Link href="/admin/dispatches" className={buttonClass('secondary')}>
               Cancel
             </Link>

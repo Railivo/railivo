@@ -36,6 +36,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** One line saying what the page is for, shown on hover. */
+  hint?: string;
   need?: [PermissionArea, AccessLevel][];
 }
 
@@ -50,10 +52,22 @@ export const SECTIONS: NavSection[] = [
     key: 'overview',
     label: 'Overview',
     items: [
-      { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-      { label: 'Tasks', href: '/admin/tasks', icon: ListChecks, need: [['tasks', 'VIEW']] },
+      {
+        label: 'Dashboard',
+        hint: "Today's bookings, money due, loads moving and your tasks at a glance",
+        href: '/admin',
+        icon: LayoutDashboard,
+      },
+      {
+        label: 'Tasks',
+        hint: 'Work to do: tasks given to you and ones Railivo creates automatically',
+        href: '/admin/tasks',
+        icon: ListChecks,
+        need: [['tasks', 'VIEW']],
+      },
       {
         label: 'Task rules',
+        hint: 'Decide which situations create automatic tasks, for whom and how soon',
         href: '/admin/tasks/rules',
         icon: Workflow,
         need: [['tasks', 'FULL']],
@@ -64,22 +78,37 @@ export const SECTIONS: NavSection[] = [
     key: 'operations',
     label: 'Operations',
     items: [
-      { label: 'Bilties', href: '/admin/bilties', icon: FileText, need: [['bilties', 'VIEW']] },
-      { label: 'Loads', href: '/admin/loads', icon: TrainFront, need: [['loads', 'VIEW']] },
+      {
+        label: 'Bilties',
+        hint: 'Every bilty (LR): create, search, print and follow each shipment',
+        href: '/admin/bilties',
+        icon: FileText,
+        need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Loads',
+        hint: 'Bilties grouped on a train: loading, train number, transit and arrival',
+        href: '/admin/loads',
+        icon: TrainFront,
+        need: [['loads', 'VIEW']],
+      },
       {
         label: 'Hub dispatches',
+        hint: 'Bilties sent by road to a loading hub (e.g. Ahmedabad) until they are on a train',
         href: '/admin/dispatches',
         icon: Send,
         need: [['loads', 'VIEW']],
       },
       {
         label: 'Deliveries',
+        hint: 'Parcels at the destination: ready, out for delivery, delivered',
         href: '/admin/deliveries',
         icon: PackageCheck,
         need: [['deliveries', 'VIEW']],
       },
       {
         label: 'Rate lookup',
+        hint: 'Find the rate and freight between two stations before booking',
         href: '/admin/rate-lookup',
         icon: Calculator,
         need: [
@@ -95,18 +124,21 @@ export const SECTIONS: NavSection[] = [
     items: [
       {
         label: 'To Pay due',
+        hint: 'To Pay bilties with money still to collect',
         href: '/admin/deliveries?view=due',
         icon: BadgeIndianRupee,
         need: [['deliveries', 'VIEW']],
       },
       {
         label: 'Agent balances',
+        hint: 'To Pay money agents collected and still have to send',
         href: '/admin/agent-balances',
         icon: Wallet,
         need: [['deliveries', 'VIEW']],
       },
       {
         label: 'Day book',
+        hint: 'All money received in a day, by payment mode',
         href: '/admin/reports/day-book',
         icon: HandCoins,
         need: [['deliveries', 'VIEW']],
@@ -117,18 +149,44 @@ export const SECTIONS: NavSection[] = [
     key: 'masters',
     label: 'Masters',
     items: [
-      { label: 'Customers', href: '/admin/parties', icon: Contact, need: [['parties', 'VIEW']] },
-      { label: 'Rates', href: '/admin/rates', icon: Tags, need: [['rates', 'VIEW']] },
-      { label: 'Stations', href: '/admin/stations', icon: MapPin, need: [['masters', 'VIEW']] },
-      { label: 'Agents', href: '/admin/agents', icon: Handshake, need: [['masters', 'VIEW']] },
+      {
+        label: 'Customers',
+        hint: 'Consignors, consignees and credit (TBB) customers',
+        href: '/admin/parties',
+        icon: Contact,
+        need: [['parties', 'VIEW']],
+      },
+      {
+        label: 'Rates',
+        hint: 'Per-kg rates between stations, used to fill in freight on bilties',
+        href: '/admin/rates',
+        icon: Tags,
+        need: [['rates', 'VIEW']],
+      },
+      {
+        label: 'Stations',
+        hint: 'Railway stations you book from and to',
+        href: '/admin/stations',
+        icon: MapPin,
+        need: [['masters', 'VIEW']],
+      },
+      {
+        label: 'Agents',
+        hint: 'People who handle parcels at stations, and their logins',
+        href: '/admin/agents',
+        icon: Handshake,
+        need: [['masters', 'VIEW']],
+      },
       {
         label: 'Leaseholders',
+        hint: 'Who holds train leases, and their lease details',
         href: '/admin/leaseholders',
         icon: Truck,
         need: [['masters', 'VIEW']],
       },
       {
         label: 'Loading hubs',
+        hint: 'Places where a loading agent loads bilties sent from other stations',
         href: '/admin/hubs',
         icon: Warehouse,
         need: [['masters', 'VIEW']],
@@ -141,6 +199,7 @@ export const SECTIONS: NavSection[] = [
     items: [
       {
         label: 'All reports',
+        hint: 'Every report, with Excel and CSV download',
         href: '/admin/reports',
         icon: BarChart3,
         need: [
@@ -152,6 +211,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Audit log',
+        hint: 'Who did what and when, for checking changes',
         href: '/admin/reports/audit-log',
         icon: ClipboardList,
         need: [['audit', 'FULL']],
@@ -164,37 +224,49 @@ export const SECTIONS: NavSection[] = [
     items: [
       {
         label: 'Company',
+        hint: 'Company name, GSTIN details, bank, bilty numbering and print copies',
         href: '/admin/settings/company',
         icon: Building2,
         need: [['settings', 'VIEW']],
       },
       {
         label: 'Branches',
+        hint: 'Your offices and their GSTINs; each has its own bilty numbers',
         href: '/admin/settings/branches',
         icon: MapPin,
         need: [['settings', 'VIEW']],
       },
       {
         label: 'Transport modes',
+        hint: 'Rail, road and air: switch on, codes and GST rate',
         href: '/admin/settings/modes',
         icon: TrainFront,
         need: [['settings', 'VIEW']],
       },
       {
         label: 'Charge types',
+        hint: 'Extra charges on bilties, e.g. hamali, packing, docket',
         href: '/admin/settings/charges',
         icon: Settings2,
         need: [['settings', 'VIEW']],
       },
       {
         label: 'Custom fields',
+        hint: 'Add your own fields to bilties and other records',
         href: '/admin/settings/fields',
         icon: SlidersHorizontal,
         need: [['settings', 'VIEW']],
       },
-      { label: 'Users', href: '/admin/settings/users', icon: Users, need: [['users', 'VIEW']] },
+      {
+        label: 'Users',
+        hint: 'Office and agent logins: add people, reset passwords, limit branches',
+        href: '/admin/settings/users',
+        icon: Users,
+        need: [['users', 'VIEW']],
+      },
       {
         label: 'Roles',
+        hint: 'What each kind of user can see and do',
         href: '/admin/settings/roles',
         icon: ShieldCheck,
         need: [['users', 'VIEW']],

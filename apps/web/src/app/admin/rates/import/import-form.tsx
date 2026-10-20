@@ -143,11 +143,22 @@ export function ImportForm() {
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton name="intent" value="preview" variant="secondary" pendingText="Checking…">
+            <SubmitButton
+              name="intent"
+              value="preview"
+              variant="secondary"
+              pendingText="Checking…"
+              hint="Reads what you pasted and shows what would be added or changed. Nothing is saved yet."
+            >
               Preview
             </SubmitButton>
             {preview && changes > 0 ? (
-              <SubmitButton name="intent" value="apply" pendingText="Importing…">
+              <SubmitButton
+                name="intent"
+                value="apply"
+                pendingText="Importing…"
+                hint="Saves the rates shown in the preview. Existing rates for the same routes are updated; the change is recorded."
+              >
                 Import {changes} rate{changes === 1 ? '' : 's'}
               </SubmitButton>
             ) : null}

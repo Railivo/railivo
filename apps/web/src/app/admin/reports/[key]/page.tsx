@@ -111,12 +111,14 @@ export default async function ReportPage({
             <>
               <a
                 href={`/admin/reports/${key}/export?${query}&format=xlsx`}
+                title="Download this report, with the filters you chose, as an Excel file"
                 className={buttonClass('primary')}
               >
                 Download Excel
               </a>
               <a
                 href={`/admin/reports/${key}/export?${query}&format=csv`}
+                title="Download as CSV, for Tally or other software"
                 className={buttonClass('secondary')}
               >
                 CSV

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import { WithHint } from './hint';
 
 export function PageHeader({
   title,
@@ -56,9 +57,18 @@ export function buttonClass(variant: keyof typeof buttonStyles = 'primary') {
 
 export function LinkButton({
   variant = 'primary',
+  hint,
   ...props
-}: ComponentProps<typeof Link> & { variant?: keyof typeof buttonStyles }) {
-  return <Link {...props} className={buttonClass(variant)} />;
+}: ComponentProps<typeof Link> & {
+  variant?: keyof typeof buttonStyles;
+  /** Explains where the button goes or what it does, shown by a ⓘ next to it. */
+  hint?: ReactNode;
+}) {
+  return (
+    <WithHint hint={hint}>
+      <Link {...props} className={buttonClass(variant)} />
+    </WithHint>
+  );
 }
 
 /** A white rounded surface that rises in as the page opens; `order` staggers neighbours. */

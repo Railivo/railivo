@@ -3,6 +3,7 @@
 import { type ReactNode, useActionState, useState } from 'react';
 import type { FormState } from '@/lib/forms';
 import { FormAlert, SubmitButton } from './form';
+import { WithHint } from './hint';
 import { buttonClass } from './ui';
 
 /** Small forms for one action on a page (loads, dispatches): a server action and its message. */
@@ -44,17 +45,19 @@ export function ConfirmSubmit({
   children,
   variant,
   confirm,
+  hint,
 }: {
   children: ReactNode;
   variant: 'primary' | 'danger';
   confirm?: string;
+  hint?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
   if (!confirm || asking) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         {asking ? <span className="text-sm text-slate-700">{confirm}</span> : null}
-        <SubmitButton variant={variant} pendingText="Saving…">
+        <SubmitButton variant={variant} pendingText="Saving…" hint={asking ? undefined : hint}>
           {asking ? 'Yes, go ahead' : children}
         </SubmitButton>
         {asking ? (
@@ -70,9 +73,11 @@ export function ConfirmSubmit({
     );
   }
   return (
-    <button type="button" className={buttonClass(variant)} onClick={() => setAsking(true)}>
-      {children}
-    </button>
+    <WithHint hint={hint}>
+      <button type="button" className={buttonClass(variant)} onClick={() => setAsking(true)}>
+        {children}
+      </button>
+    </WithHint>
   );
 }
 

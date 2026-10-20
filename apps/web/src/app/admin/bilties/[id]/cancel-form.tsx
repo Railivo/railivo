@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton } from '@/components/form';
+import { WithHint } from '@/components/hint';
 import { buttonClass } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
 import { cancelBiltyAction } from '../actions';
@@ -12,9 +13,11 @@ export function CancelBiltyForm({ id, number }: { id: string; number: string }) 
 
   if (!open) {
     return (
-      <button type="button" className={buttonClass('danger')} onClick={() => setOpen(true)}>
-        Cancel bilty
-      </button>
+      <WithHint hint="Cancels the bilty with a reason. The number is kept, marked cancelled, and stays in reports. A bilty on a load or a hub dispatch must be taken off it first.">
+        <button type="button" className={buttonClass('danger')} onClick={() => setOpen(true)}>
+          Cancel bilty
+        </button>
+      </WithHint>
     );
   }
   return (
