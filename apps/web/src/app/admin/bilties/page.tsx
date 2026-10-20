@@ -2,6 +2,8 @@ import {
   type BiltyListItem,
   formatInr,
   PAYMENT_TYPE_LABELS,
+  SHIPMENT_STATUS_LABELS,
+  type ShipmentStatus,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
 } from '@railivo/shared';
@@ -13,6 +15,16 @@ import { formatKg } from '@/lib/amounts';
 import { StatusBadge } from './status-badge';
 
 export const metadata: Metadata = { title: 'Bilties' };
+
+const FILTER_STATUSES: ShipmentStatus[] = [
+  'LR_GENERATED',
+  'MANIFESTED',
+  'HANDED_TO_RAIL',
+  'IN_TRANSIT',
+  'ARRIVED_AT_DESTINATION',
+  'RECEIVED_AT_DESTINATION',
+  'CANCELLED',
+];
 
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
@@ -62,8 +74,11 @@ export default async function BiltiesPage({
           className="rounded-md border border-slate-300 px-3 py-2 text-sm"
         >
           <option value="">All statuses</option>
-          <option value="LR_GENERATED">Bilty generated</option>
-          <option value="CANCELLED">Cancelled</option>
+          {FILTER_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {SHIPMENT_STATUS_LABELS[s]}
+            </option>
+          ))}
         </select>
       </SearchForm>
 

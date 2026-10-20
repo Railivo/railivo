@@ -1,0 +1,59 @@
+'use client';
+
+import type { LoadBiltyRow } from '@railivo/shared';
+import { useActionState } from 'react';
+import { FormAlert, SubmitButton } from '@/components/form';
+import type { FormState } from '@/lib/forms';
+import { agentLoadAction } from '../actions';
+
+export function AgentStepForm({
+  loadId,
+  step,
+  label,
+  bilties,
+}: {
+  loadId: string;
+  step: 'loaded' | 'arrived' | 'receive';
+  label: string;
+  /** For receiving: the bilties to tick. */
+  bilties?: LoadBiltyRow[];
+}) {
+  const [state, action] = useActionState<FormState, FormData>(
+    agentLoadAction.bind(null, loadId, step),
+    {},
+  );
+  return (
+    <form action={action} className="space-y-3">
+      <FormAlert state={state} />
+      {bilties ? (
+        <fieldset className="divide-y divide-slate-100 rounded-md border border-slate-200">
+          <legend className="sr-only">Bilties received</legend>
+          {bilties.map((b) => (
+            <label key={b.id} className="flex items-start gap-3 px-3 py-3 text-sm">
+              <input
+                type="checkbox"
+                name="biltyId"
+                value={b.id}
+                defaultChecked
+                className="mt-0.5 h-5 w-5"
+              />
+              <span>
+                <span className="block font-mono text-xs font-semibold">{b.number}</span>
+                {b.consigneeName} · {b.packages} pkg
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      <label className="block text-sm font-medium text-slate-700">
+        Note (optional)
+        <input
+          name="note"
+          maxLength={500}
+          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+        />
+      </label>
+      <SubmitButton pendingText="Saving…">{label}</SubmitButton>
+    </form>
+  );
+}

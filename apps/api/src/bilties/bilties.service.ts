@@ -27,6 +27,7 @@ import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PartiesService } from '../parties/parties.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { ShipmentEventsService } from '../shipments/shipment-events.service';
 
 const biltyInclude = {
   branch: { select: { id: true, code: true, name: true } },
@@ -34,6 +35,7 @@ const biltyInclude = {
   destinationStation: { select: stationRefSelect },
   createdBy: { select: { name: true } },
   charges: { orderBy: { sortOrder: 'asc' } },
+  load: { select: { id: true, number: true } },
 } satisfies Prisma.BiltyInclude;
 
 type BiltyRow = Prisma.BiltyGetPayload<{ include: typeof biltyInclude }>;
@@ -60,6 +62,7 @@ export class BiltiesService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly parties: PartiesService,
+    private readonly events: ShipmentEventsService,
   ) {}
 
   async list(tenantId: string, filter: BiltyListFilter = {}): Promise<BiltyListItem[]> {
@@ -191,6 +194,12 @@ export class BiltiesService {
             },
             include: biltyInclude,
           });
+          await this.events.recordCreated(
+            tx,
+            await this.events.actorFor(user, 'OFFICE', tx),
+            bilty.id,
+            bilty.status,
+          );
 
           await this.audit.record(
             {
@@ -283,13 +292,18 @@ export class BiltiesService {
       const bilty = await tx.bilty.findFirst({ where: { id, tenantId: user.tenantId } });
       if (!bilty) throw new NotFoundException('Bilty not found');
       if (!canTransition(bilty.status, 'CANCELLED', bilty.heldFrom ?? undefined)) {
-        throw new BadRequestException('This bilty can no longer be cancelled');
+        throw new BadRequestException(
+          bilty.loadId
+            ? 'This bilty is on a load. Remove it from the load first, then cancel it.'
+            : 'This bilty can no longer be cancelled',
+        );
       }
-      const updated = await tx.bilty.update({
-        where: { id },
-        data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
-        include: biltyInclude,
+      const actor = await this.events.actorFor(user, 'OFFICE', tx);
+      await this.events.transition(tx, actor, bilty, 'CANCELLED', reason, {
+        cancelledAt: new Date(),
+        cancelReason: reason,
       });
+      const updated = await tx.bilty.findUniqueOrThrow({ where: { id }, include: biltyInclude });
       await this.audit.record(
         {
           tenantId: user.tenantId,
@@ -601,6 +615,8 @@ export class BiltiesService {
       },
       cancelledAt: b.cancelledAt?.toISOString() ?? null,
       cancelReason: b.cancelReason,
+      load: b.load,
+      ewayUpdatedAt: b.ewayUpdatedAt?.toISOString() ?? null,
       warnings,
     };
   }

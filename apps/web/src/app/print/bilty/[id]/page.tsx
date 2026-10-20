@@ -374,7 +374,10 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
         @page { size: A4; margin: 6mm; }
         @media print { .bilty-copy { break-after: page; } .bilty-copy:last-child { break-after: auto; } }
       `}</style>
-      <PrintToolbar backHref={`/admin/bilties/${id}`} copies={company.printCopies.length} />
+      <PrintToolbar
+        backHref={`/admin/bilties/${id}`}
+        note={`${company.printCopies.length} copies on A4.`}
+      />
       <div className="space-y-6 py-6 print:space-y-0 print:py-0">
         {company.printCopies.map((copyName) => (
           <Copy

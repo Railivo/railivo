@@ -515,6 +515,10 @@ export interface BiltyDto {
   totals: BiltyTotals;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** The load (train) the bilty is on, if any. */
+  load: { id: string; number: string } | null;
+  /** When the e-way bill transport details were updated for the rail movement. */
+  ewayUpdatedAt: string | null;
   warnings: string[];
 }
 

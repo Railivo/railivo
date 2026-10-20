@@ -2,6 +2,7 @@ export * from './auth';
 export * from './bilty';
 export * from './freight';
 export * from './gst';
+export * from './loads';
 export * from './masters';
 export * from './money';
 export * from './numbering';

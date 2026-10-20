@@ -17,6 +17,12 @@ export default async function AgentLayout({ children }: { children: React.ReactN
           <p className="text-xs text-slate-500">{user.name}</p>
         </div>
         <div className="flex items-center gap-3">
+          <Link href="/agent" className="text-sm text-slate-600 hover:text-slate-900">
+            Bilties
+          </Link>
+          <Link href="/agent/loads" className="text-sm text-slate-600 hover:text-slate-900">
+            Loads
+          </Link>
           <Link href="/account/password" className="text-sm text-slate-600 hover:text-slate-900">
             Password
           </Link>

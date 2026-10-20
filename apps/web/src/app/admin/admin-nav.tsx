@@ -6,7 +6,9 @@ import { usePathname } from 'next/navigation';
 /** Sections arrive milestone by milestone (docs/PLAN.md section 12). */
 const NAV: { label: string; href?: string; milestone?: number; group?: string }[] = [
   { label: 'Overview', href: '/admin' },
+  { label: 'Tasks', href: '/admin/tasks', group: 'Operations' },
   { label: 'Bilties', href: '/admin/bilties', group: 'Operations' },
+  { label: 'Loads', href: '/admin/loads', group: 'Operations' },
   { label: 'Parties', href: '/admin/parties', group: 'Operations' },
   { label: 'Rate lookup', href: '/admin/rate-lookup', group: 'Operations' },
   { label: 'Rates', href: '/admin/rates', group: 'Masters' },
@@ -18,7 +20,6 @@ const NAV: { label: string; href?: string; milestone?: number; group?: string }[
   { label: 'Transport modes', href: '/admin/settings/modes', group: 'Settings' },
   { label: 'Charge types', href: '/admin/settings/charges', group: 'Settings' },
   { label: 'Users', href: '/admin/settings/users', group: 'Settings' },
-  { label: 'Loads & tracking', milestone: 3, group: 'Coming next' },
   { label: 'Deliveries & To Pay', milestone: 3, group: 'Coming next' },
   { label: 'WhatsApp updates', milestone: 4, group: 'Coming next' },
   { label: 'Online booking', milestone: 6, group: 'Coming next' },

@@ -9,6 +9,14 @@ export default function HomePage() {
         Book railway parcels anywhere in India in a few clicks. Doorstep pickup or self-drop at a
         Railivo warehouse, moved by rail, tracked end to end.
       </p>
+      <div className="mt-8">
+        <Link
+          href="/track"
+          className="inline-flex rounded-md bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+        >
+          Track a parcel
+        </Link>
+      </div>
       <div className="mt-10">
         <Link href="/login" className="text-sm font-medium text-slate-500 hover:text-slate-800">
           Staff login →

@@ -10,8 +10,9 @@ apps/web       Next.js website, customer portal and admin panel. Calls the API f
                src/app/admin/<area>/  page.tsx + actions.ts (server actions) + *-form.tsx (client)
                src/components/        shared UI (ui.tsx, form.tsx); src/lib/ api, admin, forms, session
                src/proxy.ts           renews admin sessions before pages and form actions run
-               src/app/print/         printable pages (bilty: four A4 copies), outside the admin layout
+               src/app/print/         printable pages (bilty: four A4 copies; load manifest), outside the admin layout
                src/app/agent/         agent area (phone-first); src/app/account/ change password
+               src/app/track/         public tracking (bilty number + mobile)
 packages/shared  Types, zod schemas, roles, money helpers. Used by every app; logic is written once here.
 tools/dev-db   Local PostgreSQL for development (no install needed).
 docs/          Plan and decision records.
@@ -39,7 +40,7 @@ On this Windows machine, a shell opened before Node/Git were installed may not h
 
 - **Tenant scoping.** Every business table has `tenantId`. Every query on tenant-owned data filters by the caller's `tenantId` from `@CurrentUser()`. Never take a tenant ID from the request body for authorisation.
 - **Money is integer paise.** Never floats, never rupees in storage. Use helpers in `packages/shared/src/money.ts`.
-- **Statuses and transitions** are defined once in `packages/shared` and enforced in the API. No code sets a status the plan doesn't allow.
+- **Statuses and transitions** are defined once in `packages/shared` and enforced in the API. No code sets a status the plan doesn't allow. Change a bilty's status only through `ShipmentEventsService.transition` (inside the same transaction), which records the history; never write `bilty.status` directly.
 - **Audit important actions** with `AuditService.record` (logins, status changes, money, permission changes). Audit rows are never updated or deleted.
 - **Validation** uses zod schemas in `packages/shared`, applied in the API with `ZodValidationPipe`. The web reuses the same schema.
 - **Auth.** Every API route needs a valid access token unless marked `@Public()`. Restrict with `@Roles(...)`. In the web app, tokens live only in httpOnly cookies; browser code never sees them.
