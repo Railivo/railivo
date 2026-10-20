@@ -1,18 +1,36 @@
 'use client';
 
-import { PackageCheck, ScrollText, TrainFront, Wallet, Warehouse } from 'lucide-react';
+import { PackageCheck, Receipt, ScrollText, TrainFront, Wallet, Warehouse } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const LINKS = [
-  { href: '/agent', label: 'Bilties', icon: ScrollText },
-  { href: '/agent/hub', label: 'Hub', icon: Warehouse, hubOnly: true },
-  { href: '/agent/loads', label: 'Loads', icon: TrainFront },
-  { href: '/agent/deliveries', label: 'Deliveries', icon: PackageCheck },
-  { href: '/agent/balance', label: 'My To Pay', icon: Wallet },
+  { href: '/agent', label: 'Bilties', icon: ScrollText, hint: 'Bilties from or to your stations' },
+  {
+    href: '/agent/hub',
+    label: 'Hub',
+    icon: Warehouse,
+    hubOnly: true,
+    hint: 'What is coming to your hub, and putting it on trains',
+  },
+  { href: '/agent/loads', label: 'Loads', icon: TrainFront, hint: 'Trains loading or arriving' },
+  {
+    href: '/agent/deliveries',
+    label: 'Deliveries',
+    icon: PackageCheck,
+    hint: 'Parcels to hand over',
+  },
+  {
+    href: '/agent/charges',
+    label: 'Charges',
+    icon: Receipt,
+    hubOnly: true,
+    hint: 'Your loading charges and payments',
+  },
+  { href: '/agent/balance', label: 'My To Pay', icon: Wallet, hint: 'To Pay money you collected' },
 ];
 
-/** Agent area sections as a floating dark dock, at the bottom of the phone screen. */
+/** Agent area sections as a floating dark dock of icon-and-label tiles, at the bottom. */
 export function AgentNav({ loadingAgent = false }: { loadingAgent?: boolean }) {
   const pathname = usePathname();
   const active = (href: string) =>
@@ -20,19 +38,20 @@ export function AgentNav({ loadingAgent = false }: { loadingAgent?: boolean }) {
   return (
     <nav
       aria-label="Agent area"
-      className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-max gap-1 rounded-full bg-ink p-1.5 shadow-float"
+      className="fixed inset-x-0 bottom-3 z-30 mx-auto flex w-max max-w-[calc(100vw-1.5rem)] gap-0.5 overflow-x-auto rounded-[26px] bg-ink p-1.5 shadow-float [scrollbar-width:none]"
     >
       {LINKS.filter((l) => loadingAgent || !l.hubOnly).map((l) => (
         <Link
           key={l.href}
           href={l.href}
+          title={l.hint}
           aria-current={active(l.href) ? 'page' : undefined}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+          className={`flex w-[54px] shrink-0 flex-col items-center gap-1 rounded-[20px] px-1 pt-2 pb-1.5 text-center transition sm:w-[72px] ${
             active(l.href) ? 'bg-white text-ink' : 'text-white/70 hover:text-white'
           }`}
         >
-          <l.icon className="size-4" />
-          <span>{l.label}</span>
+          <l.icon className="size-[18px]" aria-hidden="true" />
+          <span className="text-[10.5px] leading-tight font-semibold">{l.label}</span>
         </Link>
       ))}
     </nav>

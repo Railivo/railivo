@@ -211,6 +211,13 @@ export function CompanyForm({
               defaultValue={profile.printCopies.join(', ')}
               hint="Separate with commas, e.g. Shipper, Consignor, Consignee, Accounts"
             />
+            <TextField
+              label="Loading charge types"
+              name="loadingChargeTypes"
+              state={state}
+              defaultValue={profile.loadingChargeTypes.join(', ')}
+              hint="What loading agents at hubs can charge for, separated by commas, e.g. Local cartage, Labour / hamali, Railway freight, Lease charge, Other"
+            />
             <TextAreaField
               label="Terms and conditions"
               name="terms"

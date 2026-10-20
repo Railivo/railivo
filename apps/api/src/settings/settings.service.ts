@@ -50,6 +50,7 @@ function toProfileDto(p: CompanyProfile): CompanyProfileDto {
     numberTemplate: p.numberTemplate,
     sequencePadding: p.sequencePadding,
     printCopies: p.printCopies,
+    loadingChargeTypes: p.loadingChargeTypes,
     ewayBillThresholdPaise: p.ewayBillThresholdPaise,
   };
 }
@@ -87,6 +88,7 @@ function profileData(input: CompanyProfileInput) {
     numberTemplate: input.numberTemplate,
     sequencePadding: input.sequencePadding,
     printCopies: input.printCopies,
+    loadingChargeTypes: input.loadingChargeTypes,
     ewayBillThresholdPaise: input.ewayBillThresholdPaise,
   };
 }

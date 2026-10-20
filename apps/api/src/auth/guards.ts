@@ -7,7 +7,14 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { type AccessLevel, can, hasAnyRole, type PermissionArea, type Role } from '@railivo/shared';
+import {
+  type AccessLevel,
+  can,
+  FULL_ACCESS,
+  hasAnyRole,
+  type PermissionArea,
+  type Role,
+} from '@railivo/shared';
 import type { Request } from 'express';
 import type { AccessTokenPayload, CurrentUserContext } from './auth.types';
 import { IS_PUBLIC_KEY, PERMISSIONS_KEY, type PermissionCheck, ROLES_KEY } from './decorators';
@@ -43,7 +50,8 @@ export class JwtAuthGuard implements CanActivate {
         userId: payload.sub,
         tenantId: payload.tid,
         roles: payload.roles,
-        permissions: payload.perms,
+        // Super admins always have everything, including areas added after the token was made.
+        permissions: payload.roles.includes('SUPER_ADMIN') ? FULL_ACCESS : payload.perms,
         branchIds: payload.br ?? [],
       };
       return true;

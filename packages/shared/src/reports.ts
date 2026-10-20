@@ -193,6 +193,15 @@ export const REPORTS: readonly ReportDefinition[] = [
     permission: ['loads', 'VIEW'],
   }),
   R({
+    key: 'loading-charges',
+    group: 'Hubs',
+    title: 'Loading charges',
+    description:
+      'What loading agents charged in the period, by agent and type, with approval and payment.',
+    filters: ['dateRange', 'agent'],
+    permission: ['loadingPayments', 'VIEW'],
+  }),
+  R({
     key: 'deliveries-pending',
     group: 'Operations',
     title: 'Deliveries pending (ageing)',

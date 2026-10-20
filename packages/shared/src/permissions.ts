@@ -22,6 +22,7 @@ export const PERMISSION_AREAS = [
   'loads',
   'deliveries',
   'agentPartPayments',
+  'loadingPayments',
   'parties',
   'rates',
   'masters',
@@ -67,6 +68,14 @@ export const PERMISSION_AREA_INFO: Record<PermissionArea, AreaInfo> = {
   agentPartPayments: {
     label: 'Agent part payments',
     levels: { FULL: 'Accept less than the ticked bilties add up to' },
+  },
+  loadingPayments: {
+    label: 'Loading agent payments',
+    levels: {
+      VIEW: 'See statements and balances',
+      EDIT: 'Approve loading charges, record payments to loading agents',
+      FULL: 'Cancel a payment',
+    },
   },
   parties: {
     label: 'Parties',
@@ -202,6 +211,7 @@ export const BUILT_IN_ROLES: readonly BuiltInRole[] = [
       bilties: 'EDIT',
       loads: 'FULL',
       deliveries: 'EDIT',
+      loadingPayments: 'VIEW',
       parties: 'EDIT',
       rates: 'VIEW',
       masters: 'FULL',
@@ -219,6 +229,7 @@ export const BUILT_IN_ROLES: readonly BuiltInRole[] = [
       bilties: 'VIEW',
       loads: 'VIEW',
       deliveries: 'FULL',
+      loadingPayments: 'FULL',
       parties: 'FULL',
       rates: 'VIEW',
       masters: 'VIEW',

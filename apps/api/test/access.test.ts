@@ -298,6 +298,7 @@ describe('branch limits', () => {
       users: 'EDIT',
       bilties: 'EDIT',
       loads: 'FULL',
+      loadingPayments: 'VIEW',
       deliveries: 'EDIT',
       parties: 'EDIT',
       rates: 'VIEW',

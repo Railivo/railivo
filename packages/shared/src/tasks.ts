@@ -23,7 +23,14 @@ export const TASK_REPEAT_LABELS: Record<TaskRepeat, string> = {
 export const TASK_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const TASK_LINK_TYPES = ['BILTY', 'LOAD', 'PARTY', 'AGENT', 'DISPATCH'] as const;
+export const TASK_LINK_TYPES = [
+  'BILTY',
+  'LOAD',
+  'PARTY',
+  'AGENT',
+  'DISPATCH',
+  'LOADING_AGENT',
+] as const;
 export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
 
 /* ---------- Rules ---------- */
@@ -107,6 +114,12 @@ export const TASK_TRIGGERS = {
     link: 'BILTY',
     conditions: ['minAgeHours', 'branchIds', 'paymentTypes'],
     title: 'Follow up loading of {ref} at the hub',
+  },
+  LOADING_CHARGES_PENDING: {
+    label: 'Loading charges waiting for approval',
+    link: 'LOADING_AGENT',
+    conditions: ['minAgeHours', 'minAmountPaise'],
+    title: 'Approve loading charges from {ref}',
   },
 } as const satisfies Record<
   string,
@@ -293,6 +306,15 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     priority: 'NORMAL',
     enabled: true,
     assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Approve loading charges',
+    trigger: 'LOADING_CHARGES_PENDING',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'ACCOUNTS',
   },
 ];
 

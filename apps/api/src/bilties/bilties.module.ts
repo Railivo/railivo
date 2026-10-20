@@ -4,6 +4,11 @@ import { DeliveriesService } from '../delivery/deliveries.service';
 import { RemittancesService } from '../delivery/remittances.service';
 import { AgentHubController, HubsController } from '../hubs/hubs.controller';
 import { HubsService } from '../hubs/hubs.service';
+import {
+  AgentLoadingChargesController,
+  LoadingChargesController,
+} from '../hubs/loading-charges.controller';
+import { LoadingChargesService } from '../hubs/loading-charges.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { SettingsController } from '../settings/settings.controller';
@@ -31,6 +36,8 @@ import { BiltiesService } from './bilties.service';
     AgentDeliveriesController,
     HubsController,
     AgentHubController,
+    LoadingChargesController,
+    AgentLoadingChargesController,
   ],
   providers: [
     SettingsService,
@@ -41,6 +48,7 @@ import { BiltiesService } from './bilties.service';
     DeliveriesService,
     RemittancesService,
     HubsService,
+    LoadingChargesService,
   ],
 })
 export class BiltiesModule {}
