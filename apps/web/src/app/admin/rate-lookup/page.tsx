@@ -14,7 +14,7 @@ function toCode(value: string | undefined) {
 }
 
 const inputClass =
-  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100';
+  'mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100';
 
 function AgentList({ agents }: { agents: RateQuote['originAgents'] }) {
   if (agents.length === 0) return <Badge tone="amber">No active agent</Badge>;
@@ -136,7 +136,7 @@ export default async function RateLookupPage({
       </Card>
 
       {error ? (
-        <p role="alert" className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </p>
       ) : null}

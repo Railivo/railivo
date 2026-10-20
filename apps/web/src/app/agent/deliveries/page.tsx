@@ -56,7 +56,7 @@ function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
             status={d.status}
             deliveryType={d.deliveryType}
           />
-          <details className="rounded-md border border-slate-200 p-3">
+          <details className="rounded-xl border border-slate-200 p-3">
             <summary className="cursor-pointer text-sm font-semibold text-brand-700">
               Deliver
             </summary>

@@ -8,7 +8,8 @@ Online railway parcel booking for India. **`docs/PLAN.md` is the source of truth
 apps/api       NestJS API. All business rules. The only code that touches the database.
 apps/web       Next.js website, customer portal and admin panel. Calls the API from the server only.
                src/app/admin/<area>/  page.tsx + actions.ts (server actions) + *-form.tsx (client)
-               src/components/        shared UI (ui.tsx, form.tsx); src/lib/ api, admin, forms, session
+               src/components/        shared UI (ui.tsx, form.tsx, brand.tsx: logo, opening and loading animations); src/lib/ api, admin, forms, session
+               src/app/admin/nav-config.ts  sections (top bar) and their pages (left dock), filtered by permission
                src/proxy.ts           renews admin sessions before pages and form actions run
                src/app/print/         printable pages (bilty: four A4 copies; load manifest), outside the admin layout
                src/app/admin/reports/ report pages built from the shared catalogue; files come from the API

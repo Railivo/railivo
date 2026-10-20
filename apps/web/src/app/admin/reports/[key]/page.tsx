@@ -64,7 +64,8 @@ function show(col: ReportColumn, v: ReportCell): string {
 }
 
 const numeric = (col: ReportColumn) => ['money', 'int', 'weight', 'percent'].includes(col.type);
-const selectClass = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
+const selectClass =
+  'mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm';
 
 export default async function ReportPage({
   params,
@@ -265,13 +266,13 @@ export default async function ReportPage({
       ) : null}
 
       {'error' in result ? (
-        <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
           {result.error}
         </p>
       ) : (
         <>
           {result.notice ? (
-            <p className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
               {result.notice}
             </p>
           ) : null}

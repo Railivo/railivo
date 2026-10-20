@@ -125,7 +125,7 @@ export function UserForm({ user, roles, agents, branches, actor }: UserFormProps
                     value={roleId}
                     onChange={(e) => setRoleId(e.target.value)}
                     required
-                    className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
                   >
                     {roles.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -172,7 +172,7 @@ export function UserForm({ user, roles, agents, branches, actor }: UserFormProps
                     {branchChoices.map((b) => (
                       <label
                         key={b.id}
-                        className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm"
+                        className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                       >
                         <input
                           type="checkbox"
@@ -228,7 +228,7 @@ export function UserForm({ user, roles, agents, branches, actor }: UserFormProps
             </>
           )}
 
-          <div className="rounded-md bg-slate-50 p-3">
+          <div className="rounded-xl bg-slate-50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               What they will be able to do
             </p>

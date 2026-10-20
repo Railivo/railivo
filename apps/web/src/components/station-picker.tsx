@@ -52,9 +52,9 @@ export function StationPicker({
             onChange={(event) => setFilter(event.target.value)}
             placeholder="Filter stations"
             aria-label="Filter stations"
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm"
           />
-          <div className="mt-2 grid max-h-64 gap-1 overflow-y-auto rounded-md border border-slate-200 p-2 sm:grid-cols-2">
+          <div className="mt-2 grid max-h-64 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2">
             {visible.map((station) => (
               <label
                 key={station.id}

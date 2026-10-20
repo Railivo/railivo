@@ -12,7 +12,8 @@ import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton } from '@/components/form';
 import type { FormState } from '@/lib/forms';
 
-const inputClass = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
+const inputClass =
+  'mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm';
 
 function remaining(c: CollectionDto) {
   return c.agentDuePaise - c.remittedPaise;
@@ -63,7 +64,7 @@ export function RemittanceForm({
   return (
     <form action={formAction} className="mt-3 space-y-4">
       <FormAlert state={state} />
-      <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
+      <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
         {collections.map((c) => (
           <label
             key={c.id}
@@ -144,7 +145,7 @@ export function RemittanceForm({
 
       {part ? (
         <p
-          className={`rounded-md px-3 py-2 text-sm ${canPart ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'}`}
+          className={`rounded-xl px-3 py-2 text-sm ${canPart ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'}`}
         >
           {canPart
             ? `Part payment: ${formatInr(typed ?? 0)} of ${formatInr(total)}. It settles the oldest bilties first; ${formatInr(total - (typed ?? 0))} stays on the agent's balance. Say why in the note.`

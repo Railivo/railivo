@@ -26,7 +26,10 @@ function SectionTabs({ sections, active }: { sections: NavSection[]; active: str
   }, [active]);
 
   return (
-    <nav aria-label="Sections" className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+    <nav
+      aria-label="Sections"
+      className="order-last w-full min-w-0 overflow-x-auto [scrollbar-width:none] md:order-none md:w-auto md:flex-1"
+    >
       <div
         ref={wrap}
         className="relative mx-auto flex w-max items-center gap-1 rounded-full bg-black/[0.04] p-1"
@@ -185,7 +188,7 @@ export function AdminShell({
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-3 rounded-full border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 rounded-[28px] border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl md:flex-nowrap md:rounded-full">
           <Link href="/admin" className="shrink-0" aria-label="Railivo home">
             <span className="hidden sm:inline">
               <Logo size={34} />
@@ -195,7 +198,7 @@ export function AdminShell({
             </span>
           </Link>
           <SectionTabs sections={sections} active={active?.section.key} />
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
             {canCreateBilty ? (
               <Link
                 href="/admin/bilties/new"

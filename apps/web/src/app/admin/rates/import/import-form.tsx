@@ -26,7 +26,7 @@ function Summary({ result, done }: { result: RateImportPreview; done: boolean })
       </div>
 
       {done ? (
-        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+        <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-800">
           Imported. {total} rate{total === 1 ? '' : 's'} saved
           {result.newStations.length ? ` and ${result.newStations.length} stations created` : ''}.{' '}
           <Link href="/admin/rates" className="font-semibold underline">
@@ -139,7 +139,7 @@ export function ImportForm() {
               onChange={(event) => setText(event.target.value)}
               spellCheck={false}
               placeholder={'RAJKOT\tRJT\tAHMEDABAD\tADI\t5\nRAJKOT\tRJT\tKOLKATTA\tHWH/SHM\t25'}
-              className="mt-2 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900"
+              className="mt-2 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 font-mono text-xs text-slate-900"
             />
           </div>
           <div className="flex flex-wrap gap-2">
