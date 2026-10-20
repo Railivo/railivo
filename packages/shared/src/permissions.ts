@@ -21,6 +21,7 @@ export const PERMISSION_AREAS = [
   'bilties',
   'loads',
   'deliveries',
+  'agentPartPayments',
   'parties',
   'rates',
   'masters',
@@ -62,6 +63,10 @@ export const PERMISSION_AREA_INFO: Record<PermissionArea, AreaInfo> = {
       EDIT: 'Deliver, record collections',
       FULL: 'Deliver without OTP, record remittances',
     },
+  },
+  agentPartPayments: {
+    label: 'Agent part payments',
+    levels: { FULL: 'Accept less than the ticked bilties add up to' },
   },
   parties: {
     label: 'Parties',

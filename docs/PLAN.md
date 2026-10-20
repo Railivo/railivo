@@ -119,7 +119,7 @@ Both **ops and agents** update statuses. Agents log in with their own account an
    - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
    - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
    - Each agent has a running **balance of To Pay money collected but not yet remitted**.
-   - A remittance is recorded against the agent collections it settles, and must add up to exactly what they owe for them (collected − service charge). A remittance entered by mistake can be cancelled; its collections become due again. A payment can be cancelled (with a reason) only while it is not part of a remittance.
+   - A remittance is recorded against the agent collections it settles, and normally must add up to exactly what they owe for them (collected − service charge). Sometimes an agent sends only part: someone with the **Agent part payments** permission can accept less, with a note; it settles the oldest bilties first and the rest stays on the agent's balance. A remittance entered by mistake can be cancelled; its collections become due again. A payment can be cancelled (with a reason) only while it is not part of a remittance.
    - Payments can also be recorded before delivery (e.g. paid at the office), but never more than is still due on the bilty.
 5. Bilty is **delivered** and closed. Before delivery the agent or office marks it **ready for collection** (station delivery) or **out for delivery** (door); a failed door delivery comes back to the agent. Delivering a bilty that is still with the agent takes it through the right step automatically.
 6. **A To Pay bilty can only be delivered once fully paid.** Only someone with full access to deliveries (the office, never an agent) can deliver it with money still due, and must say why; it is marked on the bilty and stays on the "To Pay due" list.
@@ -232,6 +232,7 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 | Bilties | see, print | create, edit | cancel |
 | Loads | see, print manifest | create, add bilties, update status, e-way updates | cancel a load |
 | Deliveries and To Pay | see | deliver, record collections | deliver without OTP, record remittances |
+| Agent part payments | | | accept less from an agent than the ticked bilties add up to |
 | Parties | see | add, edit | delete, credit (TBB) terms |
 | Rates | see, rate lookup | add, edit | import, delete |
 | Masters (stations, agents, leaseholders) | see | add, edit | delete |

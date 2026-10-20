@@ -6,6 +6,7 @@ import {
   PAYMENT_MODE_LABELS,
   PAYMENT_MODES,
   paiseToRupeesInput,
+  rupeesToPaise,
 } from '@railivo/shared';
 import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton } from '@/components/form';
@@ -13,22 +14,54 @@ import type { FormState } from '@/lib/forms';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
 
-/** Tick the collections the agent's money covers; the amount follows the ticks. */
+function remaining(c: CollectionDto) {
+  return c.agentDuePaise - c.remittedPaise;
+}
+
+function typedPaise(value: string): number | null {
+  const cleaned = value.replace(/[₹,\s]/g, '');
+  if (!cleaned) return null;
+  try {
+    return rupeesToPaise(cleaned);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tick the collections the agent's money covers; the amount follows the ticks. With the
+ * part-payment permission a smaller amount can be entered: it settles the oldest first.
+ */
 export function RemittanceForm({
   action,
   collections,
+  canPart,
 }: {
   action: (prev: FormState, form: FormData) => Promise<FormState>;
   collections: CollectionDto[];
+  /** agentPartPayments:FULL */
+  canPart: boolean;
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
   const [ticked, setTicked] = useState(() => new Set(collections.map((c) => c.id)));
   const total = collections
     .filter((c) => ticked.has(c.id))
-    .reduce((sum, c) => sum + c.agentDuePaise, 0);
+    .reduce((sum, c) => sum + remaining(c), 0);
+  const [amount, setAmount] = useState(paiseToRupeesInput(total));
+  const typed = typedPaise(amount);
+  const part = typed !== null && typed > 0 && typed < total;
+
+  const toggle = (id: string) => {
+    const next = new Set(ticked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setTicked(next);
+    const sum = collections.filter((c) => next.has(c.id)).reduce((s, c) => s + remaining(c), 0);
+    setAmount(paiseToRupeesInput(sum));
+  };
 
   return (
-    <form key={collections.map((c) => c.id).join()} action={formAction} className="mt-3 space-y-4">
+    <form action={formAction} className="mt-3 space-y-4">
       <FormAlert state={state} />
       <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
         {collections.map((c) => (
@@ -41,14 +74,7 @@ export function RemittanceForm({
               name="collectionId"
               value={c.id}
               checked={ticked.has(c.id)}
-              onChange={() =>
-                setTicked((cur) => {
-                  const next = new Set(cur);
-                  if (next.has(c.id)) next.delete(c.id);
-                  else next.add(c.id);
-                  return next;
-                })
-              }
+              onChange={() => toggle(c.id)}
               aria-label={c.biltyNumber}
               className="h-4 w-4"
             />
@@ -57,9 +83,10 @@ export function RemittanceForm({
               <span className="ml-2 text-slate-500">
                 {c.receivedOn} · collected {formatInr(c.amountPaise)}
                 {c.serviceChargePaise ? ` − charge ${formatInr(c.serviceChargePaise)}` : ''}
+                {c.remittedPaise ? ` · ${formatInr(c.remittedPaise)} already sent` : ''}
               </span>
             </span>
-            <span className="tabular-nums font-medium">{formatInr(c.agentDuePaise)}</span>
+            <span className="font-medium tabular-nums">{formatInr(remaining(c))}</span>
           </label>
         ))}
       </div>
@@ -73,8 +100,8 @@ export function RemittanceForm({
             id="amount"
             name="amount"
             inputMode="decimal"
-            key={total}
-            defaultValue={paiseToRupeesInput(total)}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
             className={inputClass}
           />
           {state.fieldErrors?.amountPaise ? (
@@ -114,13 +141,22 @@ export function RemittanceForm({
           />
         </div>
       </div>
-      <input
-        name="note"
-        placeholder="Note (optional)"
-        aria-label="Note"
-        maxLength={300}
-        className={inputClass}
-      />
+
+      {part ? (
+        <p
+          className={`rounded-md px-3 py-2 text-sm ${canPart ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'}`}
+        >
+          {canPart
+            ? `Part payment: ${formatInr(typed ?? 0)} of ${formatInr(total)}. It settles the oldest bilties first; ${formatInr(total - (typed ?? 0))} stays on the agent's balance. Say why in the note.`
+            : `This is less than the ticked ${formatInr(total)}. Accepting part payments needs the "Agent part payments" permission; tick only the bilties this money covers instead.`}
+        </p>
+      ) : null}
+      <div>
+        <label htmlFor="note" className="block text-sm font-medium text-slate-700">
+          Note{part ? <span className="text-red-600"> *</span> : null}
+        </label>
+        <input id="note" name="note" maxLength={300} required={part} className={inputClass} />
+      </div>
       <SubmitButton pendingText="Saving…">Record money received</SubmitButton>
     </form>
   );

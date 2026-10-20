@@ -93,15 +93,16 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
                   {c.collectedBy === 'AGENT'
                     ? `Agent ${c.agent?.name ?? ''}`
                     : COLLECTED_BY_LABELS.OFFICE}
-                  {c.serviceChargePaise ? (
+                  {c.collectedBy === 'AGENT' ? (
                     <span className="block text-xs text-slate-500">
-                      Service charge {formatInr(c.serviceChargePaise)} · owes{' '}
-                      {formatInr(c.agentDuePaise)}
-                      {c.remittanceId ? ' · sent' : ' · not sent yet'}
-                    </span>
-                  ) : c.collectedBy === 'AGENT' ? (
-                    <span className="block text-xs text-slate-500">
-                      {c.remittanceId ? 'Sent to office' : 'Not sent yet'}
+                      {c.serviceChargePaise
+                        ? `Service charge ${formatInr(c.serviceChargePaise)} · owes ${formatInr(c.agentDuePaise)} · `
+                        : ''}
+                      {c.remittedPaise >= c.agentDuePaise
+                        ? 'sent to office'
+                        : c.remittedPaise > 0
+                          ? `${formatInr(c.remittedPaise)} sent, ${formatInr(c.agentDuePaise - c.remittedPaise)} to come`
+                          : 'not sent yet'}
                     </span>
                   ) : null}
                 </td>
@@ -115,7 +116,7 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
                 <td className="py-1.5 text-right">
                   {c.cancelledAt ? (
                     <span className="text-xs no-underline">Cancelled: {c.cancelReason}</span>
-                  ) : canFull && !c.remittanceId ? (
+                  ) : canFull && c.remittedPaise === 0 ? (
                     <CancelPaymentButton
                       action={cancelCollectionAction.bind(null, bilty.id, c.id)}
                     />

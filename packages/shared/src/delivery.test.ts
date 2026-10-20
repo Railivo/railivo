@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   agentDuePaise,
+  allocateRemittance,
   collectionInputSchema,
   deliveryProblems,
   outstandingPaise,
@@ -116,5 +117,31 @@ describe('money', () => {
       collectionInputSchema.parse({ ...c, collectedBy: 'AGENT', serviceChargePaise: 200 })
         .serviceChargePaise,
     ).toBe(200);
+  });
+});
+
+describe('allocateRemittance', () => {
+  const cs = [
+    { id: 'b', receivedOn: '2026-10-12', remainingPaise: 5000 },
+    { id: 'a', receivedOn: '2026-10-10', remainingPaise: 3000 },
+    { id: 'c', receivedOn: '2026-10-15', remainingPaise: 2000 },
+  ];
+
+  it('settles everything when the full amount comes in', () => {
+    expect(allocateRemittance(10000, cs)).toEqual({
+      duePaise: 10000,
+      allocations: [
+        { collectionId: 'a', amountPaise: 3000 },
+        { collectionId: 'b', amountPaise: 5000 },
+        { collectionId: 'c', amountPaise: 2000 },
+      ],
+    });
+  });
+
+  it('settles the oldest first on a part payment', () => {
+    expect(allocateRemittance(4000, cs).allocations).toEqual([
+      { collectionId: 'a', amountPaise: 3000 },
+      { collectionId: 'b', amountPaise: 1000 },
+    ]);
   });
 });

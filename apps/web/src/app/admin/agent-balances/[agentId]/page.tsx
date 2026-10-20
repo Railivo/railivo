@@ -18,12 +18,13 @@ export default async function AgentStatementPage({
   params: Promise<{ agentId: string }>;
 }) {
   const { agentId } = await params;
-  const [s, canRecord] = await Promise.all([
+  const [s, canRecord, canPart] = await Promise.all([
     adminFetch<AgentStatement>(`/agent-balances/${agentId}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
     }),
     userCan('deliveries', 'FULL'),
+    userCan('agentPartPayments', 'FULL'),
   ]);
   const b = s.balance;
 
@@ -48,13 +49,14 @@ export default async function AgentStatementPage({
           <RemittanceForm
             action={remittanceAction.bind(null, agentId)}
             collections={s.unremitted}
+            canPart={canPart}
           />
         ) : (
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
             {s.unremitted.map((c) => (
               <li key={c.id} className="flex justify-between py-1.5">
                 <span className="font-mono text-xs">{c.biltyNumber}</span>
-                <span className="tabular-nums">{formatInr(c.agentDuePaise)}</span>
+                <span className="tabular-nums">{formatInr(c.agentDuePaise - c.remittedPaise)}</span>
               </li>
             ))}
           </ul>

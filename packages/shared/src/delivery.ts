@@ -181,6 +181,30 @@ export function agentDuePaise(c: {
   return c.collectedBy === 'AGENT' ? c.amountPaise - c.serviceChargePaise : 0;
 }
 
+/**
+ * Spreads money from an agent over their collections, oldest first. A full payment settles
+ * each one completely; a part payment (allowed with the agentPartPayments permission) leaves
+ * the last ones partly or wholly unsettled.
+ */
+export function allocateRemittance(
+  amountPaise: number,
+  collections: { id: string; receivedOn: string; remainingPaise: number }[],
+): { allocations: { collectionId: string; amountPaise: number }[]; duePaise: number } {
+  const ordered = [...collections].sort(
+    (x, y) => x.receivedOn.localeCompare(y.receivedOn) || x.id.localeCompare(y.id),
+  );
+  const duePaise = ordered.reduce((sum, c) => sum + c.remainingPaise, 0);
+  const allocations: { collectionId: string; amountPaise: number }[] = [];
+  let left = Math.min(amountPaise, duePaise);
+  for (const c of ordered) {
+    if (left <= 0) break;
+    const take = Math.min(left, c.remainingPaise);
+    if (take > 0) allocations.push({ collectionId: c.id, amountPaise: take });
+    left -= take;
+  }
+  return { allocations, duePaise };
+}
+
 /* ---------- Shapes returned by the API ---------- */
 
 export interface CollectionDto {
@@ -194,7 +218,8 @@ export interface CollectionDto {
   agent: { id: string; name: string } | null;
   serviceChargePaise: number;
   agentDuePaise: number;
-  remittanceId: string | null;
+  /** How much of agentDuePaise remittances have settled so far. */
+  remittedPaise: number;
   receivedOn: string;
   note: string | null;
   createdByName: string | null;

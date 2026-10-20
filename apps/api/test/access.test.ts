@@ -321,3 +321,24 @@ describe('branch limits', () => {
     expect((await give([rjt])).status).toBe(201);
   });
 });
+
+describe('new permission areas', () => {
+  it('gives standard roles saved before an area existed that role’s default for it', async () => {
+    const role = await prisma.accessRole.findUniqueOrThrow({ where: { id: roles.ADMIN } });
+    const { agentPartPayments: _dropped, ...older } = role.permissions as Record<string, string>;
+    await prisma.accessRole.update({ where: { id: roles.ADMIN }, data: { permissions: older } });
+    const ops = await prisma.accessRole.findUniqueOrThrow({ where: { id: roles.OPS } });
+    await prisma.accessRole.update({
+      where: { id: roles.OPS },
+      data: { permissions: { ...(ops.permissions as Record<string, string>), bilties: 'VIEW' } },
+    });
+
+    const list = (await admin.get('/roles')).body as {
+      builtInKey: string;
+      permissions: Record<string, string>;
+    }[];
+    expect(list.find((r) => r.builtInKey === 'ADMIN')?.permissions.agentPartPayments).toBe('FULL');
+    // Areas a company has already set are left alone.
+    expect(list.find((r) => r.builtInKey === 'OPS')?.permissions.bilties).toBe('VIEW');
+  });
+});

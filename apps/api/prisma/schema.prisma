@@ -768,7 +768,8 @@ model Collection {
   serviceChargePaise Int         @default(0)
   /// What the agent owes for this collection: amount − service charge. 0 for the office.
   agentDuePaise      Int         @default(0)
-  remittanceId       String?     @db.Uuid
+  /// How much of agentDuePaise has been settled by remittances (not cancelled).
+  remittedPaise      Int         @default(0)
   receivedOn         DateTime    @db.Date
   note               String?
   createdById        String?     @db.Uuid
@@ -777,13 +778,13 @@ model Collection {
   cancelledAt        DateTime?
   cancelReason       String?
 
-  tenant     Tenant      @relation(fields: [tenantId], references: [id])
-  bilty      Bilty       @relation(fields: [biltyId], references: [id])
-  agent      Agent?      @relation(fields: [agentId], references: [id])
-  remittance Remittance? @relation(fields: [remittanceId], references: [id])
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id])
+  bilty       Bilty                  @relation(fields: [biltyId], references: [id])
+  agent       Agent?                 @relation(fields: [agentId], references: [id])
+  allocations RemittanceAllocation[]
 
   @@index([tenantId, receivedOn])
-  @@index([tenantId, agentId, remittanceId])
+  @@index([tenantId, agentId])
   @@index([biltyId])
 }
 
@@ -803,9 +804,24 @@ model Remittance {
   cancelledAt   DateTime?
   cancelReason  String?
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id])
-  agent       Agent        @relation(fields: [agentId], references: [id])
-  collections Collection[]
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id])
+  agent       Agent                  @relation(fields: [agentId], references: [id])
+  allocations RemittanceAllocation[]
 
   @@index([tenantId, agentId, receivedOn])
+}
+
+/// How much of a remittance settled each agent collection. A part payment settles some
+/// collections only partly.
+model RemittanceAllocation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  remittanceId String @db.Uuid
+  collectionId String @db.Uuid
+  amountPaise  Int
+
+  remittance Remittance @relation(fields: [remittanceId], references: [id])
+  collection Collection @relation(fields: [collectionId], references: [id])
+
+  @@index([collectionId])
+  @@index([remittanceId])
 }
