@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Add party' };
 export default function NewPartyPage() {
   return (
     <>
-      <PageHeader title="Add party" back={{ href: '/admin/parties', label: 'Parties' }} />
+      <PageHeader title="Add customer" back={{ href: '/admin/parties', label: 'Customers' }} />
       <PartyForm />
     </>
   );

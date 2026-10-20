@@ -1,6 +1,14 @@
 'use server';
 
-import { type BiltyDto, biltyCancelSchema, biltyInputSchema, type RateDto } from '@railivo/shared';
+import {
+  type BiltyDto,
+  biltyCancelSchema,
+  biltyInputSchema,
+  type RateDto,
+  type StationDto,
+  type StationRef,
+  stationInputSchema,
+} from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminFetch, adminSend } from '@/lib/admin';
 import { errorState, type FormState, zodFieldErrors } from '@/lib/forms';
@@ -60,4 +68,24 @@ export async function cancelBiltyAction(
     return errorState(error);
   }
   redirect(`/admin/bilties/${id}`);
+}
+
+/**
+ * Adds a station typed on the bilty form to the station master (needs edit access to
+ * stations), so the bilty can use it straight away.
+ */
+export async function quickAddStationAction(input: {
+  code: string;
+  name: string;
+  cityName: string;
+}): Promise<{ station?: StationRef; error?: string; fieldErrors?: Record<string, string> }> {
+  const parsed = stationInputSchema.safeParse({ ...input, isActive: true });
+  if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
+  try {
+    const s = await adminSend<StationDto>('/stations', 'POST', parsed.data);
+    return { station: { id: s.id, code: s.code, name: s.name, city: s.city } };
+  } catch (error) {
+    const state = errorState(error);
+    return { error: state.error, fieldErrors: state.fieldErrors };
+  }
 }

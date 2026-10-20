@@ -36,10 +36,11 @@ import {
   useTransition,
 } from 'react';
 import { FormAlert, SubmitButton } from '@/components/form';
+import { type NewStation, StationCombobox } from '@/components/station-combobox';
 import { buttonClass, Card } from '@/components/ui';
 import { gramsToKgInput, readKg, readRupees } from '@/lib/amounts';
 import type { FormState } from '@/lib/forms';
-import { railRateAction, saveBiltyAction } from './actions';
+import { quickAddStationAction, railRateAction, saveBiltyAction } from './actions';
 
 /* ---------- small building blocks ---------- */
 
@@ -280,6 +281,8 @@ export interface BiltyFormProps {
   chargeTypes: ChargeTypeDto[];
   parties: PartyDto[];
   ewayThresholdPaise: number;
+  /** Can add a missing station to the master from the form (masters:EDIT). */
+  canAddStations: boolean;
 }
 
 export function BiltyForm({
@@ -290,7 +293,10 @@ export function BiltyForm({
   chargeTypes,
   parties,
   ewayThresholdPaise,
+  canAddStations,
 }: BiltyFormProps) {
+  // Stations added from this form join the list straight away.
+  const [stationList, setStationList] = useState(stations);
   const editing = Boolean(bilty);
   const enabledModes = modes.filter((m) => m.enabled || m.mode === bilty?.mode);
   const [state, action] = useActionState<FormState, FormData>(
@@ -551,12 +557,11 @@ export function BiltyForm({
     remarks,
   });
 
-  const stationOptions = stations.map((s) => (
-    <option key={s.id} value={s.id}>
-      {s.code} · {s.name}
-      {s.city !== s.name ? `, ${s.city}` : ''}
-    </option>
-  ));
+  const addStation = async (n: NewStation) => {
+    const result = await quickAddStationAction(n);
+    if (result.station) setStationList((list) => [...list, result.station as StationRef]);
+    return result;
+  };
   const activeChargeTypes = chargeTypes.filter((c) => c.isActive);
   const ewayNeeded =
     ewayThresholdPaise > 0 &&
@@ -619,28 +624,24 @@ export function BiltyForm({
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             {mode === 'RAIL' ? (
               <>
-                <Field label="From station" error={allErrors.originStationId}>
-                  <select
-                    value={originStationId}
-                    onChange={(e) => setOriginStationId(e.target.value)}
-                    required
-                    className={cls(allErrors.originStationId)}
-                  >
-                    <option value="">Choose…</option>
-                    {stationOptions}
-                  </select>
-                </Field>
-                <Field label="To station" error={allErrors.destinationStationId}>
-                  <select
-                    value={destinationStationId}
-                    onChange={(e) => setDestinationStationId(e.target.value)}
-                    required
-                    className={cls(allErrors.destinationStationId)}
-                  >
-                    <option value="">Choose…</option>
-                    {stationOptions}
-                  </select>
-                </Field>
+                <StationCombobox
+                  label="From station"
+                  stations={stationList}
+                  value={originStationId}
+                  onChange={setOriginStationId}
+                  error={allErrors.originStationId}
+                  canAdd={canAddStations}
+                  onAdd={addStation}
+                />
+                <StationCombobox
+                  label="To station"
+                  stations={stationList}
+                  value={destinationStationId}
+                  onChange={setDestinationStationId}
+                  error={allErrors.destinationStationId}
+                  canAdd={canAddStations}
+                  onAdd={addStation}
+                />
               </>
             ) : (
               <>
