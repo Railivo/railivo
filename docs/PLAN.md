@@ -1,8 +1,10 @@
 # Railivo: Product & Build Plan
 
-Status: **v5** · Last updated: 2026-10-19
+Status: **v6** · Last updated: 2026-10-20
 
 This is the single source of truth for what Railivo is, how it works, and the order we build it in. If something in the code disagrees with this document, one of them is wrong and we fix it. Changes to this plan are made here first, then in code.
+
+**What changed in v6** (from the owner's answers on 2026-10-20): Railivo is sold on subscription to freight forwarders, cargo and logistics companies, agents and anyone starting or running a logistics business, so **every module must be customisable from the admin screens**. New milestone **3F Customisation studio** (section 9d): custom fields with types, formulas and conditions; formula charges; workflow rules per status step; form, print and report builders. GST, money totals, bilty numbering and the core status sequence stay protected. Office tasks in 3E are built on **editable task rules**. The design system and two-level navigation (top sections, left page dock) are in decision 0012.
 
 **What changed in v5** (from the owner's answers on 2026-10-19): milestone 3 continues as **3C permissions** (editable roles with None / View / Edit / Full per area, per-user overrides, branch limits; new section 9b), then **3D delivery and money**, then **3E reports, dashboard and office tasks** (automatic and manual tasks, every report listed in new section 9c, all exportable to Excel).
 
@@ -28,6 +30,8 @@ How a Railivo tenant works, using Naad Logistics as the example: anyone in India
 There are no Railivo warehouses: **each railway station's parcel office acts as the warehouse**, and the agent who works that station keeps the goods safe. One city can have several stations (for example Kolkata: Howrah HWH, Shalimar SHM, Santragachi SRC, Sankrail yard).
 
 The same platform serves customers, businesses (courier, cargo and freight-forwarding companies), agents, leaseholders, drivers and Railivo staff. Later, partners can run it as their own brand (**white-label**).
+
+**Who buys Railivo (subscription):** freight forwarders like Naad, cargo and logistics companies, agents, and anyone starting a new logistics business or wanting to run an existing one properly. Each shapes Railivo to their own way of working from the admin screens (section 9d), without code changes. **For the general public** there is one simple online portal to book railway parcels, schedule pickups, and follow the parcel through pickup, rail and delivery, with drivers connected through the Partner app.
 
 ## 2. Why the last attempt failed, and how this plan prevents it
 
@@ -268,6 +272,18 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 | Margin | Freight earned against MR cost, per load and per route |
 | Control | Audit log (who did what, when); login history |
 
+## 9d. Customisation studio (milestone 3F)
+
+Everything a tenant may want to differ is set up in the admin screens, never in code. Super admins can do this for any tenant; tenant admins for their own company (permission: settings).
+
+- **Custom fields** on bilties, parties, loads, agents, stations, leaseholders and deliveries. Types: text, long text, number, money, weight, date, yes/no, dropdown (single or multiple), phone, email, and **formula** (calculated from other fields, e.g. `declared_value * 0.002`). Each field can be required, read-only, have a default, and be **shown or required only when a condition holds** (e.g. "mode is Air", "payment is TBB", "declared value over ₹50,000"). Fields can appear on forms, list columns, prints, filters and reports.
+- **Formula charges:** a charge type can be calculated, e.g. "Insurance = 0.2% of declared value, minimum ₹50", "Hamali = ₹5 × packages", "Door delivery = ₹100 if delivery is Door". Calculated charges are stored on the bilty when it is issued, like every other amount.
+- **Workflow rules per status step:** for each step of the status sequence, the fields that must be filled, a checklist to tick, who may do it (roles), and conditions (e.g. "Loaded needs the PWB number", "Delivered needs a photo at stations requiring proof"). Tenants can also add their own **sub-steps** inside a status (e.g. "Packed", "Weighed") without changing the core sequence.
+- **Task rules:** "when [event] and [condition], create a task for [role or person], due in [time], repeating [daily / weekly / monthly]". The built-in automatic tasks become editable rules (section 9c).
+- **Form, print and report builders:** show, hide, rename and reorder fields on forms; design the bilty and manifest prints (which sections, columns, copies, terms); build reports by choosing columns, filters and grouping, and save them.
+- **Protected (never customisable):** GST calculation, money totals and rounding, bilty numbering rules, the core status sequence and its allowed moves, tenant separation, audit logging. Custom rules add to these and can never override them, so tax invoices and accounts stay correct.
+- **Safety:** formulas run in a restricted calculator (numbers, fields, + − × ÷, min, max, round, if), never as code. Every change to fields, rules and layouts is audited, and a tenant can switch a rule off without deleting it.
+
 ## 10. Technical structure
 
 One repository (monorepo). TypeScript everywhere.
@@ -327,7 +343,8 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 3B | **Loads and tracking** | **Loads** with train number, leaseholder, agents and printable manifest; e-way bill update reminders; **status updates** by ops and agents (loaded → in transit → arrived → received); status history on each bilty; ops task lists; **public tracking page** (LR number + mobile) |
 | 3C | **Permissions** | Editable roles with None / View / Edit / Full per area; per-user overrides; branch limits; enforced in the API (section 9b) |
 | 3D | **Delivery and money** | **Delivery** with optional proof per station and office override; **To Pay collections** (customer direct or via agent, agent's service charge); remittances and agent balances; train-tracking provider chosen and connected (manual status until then) |
-| 3E | **Reports, dashboard and office tasks** | Dashboard; every report in section 9c with Excel/CSV export; automatic and manual tasks with assignment, due dates and repeats |
+| 3E | **Reports, dashboard and office tasks** | Every report in section 9c with Excel/CSV export (done); dashboard with live figures; office tasks: manual tasks with assignment, due dates and repeats, and automatic tasks from **editable task rules** |
+| 3F | **Customisation studio** | Custom fields with types, formulas and conditions; formula charges; workflow rules and sub-steps per status; form, print and report builders (section 9d) |
 | 4 | **Customer notifications** | WhatsApp at every step with SMS and voice-call fallback; editable templates (English, Hindi); **OTP-based delivery**; message log on each bilty. Needs the owner's WhatsApp Business verification, DLT registration and provider accounts |
 | 5 | **Go-live** | Paid hosting in India with daily backups and monitoring; security review; CA confirms GST; privacy policy and terms; staff training; **Naad issues real bilties on Railivo** |
 | 6 | **Online booking** | Customers get a quote from pincodes, book and pay on the website; the booking becomes a bilty |
