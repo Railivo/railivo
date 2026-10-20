@@ -22,6 +22,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Workflow,
 } from 'lucide-react';
 
 /**
@@ -48,6 +49,12 @@ export const SECTIONS: NavSection[] = [
     items: [
       { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
       { label: 'Tasks', href: '/admin/tasks', icon: ListChecks, need: [['tasks', 'VIEW']] },
+      {
+        label: 'Task rules',
+        href: '/admin/tasks/rules',
+        icon: Workflow,
+        need: [['tasks', 'FULL']],
+      },
     ],
   },
   {

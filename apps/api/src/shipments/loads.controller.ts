@@ -22,7 +22,6 @@ import {
   loadBiltiesSchema,
   loadInputSchema,
   markLoadedSchema,
-  type OpsTasks,
   receiveSchema,
   statusNoteSchema,
 } from '@railivo/shared';
@@ -163,12 +162,6 @@ export class LoadsController {
     @Body(new ZodValidationPipe(ewayUpdatedSchema)) body: { biltyIds: string[] },
   ): Promise<void> {
     await this.loads.markEwayUpdated(user, body.biltyIds);
-  }
-
-  @Get('tasks')
-  @Can('tasks:VIEW')
-  tasks(@CurrentUser() user: CurrentUserContext): Promise<OpsTasks> {
-    return this.loads.tasks(user.tenantId, user.branchIds);
   }
 }
 

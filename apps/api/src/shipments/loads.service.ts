@@ -10,7 +10,6 @@ import {
   type LoadInput,
   type LoadListItem,
   type LoadStatus,
-  type OpsTasks,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -38,7 +37,6 @@ function isoDate(d: Date | null) {
 }
 
 /** Statuses of bilties that are still moving on a load (for e-way reminders). */
-const MOVING = ['HANDED_TO_RAIL', 'IN_TRANSIT'] as const;
 
 @Injectable()
 export class LoadsService {
@@ -518,97 +516,6 @@ export class LoadsService {
     }
     return this.toDto(load);
   }
-
-  /* ---------- Ops task lists ---------- */
-
-  async tasks(tenantId: string, branchIds: readonly string[] = []): Promise<OpsTasks> {
-    const scope = branchScope(branchIds);
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const listInclude = {
-      bilties: {
-        where: { status: { not: 'CANCELLED' as const } },
-        select: { packages: true, chargeableWeightGrams: true },
-      },
-    };
-    const [needsTrain, staleOpen, eway, waiting, arrived] = await Promise.all([
-      this.prisma.load.findMany({
-        where: { tenantId, ...scope, status: 'LOADED', trainNumber: null },
-        include: listInclude,
-        orderBy: { loadedAt: 'asc' },
-      }),
-      this.prisma.load.findMany({
-        where: { tenantId, ...scope, status: 'OPEN', createdAt: { lt: dayAgo } },
-        include: listInclude,
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.bilty.findMany({
-        where: {
-          tenantId,
-          ...scope,
-          status: { in: [...MOVING] },
-          ewayBillNumber: { not: null },
-          ewayUpdatedAt: null,
-        },
-        select: {
-          id: true,
-          number: true,
-          ewayBillNumber: true,
-          load: { select: { id: true, number: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-        take: 200,
-      }),
-      this.prisma.bilty.findMany({
-        where: {
-          tenantId,
-          ...scope,
-          mode: 'RAIL',
-          status: 'LR_GENERATED',
-          loadId: null,
-          createdAt: { lt: dayAgo },
-        },
-        select: { id: true, number: true, biltyDate: true, destinationCity: true },
-        orderBy: { createdAt: 'asc' },
-        take: 200,
-      }),
-      this.prisma.bilty.findMany({
-        where: { tenantId, ...scope, status: 'ARRIVED_AT_DESTINATION' },
-        select: {
-          id: true,
-          number: true,
-          destinationCity: true,
-          load: { select: { arrivedAt: true } },
-        },
-        orderBy: { updatedAt: 'asc' },
-        take: 200,
-      }),
-    ]);
-    return {
-      needsTrainNumber: await this.toListItems(tenantId, needsTrain),
-      staleOpenLoads: await this.toListItems(tenantId, staleOpen),
-      ewayPending: eway.map((b) => ({
-        id: b.id,
-        number: b.number,
-        loadId: b.load?.id ?? '',
-        loadNumber: b.load?.number ?? '',
-        ewayBillNumber: b.ewayBillNumber as string,
-      })),
-      waitingForLoad: waiting.map((b) => ({
-        id: b.id,
-        number: b.number,
-        biltyDate: isoDate(b.biltyDate) as string,
-        destination: b.destinationCity,
-      })),
-      arrivedNotReceived: arrived.map((b) => ({
-        id: b.id,
-        number: b.number,
-        destination: b.destinationCity,
-        arrivedAt: b.load?.arrivedAt?.toISOString() ?? '',
-      })),
-    };
-  }
-
-  /* ---------- Helpers ---------- */
 
   private async departBilties(
     tx: Prisma.TransactionClient,
