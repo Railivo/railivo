@@ -15,6 +15,7 @@ export * from './permissions';
 export * from './rate-chart';
 export * from './reports';
 export * from './roles';
+export * from './share';
 export * from './statuses';
 export * from './tasks';
 export * from './users';

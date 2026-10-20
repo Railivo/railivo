@@ -4,6 +4,7 @@ import {
   LOAD_BOOKING_TYPE_LABELS,
   type LoadDto,
   PAYMENT_TYPE_LABELS,
+  type ShareLinkDto,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -11,6 +12,7 @@ import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
 import { CustomFieldValues } from '@/components/custom-field-values';
 import { LoadingChargesCard } from '@/components/loading-charges-card';
+import { SharePanel } from '@/components/share-panel';
 import { Card, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
@@ -133,6 +135,25 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
   const eligible =
     open && canEdit ? await adminFetch<EligibleBilty[]>(`/loads/${id}/eligible-bilties`) : [];
   const ewayPending = load.bilties.filter((b) => b.ewayBillNumber && !b.ewayUpdatedAt);
+  const links = await adminFetch<ShareLinkDto[]>(`/share-links?kind=LOAD&id=${id}`).catch(
+    () => [] as ShareLinkDto[],
+  );
+  const agents = [
+    load.destinationAgent
+      ? {
+          label: `agent at ${load.destinationStation?.code ?? 'destination'}`,
+          name: load.destinationAgent.name,
+          mobile: load.destinationAgent.phone,
+        }
+      : null,
+    load.originAgent
+      ? {
+          label: `agent at ${load.originStation.code}`,
+          name: load.originAgent.name,
+          mobile: load.originAgent.phone,
+        }
+      : null,
+  ].filter((a): a is NonNullable<typeof a> => !!a);
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -150,6 +171,20 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
         actions={
           <>
             <LoadStatusBadge status={load.status} />
+            {load.bilties.length && load.status !== 'CANCELLED' ? (
+              <SharePanel
+                kind="LOAD"
+                id={id}
+                title={`Load ${load.number}`}
+                message={`${load.number} · ${load.originStation.code} → ${load.destinationStation?.code ?? 'several'}${load.trainNumber ? ` · Train ${load.trainNumber}` : ''} · ${load.totals.bilties} bilties, ${load.totals.packages} pkgs
+Manifest and every LR:`}
+                recipients={agents}
+                links={links}
+                revalidate={`/admin/loads/${id}`}
+                buttonLabel="Send to agent"
+                primary
+              />
+            ) : null}
             {load.bilties.length ? (
               <LinkButton
                 href={`/print/load/${id}`}

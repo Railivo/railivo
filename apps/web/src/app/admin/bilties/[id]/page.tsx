@@ -9,6 +9,7 @@ import {
   formatInr,
   PAYMENT_TYPE_LABELS,
   SHIPMENT_STATUS_LABELS,
+  type ShareLinkDto,
   stateByCode,
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
@@ -16,6 +17,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomFieldValues } from '@/components/custom-field-values';
+import { SharePanel } from '@/components/share-panel';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
@@ -74,6 +76,9 @@ export default async function BiltyPage({
     adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
     customFieldsFor('BILTY'),
   ]);
+  const links = await adminFetch<ShareLinkDto[]>(`/share-links?kind=BILTY&id=${id}`).catch(
+    () => [] as ShareLinkDto[],
+  );
   const t = bilty.totals;
   const canEdit =
     can(user.permissions, 'bilties', 'EDIT') && BILTY_EDITABLE_STATUSES.includes(bilty.status);
@@ -105,6 +110,29 @@ export default async function BiltyPage({
               >
                 Print / PDF
               </LinkButton>
+            ) : null}
+            {bilty.status !== 'CANCELLED' ? (
+              <SharePanel
+                kind="BILTY"
+                id={id}
+                title={`Bilty ${bilty.number}`}
+                message={`${bilty.number} · ${bilty.originCity} → ${bilty.destinationCity} · ${bilty.packages} pkgs
+View, print or save the bilty:`}
+                recipients={[
+                  {
+                    label: 'consignor',
+                    name: bilty.consignor.name,
+                    mobile: bilty.consignor.mobile,
+                  },
+                  {
+                    label: 'consignee',
+                    name: bilty.consignee.name,
+                    mobile: bilty.consignee.mobile,
+                  },
+                ]}
+                links={links}
+                revalidate={`/admin/bilties/${id}`}
+              />
             ) : null}
             {canEdit && bilty.status !== 'CANCELLED' ? (
               <LinkButton
