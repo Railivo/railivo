@@ -21,5 +21,6 @@ export * from './reports';
 export * from './roles';
 export * from './share';
 export * from './statuses';
+export * from './stickers';
 export * from './tasks';
 export * from './users';

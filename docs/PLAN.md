@@ -217,6 +217,10 @@ Everything Naad's office does today in OnlineLR, done to a professional standard
 6. **Copy a bilty.** "New bilty like this" fills a new form from an earlier bilty: the parties, route, goods and rate, but no number, dates or money received.
 7. **Share.** Bilties can be shared by WhatsApp, by email, or as a PDF download. The link is a private one that expires, never a public address. **Send to agent:** from a load, one tap opens WhatsApp to the destination agent with a private link to the manifest and every bilty on it, and the load photos once photos exist (3H). This is how the office sends the agent a reference when the goods are dispatched.
 8. **Financial-year switch.** Every list and report opens on the current financial year and can switch to another.
+9. **Marking stickers.** One sticker per package ("3 / 10"), from the bilty page or for every bilty on a load. Each sticker has the destination code in large letters, the destination city, where it is from, the consignee, the bilty number and date, the mode, and a QR code (`RLV|<bilty no.>|3/10`) for scanning packages in the apps later. Stickers never show amounts.
+   - **Auto size:** the biggest stickers that fit all the packages on one A4 page: 1, 2, 4, 6, 8, 10, 12, 16 or 20 a page. There are at most 20 a page; more packages continue on further pages.
+   - **Other paper:** a fixed A4 grid to match pre-cut sticker sheets, or a 100 × 150 mm label printer (one label per package).
+   - **Used sheets:** "Start at sticker" leaves the first places empty, to use a sheet that is already partly used. Cut lines can be turned off.
 
 **3I-2 Customer documents**
 1. **GST invoice.**

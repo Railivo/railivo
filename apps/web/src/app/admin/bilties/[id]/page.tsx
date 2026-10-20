@@ -174,6 +174,16 @@ View, print or save the bilty:`}
                 Delivery slip
               </LinkButton>
             ) : null}
+            {bilty.status !== 'CANCELLED' ? (
+              <LinkButton
+                href={`/print/stickers/bilty/${id}`}
+                target="_blank"
+                variant="secondary"
+                hint={`Prints ${bilty.packages} marking sticker${bilty.packages === 1 ? '' : 's'}, one per package (“3 of ${bilty.packages}”), sized to fit A4 sticker paper or a label printer. No amounts are printed.`}
+              >
+                Stickers
+              </LinkButton>
+            ) : null}
             {can(user.permissions, 'bilties', 'EDIT') ? (
               <LinkButton
                 href={`/admin/bilties/new?from=${id}`}
