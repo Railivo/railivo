@@ -1,4 +1,4 @@
-import { financialYear, invoiceStatusFor } from '@railivo/shared';
+import { financialYear, invoiceStatusFor, noteEffectPaise } from '@railivo/shared';
 import type { Prisma } from '../generated/prisma/client';
 
 type Db = Prisma.TransactionClient;
@@ -28,13 +28,26 @@ export async function invoiceDue(tx: Db, invoiceId: string) {
   return bilties.reduce((s, b) => s + Math.max(0, b.balancePaise - b.collectedPaise), 0);
 }
 
-/** Works out a bill's status again after money was received or a payment cancelled. */
+/**
+ * Credit (−) and debit (+) notes made on a bill's bilties after it was issued. Notes made before
+ * are already in what was billed.
+ */
+export async function invoiceNotesPaise(tx: Db, invoiceId: string) {
+  const notes = await tx.biltyNote.findMany({
+    where: { invoiceId, cancelledAt: null },
+    select: { kind: true, totalPaise: true },
+  });
+  return notes.reduce((s, n) => s + noteEffectPaise(n.kind, n.totalPaise), 0);
+}
+
+/** Works out a bill's status again after money was received, a payment cancelled or a note made. */
 export async function refreshInvoiceStatus(tx: Db, invoiceId: string | null | undefined) {
   if (!invoiceId) return;
   const invoice = await tx.invoice.findUnique({ where: { id: invoiceId } });
   if (!invoice || invoice.status === 'CANCELLED') return;
   const due = await invoiceDue(tx, invoiceId);
-  const status = invoiceStatusFor(invoice.billedPaise, invoice.billedPaise - due);
+  const payable = invoice.billedPaise + (await invoiceNotesPaise(tx, invoiceId));
+  const status = invoiceStatusFor(payable, payable - due);
   if (status !== invoice.status)
     await tx.invoice.update({ where: { id: invoiceId }, data: { status } });
 }

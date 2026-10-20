@@ -8,6 +8,7 @@ import {
   ClipboardList,
   ClipboardPenLine,
   Contact,
+  FilePenLine,
   FileText,
   HandCoins,
   Handshake,
@@ -144,6 +145,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'GST bills to customers for one or more bilties (TBB, Paid or To Pay), payments and what is overdue',
         href: '/admin/invoices',
         icon: ReceiptText,
+        need: [['deliveries', 'VIEW']],
+      },
+      {
+        label: 'Notes',
+        hint: 'Credit and debit notes: corrections to what a customer owes on a bilty, with GST',
+        href: '/admin/notes',
+        icon: FilePenLine,
         need: [['deliveries', 'VIEW']],
       },
       {

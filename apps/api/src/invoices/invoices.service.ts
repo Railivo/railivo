@@ -16,7 +16,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { invoiceDue, nextReceiptNumber, refreshInvoiceStatus } from './billing';
+import { invoiceDue, invoiceNotesPaise, nextReceiptNumber, refreshInvoiceStatus } from './billing';
 
 type Db = Prisma.TransactionClient;
 
@@ -264,6 +264,10 @@ export class InvoicesService {
         orderBy: { createdAt: 'asc' },
       }),
     ]);
+    const notesPaise =
+      inv.status === 'CANCELLED'
+        ? 0
+        : await invoiceNotesPaise(this.prisma as unknown as Db, inv.id);
     const lines = inv.lines
       .map((l) => {
         const b = bilties.find((x) => x.id === l.biltyId);
@@ -334,7 +338,8 @@ export class InvoicesService {
         grandTotalPaise: inv.grandTotalPaise,
         advancePaise: inv.advancePaise,
         billedPaise: inv.billedPaise,
-        receivedPaise: inv.billedPaise - due,
+        notesPaise,
+        receivedPaise: inv.billedPaise + notesPaise - due,
         duePaise: due,
       },
       createdAt: inv.createdAt.toISOString(),

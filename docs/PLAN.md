@@ -232,7 +232,14 @@ Everything Naad's office does today in OnlineLR, done to a professional standard
    - Ways to send: print, PDF, WhatsApp or email.
    - Status: draft, sent, accepted, declined, or expired once the validity date has passed. Accepted and declined quotations can't be edited; an expired one can't be accepted.
    - **Create bilty from quotation** (accepted quotations only) fills in the branch, mode, route, customer as consignor and the agreed rate. The API uses the quoted rate instead of the rate master while the bilty keeps the quoted route and rate basis and its date is within the validity. An edit keeps the agreed rate. The bilty links to its quotation, and the quotation counts its bilties.
-5. **Credit and debit notes** against a bilty or a bill, with a reason and the GST effect. They are numbered and adjust the customer's ledger. A CA confirms the GST treatment.
+5. **Credit and debit notes** against a bilty, with a reason and the GST effect. A CA confirms the GST treatment.
+   - A credit note lowers what the billed party owes (overcharged, discount, short delivery). A debit note raises it (undercharged, charges after booking).
+   - Numbered per branch, financial year and kind: `NL/RJT/CN/26-27/0001` and `NL/RJT/DN/26-27/0001`. Printed on A4.
+   - GST is worked out at the bilty's rate, with its supplier state and place of supply.
+   - The bilty stays as issued. The note changes what is still to be paid on it, so To Pay collection, dues, reports and the bill it is on all follow. A bill shows the notes made since it was issued.
+   - Credit notes can't add up to more than the bilty's total plus its debit notes.
+   - A bilty with active notes can't be edited or cancelled. Cancelling a note (full money access) undoes it and keeps the number, marked cancelled.
+   - The customer's ledger comes with the accounts book (3I-3).
 
 **3I-3 Accounts book and Tally export**
 1. **Ledgers:**
@@ -451,7 +458,7 @@ Each milestone is usable on its own. **Naad starts real operations on Railivo af
 | 9 | **Business clients and settlements** | Company accounts, credit limits, bulk upload, TBB invoicing on each customer's cycle, booking API; agent and driver earnings, payouts and statements (agents pay leaseholders; MRs tracked); margin reports |
 | 10 | **White-label** | The platform super admin creates and manages tenants (logistics companies that buy Railivo); each gets its own brand, domain, settings, rates and customers; branded app builds; subscriptions |
 
-Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). 3G hubs, dispatches, loading charges and statements (2026-10-21). 3I-1 bilty extras: goods lines with HSN, round-off, TDS, hidden amounts, copy, demurrage, FY switch (2026-10-21). Share links and "send to agent" (2026-10-21, decision 0017). 3I-2 money receipts, delivery slips, bills to credit customers and quotations (2026-10-21). Next (v8): 3I-2 credit/debit notes, 3H photos and POD, 3I-3 accounts book, then 3F-2 formula charges, workflow rules and the builders. The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
+Done: milestones 0, 1 and 2A (2026-10-18); 3A staff and agent logins, 3B loads and tracking, 3C permissions (2026-10-19); 3D delivery and money, 3E reports, dashboard and office tasks (2026-10-20; train-tracking provider still to choose). 3F-1 custom fields (2026-10-20). 3G hubs, dispatches, loading charges and statements (2026-10-21). 3I-1 bilty extras: goods lines with HSN, round-off, TDS, hidden amounts, copy, demurrage, FY switch (2026-10-21). Share links and "send to agent" (2026-10-21, decision 0017). 3I-2 money receipts, delivery slips, bills for any customer, quotations, and credit and debit notes (2026-10-21). Next (v8): 3H photos and POD, 3I-3 accounts book, then 3F-2 formula charges, workflow rules and the builders. The order after 2A was changed on 2026-10-19 so Naad can run its daily rail operations on Railivo before online booking (v4).
 
 ## 13. Compliance checklist (confirm with CA / lawyer before launch)
 

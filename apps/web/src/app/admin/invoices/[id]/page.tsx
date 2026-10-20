@@ -149,6 +149,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <Row label="Billed">
                 <strong>{formatInr(t.billedPaise)}</strong>
               </Row>
+              {t.notesPaise ? (
+                <Row label="Credit and debit notes since">
+                  {t.notesPaise < 0 ? '− ' : '+ '}
+                  {formatInr(Math.abs(t.notesPaise))}
+                </Row>
+              ) : null}
             </dl>
           </Card>
         </section>

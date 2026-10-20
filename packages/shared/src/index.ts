@@ -11,6 +11,7 @@ export * from './loading-charges';
 export * from './loads';
 export * from './masters';
 export * from './money';
+export * from './notes';
 export * from './numbering';
 export * from './permissions';
 export * from './quotations';

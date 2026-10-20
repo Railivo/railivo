@@ -270,6 +270,7 @@ export class BiltiesService {
         if (!BILTY_EDITABLE_STATUSES.includes(before.status)) {
           throw new BadRequestException('This bilty can no longer be edited');
         }
+        await this.assertNoNotes(tx, before.id, 'edited');
         if (
           before.branchId !== input.branchId ||
           before.mode !== input.mode ||
@@ -314,12 +315,23 @@ export class BiltiesService {
     );
   }
 
+  /** Notes are issued against the bilty's numbers, so they must go before the bilty changes. */
+  private async assertNoNotes(tx: Prisma.TransactionClient, biltyId: string, action: string) {
+    const notes = await tx.biltyNote.count({ where: { biltyId, cancelledAt: null } });
+    if (notes) {
+      throw new BadRequestException(
+        `This bilty has credit or debit notes, so it can't be ${action}. Cancel the notes first.`,
+      );
+    }
+  }
+
   async cancel(user: CurrentUserContext, id: string, reason: string): Promise<BiltyDto> {
     return this.prisma.$transaction(async (tx) => {
       const bilty = await tx.bilty.findFirst({
         where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
       });
       if (!bilty) throw new NotFoundException('Bilty not found');
+      await this.assertNoNotes(tx, bilty.id, 'cancelled');
       if (bilty.hubDispatchId && !bilty.loadId) {
         throw new BadRequestException(
           'This bilty is on a hub dispatch. Take it off the dispatch first, then cancel it.',
@@ -725,7 +737,8 @@ export class BiltiesService {
         roundOffPaise: b.roundOffPaise,
         grandTotalPaise: b.grandTotalPaise,
         advancePaise: b.advancePaise,
-        balancePaise: b.balancePaise,
+        // As issued; credit and debit notes are added in outstandingPaise.
+        balancePaise: b.balancePaise - b.notesPaise,
       },
       cancelledAt: b.cancelledAt?.toISOString() ?? null,
       cancelReason: b.cancelReason,
@@ -747,6 +760,7 @@ export class BiltiesService {
       collectedPaise: b.collectedPaise,
       customFields: storedValues(b.customFields),
       outstandingPaise: outstandingPaise(b),
+      notesPaise: b.notesPaise,
       delivery: {
         deliveredAt: b.deliveredAt?.toISOString() ?? null,
         receiverName: b.receiverName,

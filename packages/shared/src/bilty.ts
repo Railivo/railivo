@@ -658,6 +658,8 @@ export interface BiltyDto {
   customFields: StoredCustomValues;
   /** Balance still to be collected. */
   outstandingPaise: number;
+  /** Net of active credit (−) and debit (+) notes; the outstanding amount includes it. */
+  notesPaise: number;
   delivery: DeliveryInfo;
   warnings: string[];
 }

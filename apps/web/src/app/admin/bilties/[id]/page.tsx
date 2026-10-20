@@ -7,6 +7,7 @@ import {
   DELIVERY_TYPE_LABELS,
   formatGstRate,
   formatInr,
+  type NoteListItem,
   PAYMENT_TYPE_LABELS,
   SHIPMENT_STATUS_LABELS,
   type ShareLinkDto,
@@ -76,14 +77,26 @@ export default async function BiltyPage({
     adminFetch<BiltyEventDto[]>(`/bilties/${id}/events`).catch(() => [] as BiltyEventDto[]),
     customFieldsFor('BILTY'),
   ]);
-  const links = await adminFetch<ShareLinkDto[]>(`/share-links?kind=BILTY&id=${id}`).catch(
-    () => [] as ShareLinkDto[],
-  );
+  const [links, notes] = await Promise.all([
+    adminFetch<ShareLinkDto[]>(`/share-links?kind=BILTY&id=${id}`).catch(
+      () => [] as ShareLinkDto[],
+    ),
+    can(user.permissions, 'deliveries', 'VIEW')
+      ? adminFetch<NoteListItem[]>(`/notes?biltyId=${id}`).catch(() => [] as NoteListItem[])
+      : Promise.resolve([] as NoteListItem[]),
+  ]);
   const t = bilty.totals;
+  // A bilty's numbers are fixed while credit or debit notes stand against them.
+  const hasNotes = notes.some((n) => !n.cancelled);
   const canEdit =
-    can(user.permissions, 'bilties', 'EDIT') && BILTY_EDITABLE_STATUSES.includes(bilty.status);
+    can(user.permissions, 'bilties', 'EDIT') &&
+    BILTY_EDITABLE_STATUSES.includes(bilty.status) &&
+    !hasNotes;
   const canCancel =
-    can(user.permissions, 'bilties', 'FULL') && canTransition(bilty.status, 'CANCELLED');
+    can(user.permissions, 'bilties', 'FULL') &&
+    canTransition(bilty.status, 'CANCELLED') &&
+    !hasNotes;
+  const canNote = can(user.permissions, 'deliveries', 'EDIT') && bilty.status !== 'CANCELLED';
   const half = formatGstRate(bilty.gstRateBps / 2);
 
   return (
@@ -322,6 +335,17 @@ View, print or save the bilty:`}
             <Row label="Balance">
               <strong>{formatInr(t.balancePaise)}</strong>
             </Row>
+            {bilty.notesPaise ? (
+              <>
+                <Row label="Credit and debit notes">
+                  {bilty.notesPaise < 0 ? '− ' : '+ '}
+                  {formatInr(Math.abs(bilty.notesPaise))}
+                </Row>
+                <Row label="To be paid after notes">
+                  <strong>{formatInr(t.balancePaise + bilty.notesPaise)}</strong>
+                </Row>
+              </>
+            ) : null}
           </dl>
           <p className="mt-2 text-xs text-slate-500">
             Place of supply: {stateByCode(t.placeOfSupply)?.name ?? t.placeOfSupply}. Issued under
@@ -366,6 +390,55 @@ View, print or save the bilty:`}
       <CustomFieldValues defs={fields} values={bilty.customFields} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
+
+      {notes.length || canNote ? (
+        <Card className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Credit and debit notes
+            </p>
+            {canNote ? (
+              <LinkButton
+                href={`/admin/notes/new?bilty=${id}`}
+                variant="secondary"
+                hint="Corrects what the customer owes on this bilty after it was issued (overcharged, discount, extra charges), with GST and its own number. The bilty itself stays as issued."
+              >
+                Credit / debit note
+              </LinkButton>
+            ) : null}
+          </div>
+          {notes.length ? (
+            <ul className="mt-3 divide-y divide-slate-100 text-sm">
+              {notes.map((n) => (
+                <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    <Link
+                      href={`/admin/notes/${n.id}`}
+                      className="font-mono text-xs font-semibold text-brand-700 hover:underline"
+                    >
+                      {n.number}
+                    </Link>{' '}
+                    <span className="text-slate-600">{n.reason}</span>
+                  </span>
+                  <span
+                    className={`tabular-nums ${n.cancelled ? 'text-slate-400 line-through' : 'font-medium'}`}
+                  >
+                    {n.kind === 'CREDIT' ? '− ' : '+ '}
+                    {formatInr(n.totalPaise)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-slate-500">None.</p>
+          )}
+          {hasNotes && can(user.permissions, 'bilties', 'EDIT') ? (
+            <p className="mt-2 text-xs text-slate-500">
+              While notes stand against this bilty it can't be edited or cancelled.
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
 
       <Card className="p-5">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">History</p>

@@ -11,6 +11,8 @@ import {
 import { LoadingChargesService } from '../hubs/loading-charges.service';
 import { InvoicesController } from '../invoices/invoices.controller';
 import { InvoicesService } from '../invoices/invoices.service';
+import { NotesController } from '../invoices/notes.controller';
+import { NotesService } from '../invoices/notes.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { QuotationsController } from '../quotations/quotations.controller';
@@ -47,6 +49,7 @@ import { BiltiesService } from './bilties.service';
     ShareLinksController,
     PublicShareController,
     InvoicesController,
+    NotesController,
     QuotationsController,
   ],
   providers: [
@@ -61,6 +64,7 @@ import { BiltiesService } from './bilties.service';
     LoadingChargesService,
     ShareService,
     InvoicesService,
+    NotesService,
     QuotationsService,
   ],
 })
