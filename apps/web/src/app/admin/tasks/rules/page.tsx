@@ -1,4 +1,10 @@
-import { formatInr, TASK_PRIORITY_LABELS, TASK_TRIGGERS, type TaskRuleDto } from '@railivo/shared';
+import {
+  formatInr,
+  TASK_PRIORITY_LABELS,
+  TASK_TRIGGER_KEYS,
+  TASK_TRIGGERS,
+  type TaskRuleDto,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Badge, LinkButton, PageHeader } from '@/components/ui';
@@ -24,7 +30,10 @@ function conditionsText(r: TaskRuleDto): string {
 }
 
 export default async function TaskRulesPage() {
-  const rules = await adminFetch<TaskRuleDto[]>('/task-rules');
+  const order = (r: TaskRuleDto) => TASK_TRIGGER_KEYS.indexOf(r.trigger);
+  const rules = (await adminFetch<TaskRuleDto[]>('/task-rules')).sort(
+    (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
+  );
   return (
     <div className="max-w-5xl">
       <PageHeader
@@ -48,8 +57,8 @@ export default async function TaskRulesPage() {
               {r.enabled ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>}
             </div>
             <p className="mt-2 text-sm text-slate-600">
-              <span className="font-semibold text-ink">When</span>{' '}
-              {TASK_TRIGGERS[r.trigger].label.toLowerCase()}, {conditionsText(r)}
+              <span className="font-semibold text-ink">When</span> {TASK_TRIGGERS[r.trigger].label}{' '}
+              · {conditionsText(r)}
             </p>
             <p className="mt-1 text-sm text-slate-600">
               <span className="font-semibold text-ink">Then</span> a task for{' '}
