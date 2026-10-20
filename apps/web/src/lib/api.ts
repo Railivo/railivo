@@ -48,7 +48,8 @@ export async function apiResponse(
       ...init,
       cache: 'no-store',
       headers: {
-        'content-type': 'application/json',
+        // Uploads let fetch set the multipart boundary itself.
+        ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
         ...(config.proxySharedSecret && ip
           ? { 'x-railivo-proxy-secret': config.proxySharedSecret, 'x-railivo-client-ip': ip }

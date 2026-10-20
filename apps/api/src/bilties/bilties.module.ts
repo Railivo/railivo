@@ -15,6 +15,7 @@ import { NotesController } from '../invoices/notes.controller';
 import { NotesService } from '../invoices/notes.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
+import { PhotosModule } from '../photos/photos.module';
 import { QuotationsController } from '../quotations/quotations.controller';
 import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsController } from '../settings/settings.controller';
@@ -33,6 +34,7 @@ import { BiltiesService } from './bilties.service';
  * One module because they share settings and the status-change service.
  */
 @Module({
+  imports: [PhotosModule],
   controllers: [
     SettingsController,
     PartiesController,

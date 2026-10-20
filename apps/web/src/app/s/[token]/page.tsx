@@ -1,4 +1,9 @@
-import { formatInr, PAYMENT_TYPE_LABELS, type PublicShareDto } from '@railivo/shared';
+import {
+  formatInr,
+  PAYMENT_TYPE_LABELS,
+  PHOTO_CATEGORY_LABELS,
+  type PublicShareDto,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BiltyCopy, upiQrSvg } from '@/components/bilty-copy';
@@ -89,6 +94,37 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
             company={company}
             branch={data.branches.find((b) => b.id === data.quotation?.branch.id)}
           />
+        ) : null}
+        {data.photos.length ? (
+          <section className="mx-auto w-full max-w-[200mm] rounded-2xl bg-white p-4 shadow-soft print:hidden">
+            <p className="text-sm font-semibold text-ink">
+              {load ? 'Load photos' : 'Photos'} ({data.photos.length})
+            </p>
+            <p className="text-xs text-slate-500">Tap a photo to open it full size.</p>
+            <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {data.photos.map((p) => (
+                <li key={p.id}>
+                  <a
+                    href={p.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="relative block aspect-square overflow-hidden rounded-xl bg-slate-100"
+                  >
+                    {/* biome-ignore lint/performance/noImgElement: short-lived private links can't go through the image optimiser */}
+                    <img
+                      src={p.url}
+                      alt={p.caption ?? PHOTO_CATEGORY_LABELS[p.category]}
+                      loading="lazy"
+                      className="size-full object-cover"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-4 pb-1 text-[11px] font-semibold text-white">
+                      {p.caption ?? PHOTO_CATEGORY_LABELS[p.category]}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
         {load ? (
           <section className="share-manifest mx-auto w-full max-w-[200mm] bg-white p-[6mm] text-[10.5px] leading-snug text-black">

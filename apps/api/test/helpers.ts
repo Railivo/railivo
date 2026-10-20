@@ -19,7 +19,7 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE "AuditLog", "Session", "Collection", "Remittance", "BiltyEvent", "Load", "LoadSequence", "BiltyCharge", "Bilty", "BiltySequence", "Party",
       "ChargeType", "ModeSetting", "Branch", "CompanyProfile", "Rate", "Lease", "Leaseholder",
-      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
+      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "Photo", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 
@@ -58,6 +58,7 @@ export async function loginAs(
   const token = res.body.accessToken as string;
   const server = app.getHttpServer();
   return {
+    token,
     get: (path: string) => request(server).get(path).set('Authorization', `Bearer ${token}`),
     post: (path: string, body?: object) =>
       request(server).post(path).set('Authorization', `Bearer ${token}`).send(body),

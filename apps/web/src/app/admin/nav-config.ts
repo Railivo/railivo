@@ -12,6 +12,7 @@ import {
   FileText,
   HandCoins,
   Handshake,
+  Images,
   LayoutDashboard,
   ListChecks,
   type LucideIcon,
@@ -109,6 +110,13 @@ export const SECTIONS: NavSection[] = [
         href: '/admin/dispatches',
         icon: Send,
         need: [['loads', 'VIEW']],
+      },
+      {
+        label: 'Photos',
+        hint: 'Every parcel, loading and delivery photo, newest first, by bilty, load, date and type',
+        href: '/admin/photos',
+        icon: Images,
+        need: [['bilties', 'VIEW']],
       },
       {
         label: 'Deliveries',

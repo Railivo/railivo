@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
@@ -20,6 +22,9 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: testDatabaseUrl,
+      // Photos from tests never mix with the development uploads.
+      STORAGE_DRIVER: 'local',
+      STORAGE_LOCAL_DIR: join(tmpdir(), 'railivo-test-uploads'),
     },
   },
 });

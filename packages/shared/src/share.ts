@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { BiltyDto, BranchDto, CompanyProfileDto } from './bilty';
 import type { CustomFieldDto } from './custom-fields';
 import type { LoadDto } from './loads';
+import type { PublicPhotoDto } from './photos';
 import type { QuotationDto } from './quotations';
 
 /** Private, expiring links to a bilty or a load (docs/PLAN.md 5.11). */
@@ -47,6 +48,8 @@ export interface PublicShareDto {
   load: LoadDto | null;
   bilties: BiltyDto[];
   quotation: QuotationDto | null;
+  /** The bilty's photos, or the load's own photos (e.g. of the loaded goods). */
+  photos: PublicPhotoDto[];
 }
 
 /** "9876543210" or "+91 98765 43210" → "919876543210" for a WhatsApp link; null if unusable. */

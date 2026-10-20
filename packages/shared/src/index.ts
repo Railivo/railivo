@@ -14,6 +14,7 @@ export * from './money';
 export * from './notes';
 export * from './numbering';
 export * from './permissions';
+export * from './photos';
 export * from './quotations';
 export * from './rate-chart';
 export * from './reports';

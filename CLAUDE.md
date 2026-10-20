@@ -16,6 +16,7 @@ apps/web       Next.js website, customer portal and admin panel. Calls the API f
                src/app/agent/         agent area (phone-first): bilties, hub (loading agents), loads, deliveries, My To Pay
                src/app/account/       change password
                src/app/track/         public tracking (bilty number + mobile)
+               src/app/s/, src/app/f/  shared links (private, expiring) and local-storage file links
 packages/shared  Types, zod schemas, roles, money helpers. Used by every app; logic is written once here.
 tools/dev-db   Local PostgreSQL for development (no install needed).
 docs/          Plan and decision records.
@@ -56,6 +57,7 @@ On this Windows machine, a shell opened before Node/Git were installed may not h
 - **Admin forms:** validate with the shared zod schema in the server action, call the API with `adminSend`, map failures with `errorState` (it re-throws Next.js redirects), then `redirect()` outside the `try`. Money is typed in rupees and converted with `rupeesToPaise`.
 - **Custom fields** (Settings → Custom fields) are checked only by `CustomFieldsService.apply` in the API, inside the same transaction as the record. Each record type stores its values in a `customFields` JSON column: money in paise, weight in grams, formula results as calculated. Forms render `CustomFieldsInput` and detail pages `CustomFieldValues`. Formulas and conditions run only in the safe calculator in `packages/shared/src/formula.ts`, never `eval`.
 - **Hubs** (docs/PLAN.md 5.5a): a bilty sent to a hub keeps its status and carries `hubDispatchId`; hub steps are bilty events with a `label` (`ShipmentEventsService.recordStep`). Whether a bilty can go on a load is decided only by `LoadsService.loadableAt`; a dispatch's status only by `HubsService.refreshStatus`, which must run after bilties are loaded or unloaded.
+- **Files** (photos, later documents) go only through `StorageService` (decision 0018): private, shown through short-lived links, never public URLs, never deleted (removal is marked and audited). Check the file's bytes, not its name. Tests use the local driver in a temp folder.
 - **Weights are integer grams.** Use `kgToGrams` and `calculateFreight` from `packages/shared`.
 - **GST and bilty totals** come only from `calculateGst` / `calculateBiltyTotals` in `packages/shared`. The web form uses the same functions for its live preview; the API recalculates and is the authority. A bilty stores its numbers; never recalculate an issued bilty from current masters.
 - **Settings are per tenant** (`CompanyProfile`, `Branch`, `ModeSetting`, `ChargeType`). Read them through `SettingsService.ensureDefaults` so a new tenant always has defaults. Anything that may differ between tenants belongs in settings, not code.

@@ -49,6 +49,7 @@ async function as(email: string) {
   const token = res.body.accessToken as string;
   const server = app.getHttpServer();
   return {
+    token,
     me: res.body.user,
     refreshToken: res.body.refreshToken as string,
     get: (path: string) => request(server).get(path).set('Authorization', `Bearer ${token}`),

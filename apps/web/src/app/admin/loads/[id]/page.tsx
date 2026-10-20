@@ -4,6 +4,7 @@ import {
   LOAD_BOOKING_TYPE_LABELS,
   type LoadDto,
   PAYMENT_TYPE_LABELS,
+  type PhotoDto,
   type ShareLinkDto,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
@@ -12,6 +13,7 @@ import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
 import { CustomFieldValues } from '@/components/custom-field-values';
 import { LoadingChargesCard } from '@/components/loading-charges-card';
+import { PhotoGrid, PhotoUploader } from '@/components/photos';
 import { SharePanel } from '@/components/share-panel';
 import { Card, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
@@ -135,9 +137,10 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
   const eligible =
     open && canEdit ? await adminFetch<EligibleBilty[]>(`/loads/${id}/eligible-bilties`) : [];
   const ewayPending = load.bilties.filter((b) => b.ewayBillNumber && !b.ewayUpdatedAt);
-  const links = await adminFetch<ShareLinkDto[]>(`/share-links?kind=LOAD&id=${id}`).catch(
-    () => [] as ShareLinkDto[],
-  );
+  const [links, photos] = await Promise.all([
+    adminFetch<ShareLinkDto[]>(`/share-links?kind=LOAD&id=${id}`).catch(() => [] as ShareLinkDto[]),
+    adminFetch<PhotoDto[]>(`/photos?loadId=${id}`).catch(() => [] as PhotoDto[]),
+  ]);
   const agents = [
     load.destinationAgent
       ? {
@@ -177,7 +180,7 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
                 id={id}
                 title={`Load ${load.number}`}
                 message={`${load.number} · ${load.originStation.code} → ${load.destinationStation?.code ?? 'several'}${load.trainNumber ? ` · Train ${load.trainNumber}` : ''} · ${load.totals.bilties} bilties, ${load.totals.packages} pkgs
-Manifest and every LR:`}
+${photos.length ? `Manifest, every LR and ${photos.length} load photo${photos.length === 1 ? '' : 's'}:` : 'Manifest and every LR:'}`}
                 recipients={agents}
                 links={links}
                 revalidate={`/admin/loads/${id}`}
@@ -207,6 +210,25 @@ Manifest and every LR:`}
           </>
         }
       />
+
+      <Card className="space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Load photos ({photos.length})
+          </p>
+          <p className="text-xs text-slate-500">
+            Sent to the agent with the manifest and LRs when you use “Send to agent”.
+          </p>
+        </div>
+        {canEdit && load.status !== 'CANCELLED' ? (
+          <PhotoUploader target={{ kind: 'load', id }} defaultCategory="LOADING" />
+        ) : null}
+        <PhotoGrid
+          photos={photos}
+          userId={user.id}
+          canRemoveAny={can(user.permissions, 'bilties', 'FULL')}
+        />
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
