@@ -55,6 +55,8 @@ model Tenant {
   customFieldDefs CustomField[]
   hubs            Hub[]
   hubDispatches   HubDispatch[]
+  loadingCharges  LoadingCharge[]
+  loadingPayments LoadingPayment[]
 }
 
 model User {
@@ -235,13 +237,17 @@ model Agent {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  tenant       Tenant         @relation(fields: [tenantId], references: [id])
-  stations     AgentStation[]
-  leaseholders Leaseholder[]
-  users        User[]
-  collections  Collection[]
-  remittances  Remittance[]
-  dispatches   HubDispatch[]
+  tenant              Tenant              @relation(fields: [tenantId], references: [id])
+  stations            AgentStation[]
+  leaseholders        Leaseholder[]
+  users               User[]
+  collections         Collection[]
+  remittances         Remittance[]
+  dispatches          HubDispatch[]
+  /// How often a loading agent is paid for hub work (docs/PLAN.md 5.5a).
+  loadingBillingCycle LoadingBillingCycle @default(MONTHLY)
+  loadingCharges      LoadingCharge[]
+  loadingPayments     LoadingPayment[]
 
   @@index([tenantId, name])
 }
@@ -361,6 +367,8 @@ model CompanyProfile {
   numberTemplate         String
   sequencePadding        Int
   printCopies            String[]
+  /// What loading agents can charge for at a hub (docs/PLAN.md 5.5a).
+  loadingChargeTypes     String[] @default(["Local cartage", "Labour / hamali", "Railway freight", "Lease charge", "Other"])
   ewayBillThresholdPaise Int
   updatedAt              DateTime @updatedAt
 
@@ -744,7 +752,8 @@ model Load {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bilties Bilty[]
+  bilties        Bilty[]
+  loadingCharges LoadingCharge[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, fy, seq])
@@ -813,6 +822,7 @@ model HubDispatch {
   agent   Agent?            @relation(fields: [agentId], references: [id], onDelete: SetNull)
   items   HubDispatchItem[]
   bilties Bilty[]
+  charges LoadingCharge[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, fy, seq])
@@ -843,6 +853,92 @@ model HubDispatchSequence {
   lastSeq  Int
 
   @@id([tenantId, branchId, fy])
+}
+
+enum LoadingBillingCycle {
+  WEEKLY
+  MONTHLY
+}
+
+enum LoadingChargeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// What hub work cost, owed to the loading agent (docs/PLAN.md 5.5a).
+model LoadingCharge {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  tenantId       String              @db.Uuid
+  /// The branch of the load or dispatch, so branch-limited users only see their own.
+  branchId       String              @db.Uuid
+  agentId        String              @db.Uuid
+  loadId         String?             @db.Uuid
+  dispatchId     String?             @db.Uuid
+  type           String
+  amountPaise    Int
+  /// How much of it payments have settled (payments not cancelled).
+  paidPaise      Int                 @default(0)
+  chargedOn      DateTime            @db.Date
+  note           String?
+  status         LoadingChargeStatus @default(PENDING)
+  /// OFFICE or AGENT.
+  source         String
+  enteredById    String?             @db.Uuid
+  enteredByName  String?
+  approvedAt     DateTime?
+  approvedByName String?
+  rejectReason   String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  tenant      Tenant                     @relation(fields: [tenantId], references: [id])
+  agent       Agent                      @relation(fields: [agentId], references: [id])
+  load        Load?                      @relation(fields: [loadId], references: [id])
+  dispatch    HubDispatch?               @relation(fields: [dispatchId], references: [id])
+  allocations LoadingPaymentAllocation[]
+
+  @@index([tenantId, agentId, chargedOn])
+  @@index([tenantId, status])
+  @@index([loadId])
+  @@index([dispatchId])
+}
+
+/// Money paid to a loading agent for their charges.
+model LoadingPayment {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @db.Uuid
+  agentId       String      @db.Uuid
+  amountPaise   Int
+  paidOn        DateTime    @db.Date
+  mode          PaymentMode
+  reference     String?
+  note          String?
+  createdById   String?     @db.Uuid
+  createdByName String?
+  createdAt     DateTime    @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  tenant      Tenant                     @relation(fields: [tenantId], references: [id])
+  agent       Agent                      @relation(fields: [agentId], references: [id])
+  allocations LoadingPaymentAllocation[]
+
+  @@index([tenantId, agentId, paidOn])
+}
+
+/// How much of a payment settled each charge.
+model LoadingPaymentAllocation {
+  id          String @id @default(uuid(7)) @db.Uuid
+  paymentId   String @db.Uuid
+  chargeId    String @db.Uuid
+  amountPaise Int
+
+  payment LoadingPayment @relation(fields: [paymentId], references: [id])
+  charge  LoadingCharge  @relation(fields: [chargeId], references: [id])
+
+  @@index([paymentId])
+  @@index([chargeId])
 }
 
 /// Last load number issued per branch and financial year.

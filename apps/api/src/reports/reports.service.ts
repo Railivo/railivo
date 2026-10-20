@@ -21,6 +21,7 @@ import {
   stateByCode,
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
+import { branchScope } from '../access/access.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import { RemittancesService } from '../delivery/remittances.service';
@@ -31,6 +32,7 @@ import {
   biltyWhere,
   branchWhere,
   buildContext,
+  dateRange,
   daysBetween,
   indiaDate,
   indiaToday,
@@ -158,6 +160,7 @@ export class ReportsService {
       'load-register': (x) => this.loadRegister(x),
       'in-transit': (x) => this.inTransit(x),
       'sent-to-hubs': (x) => this.sentToHubs(x),
+      'loading-charges': (x) => this.loadingCharges(x),
       'deliveries-pending': (x) => this.deliveriesPending(x),
       'transit-time': (x) => this.transitTime(x),
       'eway-compliance': (x) => this.ewayCompliance(x),
@@ -1065,6 +1068,65 @@ export class ReportsService {
         weight: i.bilty.chargeableWeightGrams,
       })),
       totals: ['packages', 'weight'],
+    };
+  }
+
+  private async loadingCharges(ctx: ReportContext): Promise<Body> {
+    const rows = await this.prisma.loadingCharge.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        ...branchScope(ctx.user.branchIds),
+        chargedOn: dateRange(ctx),
+        ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
+      },
+      include: {
+        agent: { select: { name: true } },
+        load: { select: { number: true, trainNumber: true } },
+        dispatch: { select: { number: true } },
+      },
+      orderBy: [{ chargedOn: 'asc' }, { createdAt: 'asc' }],
+      take: REPORT_ROW_LIMIT + 1,
+    });
+    const statusLabel = {
+      PENDING: 'Waiting for approval',
+      APPROVED: 'Approved',
+      REJECTED: 'Rejected',
+    } as const;
+    const byType = groupRows(
+      rows.filter((r) => r.status !== 'REJECTED'),
+      (r) => r.type,
+      (k, list) => ({ k, total: sum(list, (r) => r.amountPaise) }),
+    );
+    return {
+      columns: [
+        c('date', 'Date', 'date'),
+        c('agent', 'Loading agent'),
+        c('type', 'Charge'),
+        c('for', 'Load / dispatch'),
+        c('train', 'Train'),
+        c('note', 'Note'),
+        c('amount', 'Amount', 'money'),
+        c('paid', 'Paid', 'money'),
+        c('status', 'Status'),
+        c('by', 'Entered by'),
+      ],
+      rows: rows.map((r) => ({
+        date: isoDate(r.chargedOn),
+        agent: r.agent.name,
+        type: r.type,
+        for: r.load?.number ?? r.dispatch?.number ?? null,
+        train: r.load?.trainNumber ?? null,
+        note: r.note,
+        // Rejected charges are listed but not counted.
+        amount: r.status === 'REJECTED' ? 0 : r.amountPaise,
+        paid: r.paidPaise,
+        status: statusLabel[r.status],
+        by: r.enteredByName,
+      })),
+      totals: ['amount', 'paid'],
+      notice: byType.length
+        ? `By type: ${byType.map((t) => `${t.k} ${formatInr(t.total as number)}`).join(' · ')}`
+        : null,
     };
   }
 

@@ -3,6 +3,7 @@ import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import type { DeliveryInfo } from './delivery';
 import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
 import type { BiltyHubInfo } from './hubs';
+import { DEFAULT_LOADING_CHARGE_TYPES } from './loading-charges';
 import type { StationRef } from './masters';
 import { numberTemplateProblems } from './numbering';
 import type { ShipmentStatus } from './statuses';
@@ -188,6 +189,12 @@ export const companyProfileSchema = z
     sequencePadding: z.coerce.number().int().min(1).max(10),
     /** Copy names in print order. */
     printCopies: z.array(z.string().trim().min(1).max(30)).min(1).max(6),
+    /** What loading agents can charge for at a hub (docs/PLAN.md 5.5a). */
+    loadingChargeTypes: z
+      .array(z.string().trim().min(1).max(60))
+      .min(1, 'Keep at least one type')
+      .max(20)
+      .default([...DEFAULT_LOADING_CHARGE_TYPES]),
     /** Warn on bilties at or above this declared value without an e-way bill; 0 turns it off. */
     ewayBillThresholdPaise: paise,
   })
@@ -443,9 +450,11 @@ export function calculateBiltyTotals(input: BiltyTotalsInput): BiltyTotals {
 
 /* ---------- Shapes returned by the API ---------- */
 
-export interface CompanyProfileDto extends Omit<CompanyProfileInput, 'printCopies'> {
+export interface CompanyProfileDto
+  extends Omit<CompanyProfileInput, 'printCopies' | 'loadingChargeTypes'> {
   tenantId: string;
   printCopies: string[];
+  loadingChargeTypes: string[];
 }
 
 export interface BranchDto {

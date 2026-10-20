@@ -58,6 +58,7 @@ const HREF: Record<TaskLinkType, (id: string) => string> = {
   PARTY: (id) => `/admin/parties/${id}`,
   AGENT: (id) => `/admin/agent-balances/${id}`,
   DISPATCH: (id) => `/admin/dispatches/${id}`,
+  LOADING_AGENT: (id) => `/admin/loading-agents/${id}`,
 };
 
 /** Rule tasks are brought up to date at most this often (always in tests). */
@@ -728,6 +729,26 @@ export class TasksService {
           take,
         });
         return items.map((i) => bilty(i.bilty, i.receivedAt ?? i.createdAt));
+      }
+      case 'LOADING_CHARGES_PENDING': {
+        const groups = await this.prisma.loadingCharge.groupBy({
+          by: ['agentId'],
+          where: { tenantId, status: 'PENDING' },
+          _sum: { amountPaise: true },
+          _min: { createdAt: true },
+        });
+        const agents = await this.prisma.agent.findMany({
+          where: { id: { in: groups.map((g) => g.agentId) } },
+          select: { id: true, name: true },
+        });
+        return groups.map((g) => ({
+          linkType: 'LOADING_AGENT' as const,
+          linkId: g.agentId,
+          label: agents.find((a) => a.id === g.agentId)?.name ?? 'agent',
+          branchId: null,
+          since: g._min.createdAt ?? new Date(),
+          amountPaise: g._sum.amountPaise ?? 0,
+        }));
       }
       case 'AGENT_REMITTANCE_OVERDUE': {
         const groups = await this.prisma.collection.groupBy({

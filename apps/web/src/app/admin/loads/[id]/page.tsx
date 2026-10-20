@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
 import { CustomFieldValues } from '@/components/custom-field-values';
+import { LoadingChargesCard } from '@/components/loading-charges-card';
 import { Card, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
@@ -250,6 +251,14 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
       </div>
 
       <CustomFieldValues defs={fields} values={load.customFields} />
+
+      <LoadingChargesCard
+        target={{ loadId: id }}
+        revalidate={`/admin/loads/${id}`}
+        defaultAgentId={load.originAgent?.id}
+        permissions={user.permissions}
+        open={load.status !== 'CANCELLED'}
+      />
 
       <section>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">

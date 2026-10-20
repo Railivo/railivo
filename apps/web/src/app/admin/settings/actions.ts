@@ -48,6 +48,10 @@ export async function saveCompanyAction(_prev: FormState, form: FormData): Promi
       .split(/[,\n]/)
       .map((s) => s.trim())
       .filter(Boolean),
+    loadingChargeTypes: text(form, 'loadingChargeTypes')
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean),
     ewayBillThresholdPaise: threshold.paise ?? 0,
   });
   if (!parsed.success) return invalid(zodFieldErrors(parsed.error));

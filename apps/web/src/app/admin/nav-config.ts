@@ -15,6 +15,7 @@ import {
   type LucideIcon,
   MapPin,
   PackageCheck,
+  Receipt,
   Send,
   Settings2,
   ShieldCheck,
@@ -135,6 +136,13 @@ export const SECTIONS: NavSection[] = [
         href: '/admin/agent-balances',
         icon: Wallet,
         need: [['deliveries', 'VIEW']],
+      },
+      {
+        label: 'Loading agents',
+        hint: 'Charges from loading agents at hubs: approve, statements and payments to them',
+        href: '/admin/loading-agents',
+        icon: Receipt,
+        need: [['loadingPayments', 'VIEW']],
       },
       {
         label: 'Day book',

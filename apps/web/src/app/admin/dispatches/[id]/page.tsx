@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
+import { LoadingChargesCard } from '@/components/loading-charges-card';
 import { Card, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
@@ -247,6 +248,14 @@ export default async function DispatchPage({ params }: { params: Promise<{ id: s
           </tbody>
         </Table>
       </section>
+
+      <LoadingChargesCard
+        target={{ dispatchId: d.id }}
+        revalidate={`/admin/dispatches/${d.id}`}
+        defaultAgentId={d.agent?.id}
+        permissions={user.permissions}
+        open={d.status !== 'CANCELLED'}
+      />
 
       {open && canEdit && more.length ? (
         <Card className="p-5">
