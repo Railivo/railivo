@@ -119,6 +119,17 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
                 </td>
                 <td className="py-1.5 text-right tabular-nums">{formatInr(c.amountPaise)}</td>
                 <td className="py-1.5 text-right">
+                  {c.receiptNumber ? (
+                    <a
+                      href={`/print/receipt/${c.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Print money receipt ${c.receiptNumber}`}
+                      className="mr-3 text-xs font-medium text-brand-700 no-underline hover:underline"
+                    >
+                      Receipt
+                    </a>
+                  ) : null}
                   {c.cancelledAt ? (
                     <span className="text-xs no-underline">Cancelled: {c.cancelReason}</span>
                   ) : canFull && c.remittedPaise === 0 ? (

@@ -215,6 +215,8 @@ export function allocateRemittance(
 
 export interface CollectionDto {
   id: string;
+  /** Money receipt number; null for payments recorded before receipts were numbered. */
+  receiptNumber: string | null;
   biltyId: string;
   biltyNumber: string;
   amountPaise: number;

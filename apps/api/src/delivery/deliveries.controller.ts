@@ -102,6 +102,15 @@ export class DeliveriesController {
     return this.deliveries.addCollection(user, id, body, 'OFFICE');
   }
 
+  @Get('collections/:id')
+  @Can('deliveries:VIEW', 'bilties:VIEW')
+  collection(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CollectionDto> {
+    return this.deliveries.getCollection(user, id);
+  }
+
   @Post('collections/:id/cancel')
   @Can('deliveries:FULL')
   @HttpCode(204)

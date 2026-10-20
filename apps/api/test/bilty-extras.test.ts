@@ -139,6 +139,9 @@ describe('bilty extras', () => {
     expect(after.outstandingPaise).toBe(0);
     const [c] = (await admin.get(`/bilties/${b.id}/collections`)).body;
     expect(c.tdsPaise).toBe(247);
+    // Every payment gets a numbered money receipt.
+    expect(c.receiptNumber).toBe('NL/RJT/RCPT/26-27/0001');
+    expect((await admin.get(`/collections/${c.id}`)).body.receiptNumber).toBe(c.receiptNumber);
     // Agents don't record TDS.
     const other = (await bilty({ paymentType: 'TO_PAY' })).body;
     expect(

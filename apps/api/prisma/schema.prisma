@@ -951,6 +951,16 @@ model LoadingPaymentAllocation {
   @@index([chargeId])
 }
 
+/// Last money receipt number issued per branch and financial year.
+model ReceiptSequence {
+  tenantId String @db.Uuid
+  branchId String @db.Uuid
+  fy       String
+  lastSeq  Int
+
+  @@id([tenantId, branchId, fy])
+}
+
 /// Last load number issued per branch and financial year.
 model LoadSequence {
   tenantId String @db.Uuid
@@ -1007,6 +1017,8 @@ enum CollectedBy {
 /// Money received against a bilty, by the office or by an agent (docs/PLAN.md 5.6).
 model Collection {
   id                 String      @id @default(uuid(7)) @db.Uuid
+  /// Money receipt number, e.g. NL/RJT/RCPT/26-27/0001 (docs/PLAN.md 5.11).
+  receiptNumber      String?
   tenantId           String      @db.Uuid
   biltyId            String      @db.Uuid
   /// The bilty's branch, so branch-limited users only see their own.
@@ -1037,6 +1049,7 @@ model Collection {
   agent       Agent?                 @relation(fields: [agentId], references: [id])
   allocations RemittanceAllocation[]
 
+  @@unique([tenantId, receiptNumber])
   @@index([tenantId, receivedOn])
   @@index([tenantId, agentId])
   @@index([biltyId])

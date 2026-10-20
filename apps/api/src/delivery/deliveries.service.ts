@@ -13,6 +13,7 @@ import {
   type DeliverInput,
   type DeliveryListItem,
   deliveryProblems,
+  financialYear,
   outstandingPaise,
   type ShipmentStatus,
 } from '@railivo/shared';
@@ -61,6 +62,7 @@ function isoDate(d: Date) {
 export function toCollectionDto(c: CollectionRow): CollectionDto {
   return {
     id: c.id,
+    receiptNumber: c.receiptNumber,
     biltyId: c.biltyId,
     biltyNumber: c.bilty.number,
     amountPaise: c.amountPaise,
@@ -369,9 +371,16 @@ export class DeliveriesService {
       if (!agent) throw new NotFoundException('Agent not found');
     }
 
+    const receiptNumber = await this.nextReceiptNumber(
+      tx,
+      user.tenantId,
+      bilty.branchId,
+      input.receivedOn,
+    );
     const row = await tx.collection.create({
       data: {
         tenantId: user.tenantId,
+        receiptNumber,
         biltyId: bilty.id,
         branchId: bilty.branchId,
         amountPaise: input.amountPaise,
@@ -413,6 +422,31 @@ export class DeliveriesService {
       tx,
     );
     return row;
+  }
+
+  /** The next money receipt number for the branch and financial year, e.g. NL/RJT/RCPT/26-27/0001. */
+  private async nextReceiptNumber(tx: Db, tenantId: string, branchId: string, receivedOn: string) {
+    const [profile, branch] = await Promise.all([
+      tx.companyProfile.findUnique({ where: { tenantId }, select: { tenantCode: true } }),
+      tx.branch.findUniqueOrThrow({ where: { id: branchId }, select: { code: true } }),
+    ]);
+    const fy = financialYear(receivedOn);
+    const seq = await tx.receiptSequence.upsert({
+      where: { tenantId_branchId_fy: { tenantId, branchId, fy } },
+      create: { tenantId, branchId, fy, lastSeq: 1 },
+      update: { lastSeq: { increment: 1 } },
+    });
+    return `${profile?.tenantCode ?? 'RV'}/${branch.code}/RCPT/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
+  }
+
+  /** One payment with its bilty, for the printed money receipt. */
+  async getCollection(user: CurrentUserContext, id: string): Promise<CollectionDto> {
+    const c = await this.prisma.collection.findFirst({
+      where: { id, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+      include: collectionInclude,
+    });
+    if (!c) throw new NotFoundException('Payment not found');
+    return toCollectionDto(c);
   }
 
   /** The destination station's agent, when there is exactly one. */
