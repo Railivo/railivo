@@ -196,6 +196,7 @@ export class SettingsService {
             code: m.code,
             gstRateBps: m.gstRateBps,
             vehicleLabel: m.vehicleLabel,
+            sacCode: m.sacCode,
           }
         : { mode, ...DEFAULT_MODE_SETTINGS[mode] };
     });
@@ -229,6 +230,7 @@ export class SettingsService {
         code: updated.code,
         gstRateBps: updated.gstRateBps,
         vehicleLabel: updated.vehicleLabel,
+        sacCode: updated.sacCode,
       };
     });
   }

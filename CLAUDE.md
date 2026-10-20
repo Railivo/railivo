@@ -11,6 +11,7 @@ apps/web       Next.js website, customer portal and admin panel. Calls the API f
                src/components/        shared UI (ui.tsx, form.tsx); src/lib/ api, admin, forms, session
                src/proxy.ts           renews admin sessions before pages and form actions run
                src/app/print/         printable pages (bilty: four A4 copies; load manifest), outside the admin layout
+               src/app/admin/reports/ report pages built from the shared catalogue; files come from the API
                src/app/agent/         agent area (phone-first): bilties, loads, deliveries, My To Pay
                src/app/account/       change password
                src/app/track/         public tracking (bilty number + mobile)

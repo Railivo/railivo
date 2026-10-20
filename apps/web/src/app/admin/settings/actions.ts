@@ -99,6 +99,7 @@ export async function saveModeAction(
     code: text(form, 'code'),
     gstRateBps,
     vehicleLabel: text(form, 'vehicleLabel'),
+    sacCode: text(form, 'sacCode'),
   });
   if (!parsed.success) return invalid(zodFieldErrors(parsed.error));
   try {

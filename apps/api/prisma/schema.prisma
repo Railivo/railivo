@@ -389,6 +389,8 @@ model ModeSetting {
   gstRateBps   Int
   /// What the vehicle field is called on the bilty, e.g. "Train no.".
   vehicleLabel String
+  /// Services Accounting Code shown in the GST summary; set by the tenant (confirm with CA).
+  sacCode      String?
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
