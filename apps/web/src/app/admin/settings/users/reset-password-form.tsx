@@ -21,7 +21,11 @@ export function ResetPasswordForm({ id }: { id: string }) {
       <form action={action} className="mt-4 space-y-4">
         <FormAlert state={state} />
         <TempPasswordField error={state.fieldErrors?.password} />
-        <SubmitButton variant="secondary" pendingText="Resetting…">
+        <SubmitButton
+          variant="secondary"
+          pendingText="Resetting…"
+          hint="Gives the person this temporary password and signs them out everywhere. They must choose their own password at the next login."
+        >
           Reset password
         </SubmitButton>
       </form>

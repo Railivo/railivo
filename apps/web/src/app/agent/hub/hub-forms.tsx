@@ -63,7 +63,12 @@ export function ReceiveAtHub({
           className={inputClass}
         />
       </label>
-      <SubmitButton pendingText="Saving…">Mark ticked as received</SubmitButton>
+      <SubmitButton
+        pendingText="Saving…"
+        hint="Tick only what reached you. Anything not ticked stays on the way, and the office can follow it up."
+      >
+        Mark ticked as received
+      </SubmitButton>
     </form>
   );
 }
@@ -129,7 +134,12 @@ export function MakeHubLoad({
         Note (optional)
         <input name="notes" maxLength={500} className={inputClass} />
       </label>
-      <SubmitButton pendingText="Making the load…">Make load with ticked bilties</SubmitButton>
+      <SubmitButton
+        pendingText="Making the load…"
+        hint="Makes one load for the train you are putting these parcels on. Then open it and press Mark loaded once they are in the train."
+      >
+        Make load with ticked bilties
+      </SubmitButton>
     </form>
   );
 }

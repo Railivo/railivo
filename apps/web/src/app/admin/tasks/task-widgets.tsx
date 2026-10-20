@@ -12,6 +12,7 @@ import { CalendarClock, Check, Link2, Repeat, X } from 'lucide-react';
 import Link from 'next/link';
 import { useActionState, useState, useTransition } from 'react';
 import { FormAlert, SubmitButton, TextField } from '@/components/form';
+import { Hint } from '@/components/hint';
 import { buttonClass } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
 import { createTaskAction, taskStepAction } from './actions';
@@ -112,16 +113,27 @@ export function TaskCard({
               disabled={pending}
               onClick={() => run('cancel')}
               aria-label={`Cancel "${task.title}"`}
+              title="Cancel this task (it is no longer needed)"
               className="grid size-9 place-items-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-700"
             >
               <X className="size-4" />
             </button>
           ) : null}
-          {task.rule ? null : (
+          {task.rule ? (
+            <Hint label="Why is there no Done button?">
+              Railivo made this task from a rule. It closes by itself as soon as the work is done,
+              for example when the train number is entered.
+            </Hint>
+          ) : (
             <button
               type="button"
               disabled={pending}
               onClick={() => run('done')}
+              title={
+                task.repeat !== 'NONE'
+                  ? 'Mark done; the next one is created for its next due date'
+                  : 'Mark this task done'
+              }
               className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-white shadow-float hover:bg-ink-soft disabled:opacity-60"
             >
               <Check className="size-3.5" /> Done

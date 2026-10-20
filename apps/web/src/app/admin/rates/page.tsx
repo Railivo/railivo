@@ -44,7 +44,11 @@ export default async function RatesPage({
         actions={
           canEdit ? (
             <>
-              <LinkButton href="/admin/rates/import" variant="secondary">
+              <LinkButton
+                href="/admin/rates/import"
+                variant="secondary"
+                hint="Copy your rate chart from Excel and paste it to add or update many rates at once. You see a preview first."
+              >
                 Import rate chart
               </LinkButton>
               <LinkButton href="/admin/rates/new">Add rate</LinkButton>

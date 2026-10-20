@@ -98,12 +98,20 @@ export default async function BiltyPage({
           <>
             <StatusBadge status={bilty.status} />
             {bilty.status !== 'CANCELLED' ? (
-              <LinkButton href={`/print/bilty/${id}`} target="_blank">
+              <LinkButton
+                href={`/print/bilty/${id}`}
+                target="_blank"
+                hint="Opens the bilty copies (Shipper, Consignor, Consignee, Accounts) in a new tab. Print them, or choose Save as PDF to send on WhatsApp."
+              >
                 Print / PDF
               </LinkButton>
             ) : null}
             {canEdit && bilty.status !== 'CANCELLED' ? (
-              <LinkButton href={`/admin/bilties/${id}/edit`} variant="secondary">
+              <LinkButton
+                href={`/admin/bilties/${id}/edit`}
+                variant="secondary"
+                hint="Correct details on this bilty. The number stays the same and every change is recorded in its history."
+              >
                 Edit
               </LinkButton>
             ) : null}

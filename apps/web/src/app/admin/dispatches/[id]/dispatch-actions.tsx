@@ -43,7 +43,12 @@ export function ReceiveAtHubForm({
             }}
           />
           <NoteField />
-          <SubmitButton pendingText="Saving…">Mark received at the hub</SubmitButton>
+          <SubmitButton
+            pendingText="Saving…"
+            hint="Use when the loading agent tells you by phone. Ticked bilties show 'At the hub' and can be put on a load at the hub's stations."
+          >
+            Mark received at the hub
+          </SubmitButton>
         </>
       )}
     </ActionForm>
@@ -82,7 +87,12 @@ export function AddToDispatchForm({
               );
             }}
           />
-          <SubmitButton pendingText="Adding…">Add ticked bilties</SubmitButton>
+          <SubmitButton
+            pendingText="Adding…"
+            hint="Adds more bilties to this same dispatch, e.g. ones loaded on the vehicle at the last minute."
+          >
+            Add ticked bilties
+          </SubmitButton>
         </>
       )}
     </ActionForm>
@@ -96,6 +106,7 @@ export function CancelDispatchForm({ dispatchId }: { dispatchId: string }) {
         <ConfirmSubmit
           variant="danger"
           confirm="Cancel this dispatch? Its bilties go back to waiting for a load."
+          hint="Only while nothing has reached the hub, e.g. the vehicle did not leave."
         >
           Cancel dispatch
         </ConfirmSubmit>
@@ -121,6 +132,7 @@ export function RemoveFromDispatchButton({
         type="button"
         disabled={pending}
         aria-label={`Take ${number} off the dispatch`}
+        title="Take this bilty off the dispatch; it is back with the branch, waiting for a load"
         className="text-sm font-medium text-red-700 hover:underline disabled:opacity-60"
         onClick={() =>
           start(async () => {

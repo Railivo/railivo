@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import type { FormState } from '@/lib/forms';
+import { WithHint } from './hint';
 import { buttonClass } from './ui';
 
 const inputClass =
@@ -183,24 +184,29 @@ export function SubmitButton({
   variant = 'primary',
   name,
   value,
+  hint,
 }: {
   children: ReactNode;
   pendingText?: string;
   variant?: 'primary' | 'secondary' | 'danger';
   name?: string;
   value?: string;
+  /** Explains what the button does, shown by a ⓘ next to it. */
+  hint?: ReactNode;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      name={name}
-      value={value}
-      className={buttonClass(variant)}
-    >
-      {pending ? pendingText : children}
-    </button>
+    <WithHint hint={hint}>
+      <button
+        type="submit"
+        disabled={pending}
+        name={name}
+        value={value}
+        className={buttonClass(variant)}
+      >
+        {pending ? pendingText : children}
+      </button>
+    </WithHint>
   );
 }
 

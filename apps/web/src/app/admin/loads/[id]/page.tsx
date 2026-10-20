@@ -73,13 +73,23 @@ function NextStep({ load }: { load: LoadDto }) {
     return (
       <Step title={load.trainNumber ? 'Mark the train departed' : 'Enter the train number'}>
         {load.trainNumber ? (
-          <StepForm loadId={id} step="departed" label="Mark in transit" />
+          <StepForm
+            loadId={id}
+            step="departed"
+            label="Mark in transit"
+            hint="Use when the train has left. Every bilty on the load becomes 'In transit' and tracking starts."
+          />
         ) : (
           <>
             <p className="mb-3 text-sm text-slate-600">
               The train number is needed for tracking and before the load can go in transit.
             </p>
-            <LinkButton href={`/admin/loads/${id}/edit`}>Enter train details</LinkButton>
+            <LinkButton
+              href={`/admin/loads/${id}/edit`}
+              hint="Opens the load to type the train number, name and departure date. It is copied to every bilty on the load."
+            >
+              Enter train details
+            </LinkButton>
           </>
         )}
       </Step>
@@ -88,7 +98,12 @@ function NextStep({ load }: { load: LoadDto }) {
   if (load.status === 'IN_TRANSIT') {
     return (
       <Step title="Mark arrived when the train reaches the destination">
-        <StepForm loadId={id} step="arrived" label="Mark arrived" />
+        <StepForm
+          loadId={id}
+          step="arrived"
+          label="Mark arrived"
+          hint="Use when the train reaches the destination. Bilties become 'Arrived'; the destination agent then confirms each one is received."
+        />
       </Step>
     );
   }
@@ -135,12 +150,21 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
           <>
             <LoadStatusBadge status={load.status} />
             {load.bilties.length ? (
-              <LinkButton href={`/print/load/${id}`} target="_blank" variant="secondary">
+              <LinkButton
+                href={`/print/load/${id}`}
+                target="_blank"
+                variant="secondary"
+                hint="Opens the manifest (every bilty, packages, weight, To Pay) in a new tab, to print or save as PDF for the leaseholder and railway."
+              >
                 Print manifest
               </LinkButton>
             ) : null}
             {canEdit && load.status !== 'CANCELLED' ? (
-              <LinkButton href={`/admin/loads/${id}/edit`} variant="secondary">
+              <LinkButton
+                href={`/admin/loads/${id}/edit`}
+                variant="secondary"
+                hint="Change the train, booking, agents, PWB / MR or notes. Bilties are added and removed further down this page."
+              >
                 Edit
               </LinkButton>
             ) : null}
@@ -343,6 +367,7 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
             variant="danger"
             withNote={false}
             confirm="Cancel this load?"
+            hint="Only before loading. The load number is kept as cancelled and its bilties go back to waiting for a load."
           />
         </section>
       ) : null}

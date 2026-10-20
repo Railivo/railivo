@@ -55,11 +55,19 @@ export default async function DispatchPage({ params }: { params: Promise<{ id: s
         back={{ href: '/admin/dispatches', label: 'Hub dispatches' }}
         actions={
           <div className="flex flex-wrap gap-2">
-            <LinkButton href={`/print/dispatch/${d.id}`} variant="secondary">
+            <LinkButton
+              href={`/print/dispatch/${d.id}`}
+              variant="secondary"
+              hint="A list of every bilty on this dispatch, with a Received column, to send with the driver."
+            >
               Print dispatch list
             </LinkButton>
             {canEdit && d.status !== 'CANCELLED' ? (
-              <LinkButton href={`/admin/dispatches/${d.id}/edit`} variant="secondary">
+              <LinkButton
+                href={`/admin/dispatches/${d.id}/edit`}
+                variant="secondary"
+                hint="Change the vehicle, driver, transporter, loading agent, date or notes."
+              >
                 Edit details
               </LinkButton>
             ) : null}
