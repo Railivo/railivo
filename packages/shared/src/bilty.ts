@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { customValuesSchema, type StoredCustomValues } from './custom-fields';
+import { CHARGE_FORMULA_NAMES } from './charge-formulas';
+import { customValuesSchema, formulaProblem, type StoredCustomValues } from './custom-fields';
 import type { DeliveryInfo } from './delivery';
 import { calculateGst, type GstResult, gstinProblem, INDIAN_STATES, stateByCode } from './gst';
 import type { BiltyHubInfo } from './hubs';
@@ -257,12 +258,56 @@ export const modeSettingInputSchema = z.object({
 });
 export type ModeSettingInput = z.infer<typeof modeSettingInputSchema>;
 
-export const chargeTypeInputSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(60),
-  defaultAmountPaise: z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional()),
-  sortOrder: z.coerce.number().int().min(0).max(999).default(100),
-  isActive: z.boolean().default(true),
-});
+const optionalPaise = z.preprocess((v) => (v === '' ? null : v), paise.nullable().optional());
+
+export const chargeTypeInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(60),
+    defaultAmountPaise: optionalPaise,
+    sortOrder: z.coerce.number().int().min(0).max(999).default(100),
+    isActive: z.boolean().default(true),
+    /** Formula charges (docs/PLAN.md 9d): rupees from the bilty's fields, e.g. 5 * packages. */
+    formula: optionalText(300),
+    /** Added to a bilty by itself, always or when the condition holds. */
+    autoApply: z.boolean().default(false),
+    applyWhen: optionalText(300),
+    minAmountPaise: optionalPaise,
+    maxAmountPaise: optionalPaise,
+    allowOverride: z.boolean().default(true),
+  })
+  .superRefine((c, ctx) => {
+    for (const key of ['formula', 'applyWhen'] as const) {
+      const src = c[key];
+      if (!src) continue;
+      const problem = formulaProblem(src, CHARGE_FORMULA_NAMES);
+      if (problem) ctx.addIssue({ code: 'custom', path: [key], message: problem });
+    }
+    if (c.applyWhen && !c.autoApply) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['applyWhen'],
+        message: 'A condition is used only when the charge is added by itself',
+      });
+    }
+    if (c.autoApply && !c.formula && !c.defaultAmountPaise) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaultAmountPaise'],
+        message: 'Give an amount or a formula for a charge added by itself',
+      });
+    }
+    if (
+      c.minAmountPaise != null &&
+      c.maxAmountPaise != null &&
+      c.minAmountPaise > c.maxAmountPaise
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maxAmountPaise'],
+        message: 'The maximum is below the minimum',
+      });
+    }
+  });
 export type ChargeTypeInput = z.infer<typeof chargeTypeInputSchema>;
 
 /* ---------- Parties (address book) ---------- */
@@ -312,6 +357,8 @@ export const biltyChargeSchema = z.object({
   name: z.string().trim().min(1).max(60),
   amountPaise: paise.refine((v) => v > 0, 'Amount must be more than 0'),
   note: optionalText(200),
+  /** A worked-out amount the person booking changed (formula charges that allow it). */
+  overridden: z.boolean().optional(),
 });
 
 /** One line of goods on a bilty: what it is, how packed, how many, its HSN code. */
@@ -561,6 +608,12 @@ export interface ChargeTypeDto {
   defaultAmountPaise: number | null;
   sortOrder: number;
   isActive: boolean;
+  formula: string | null;
+  autoApply: boolean;
+  applyWhen: string | null;
+  minAmountPaise: number | null;
+  maxAmountPaise: number | null;
+  allowOverride: boolean;
 }
 
 export interface PartyDto {
@@ -591,6 +644,8 @@ export interface BiltyChargeDto {
   name: string;
   amountPaise: number;
   note: string | null;
+  /** A worked-out (formula) amount changed by hand. */
+  overridden: boolean;
 }
 
 export interface BiltyGoodsLineDto {

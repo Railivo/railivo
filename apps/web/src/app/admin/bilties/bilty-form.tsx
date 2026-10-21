@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  applyChargeRules,
   type BiltyDto,
   type BranchDto,
   billedPartyRole,
@@ -285,6 +286,10 @@ interface ChargeRow {
   name: string;
   amount: string;
   note: string;
+  /** A worked-out amount changed by hand. */
+  overridden: boolean;
+  /** Worked out by its charge type's formula or added by itself (docs/PLAN.md 9d). */
+  calculated: boolean;
 }
 
 function toPartyState(p?: BiltyDto['consignor']): PartyState {
@@ -463,6 +468,8 @@ export function BiltyForm({
       name: c.name,
       amount: paiseToRupeesInput(c.amountPaise),
       note: c.note ?? '',
+      overridden: c.overridden ?? false,
+      calculated: false,
     })) ?? [],
   );
 
@@ -694,6 +701,58 @@ export function BiltyForm({
     ],
   );
 
+  /* ----- formula charges: worked out, added and dropped as the API will ----- */
+  const [chargeProblem, setChargeProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let applied: ReturnType<typeof applyChargeRules>;
+    try {
+      applied = applyChargeRules(
+        charges.map((r) => ({
+          key: r.key,
+          chargeTypeId: r.chargeTypeId,
+          name: r.name,
+          amountPaise: readRupees(r.amount).paise ?? 0,
+          note: r.note,
+          overridden: r.overridden,
+        })),
+        chargeTypes,
+        customScope,
+      );
+      setChargeProblem(null);
+    } catch (error) {
+      setChargeProblem((error as Error).message);
+      return;
+    }
+    const next: ChargeRow[] = applied.map((l) => {
+      const old = charges.find((r) => r.key === (l as { key?: string }).key);
+      return {
+        key: old?.key ?? `auto-${l.chargeTypeId}`,
+        chargeTypeId: l.chargeTypeId ?? null,
+        name: l.name,
+        amount:
+          l.calculated && !l.overridden
+            ? paiseToRupeesInput(l.amountPaise)
+            : (old?.amount ?? paiseToRupeesInput(l.amountPaise)),
+        note: old?.note ?? '',
+        overridden: Boolean(l.overridden),
+        calculated: l.calculated,
+      };
+    });
+    const same =
+      next.length === charges.length &&
+      next.every((n, i) => {
+        const r = charges[i];
+        return (
+          r &&
+          r.key === n.key &&
+          r.amount === n.amount &&
+          r.overridden === n.overridden &&
+          r.calculated === n.calculated
+        );
+      });
+    if (!same) setCharges(next);
+  }, [charges, chargeTypes, customScope]);
+
   const payload = JSON.stringify({
     branchId,
     mode,
@@ -729,6 +788,7 @@ export function BiltyForm({
       name: c.name,
       amountPaise: calc.chargesPaise[i] ?? 0,
       note: c.note,
+      overridden: c.overridden,
     })),
     paymentType,
     billTo: paymentType === 'TBB' ? billTo : '',
@@ -1069,72 +1129,116 @@ export function BiltyForm({
 
           <div className="mt-5">
             <p className="text-sm font-medium text-slate-700">Extra charges</p>
+            {chargeProblem ? <p className="mt-1 text-sm text-red-700">{chargeProblem}</p> : null}
             {charges.length === 0 ? (
               <p className="mt-1 text-sm text-slate-500">None. Add only the charges that apply.</p>
             ) : (
               <div className="mt-2 space-y-2">
-                {charges.map((c, i) => (
-                  <div
-                    key={c.key}
-                    className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-start"
-                  >
-                    <input
-                      value={c.name}
-                      readOnly={Boolean(c.chargeTypeId)}
-                      onChange={(e) =>
-                        setCharges(
-                          charges.map((x) =>
-                            x.key === c.key ? { ...x, name: e.target.value } : x,
-                          ),
-                        )
-                      }
-                      aria-label="Charge"
-                      className={`${cls()} mt-0 ${c.chargeTypeId ? 'bg-slate-50' : ''}`}
-                    />
-                    <div>
+                {charges.map((c, i) => {
+                  const rule = chargeTypes.find((t) => t.id === c.chargeTypeId);
+                  const locked = c.calculated && rule ? !rule.allowOverride : false;
+                  const automatic = c.calculated && Boolean(rule?.autoApply);
+                  return (
+                    <div
+                      key={c.key}
+                      className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-start"
+                    >
                       <input
-                        value={c.amount}
-                        inputMode="decimal"
-                        placeholder="₹"
+                        value={c.name}
+                        readOnly={Boolean(c.chargeTypeId)}
                         onChange={(e) =>
                           setCharges(
                             charges.map((x) =>
-                              x.key === c.key ? { ...x, amount: e.target.value } : x,
+                              x.key === c.key ? { ...x, name: e.target.value } : x,
                             ),
                           )
                         }
-                        aria-label={`${c.name} amount in rupees`}
-                        className={`${cls(allErrors[`charges.${i}.amountPaise`])} mt-0`}
+                        aria-label="Charge"
+                        className={`${cls()} mt-0 ${c.chargeTypeId ? 'bg-slate-50' : ''}`}
                       />
-                      {allErrors[`charges.${i}.amountPaise`] ? (
-                        <span className="text-xs text-red-600">
-                          {allErrors[`charges.${i}.amountPaise`]}
+                      <div>
+                        <input
+                          value={c.amount}
+                          inputMode="decimal"
+                          placeholder="₹"
+                          readOnly={locked}
+                          title={
+                            c.calculated
+                              ? `Worked out${rule?.formula ? `: ${rule.formula}` : ''}${locked ? ' (fixed by the charge type)' : '. You can change it.'}`
+                              : undefined
+                          }
+                          onChange={(e) =>
+                            setCharges(
+                              charges.map((x) =>
+                                x.key === c.key
+                                  ? { ...x, amount: e.target.value, overridden: x.calculated }
+                                  : x,
+                              ),
+                            )
+                          }
+                          aria-label={`${c.name} amount in rupees`}
+                          className={`${cls(allErrors[`charges.${i}.amountPaise`])} mt-0 ${locked ? 'bg-slate-50' : ''}`}
+                        />
+                        {c.calculated ? (
+                          <span className="mt-0.5 block text-[11px] text-brand-700">
+                            {c.overridden ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCharges(
+                                    charges.map((x) =>
+                                      x.key === c.key ? { ...x, overridden: false } : x,
+                                    ),
+                                  )
+                                }
+                                className="underline"
+                              >
+                                Use worked-out amount
+                              </button>
+                            ) : (
+                              <>worked out{automatic ? ', added by itself' : ''}</>
+                            )}
+                          </span>
+                        ) : null}
+                        {allErrors[`charges.${i}.amountPaise`] ? (
+                          <span className="text-xs text-red-600">
+                            {allErrors[`charges.${i}.amountPaise`]}
+                          </span>
+                        ) : null}
+                      </div>
+                      <input
+                        value={c.note}
+                        placeholder="Note (optional)"
+                        onChange={(e) =>
+                          setCharges(
+                            charges.map((x) =>
+                              x.key === c.key ? { ...x, note: e.target.value } : x,
+                            ),
+                          )
+                        }
+                        aria-label={`${c.name} note`}
+                        className={`${cls()} mt-0`}
+                      />
+                      {automatic ? (
+                        <span
+                          className="px-2 py-2 text-xs text-slate-500"
+                          title="Added by its charge type's rule; it drops off by itself when the rule no longer applies"
+                        >
+                          Automatic
                         </span>
-                      ) : null}
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}
+                          className={buttonClass('secondary')}
+                          aria-label={`Remove ${c.name}`}
+                        >
+                          Remove
+                        </button>
+                      )}
                     </div>
-                    <input
-                      value={c.note}
-                      placeholder="Note (optional)"
-                      onChange={(e) =>
-                        setCharges(
-                          charges.map((x) =>
-                            x.key === c.key ? { ...x, note: e.target.value } : x,
-                          ),
-                        )
-                      }
-                      aria-label={`${c.name} note`}
-                      className={`${cls()} mt-0`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}
-                      className={buttonClass('secondary')}
-                      aria-label={`Remove ${c.name}`}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
             <select
@@ -1150,6 +1254,8 @@ export function BiltyForm({
                     name: type.name,
                     amount: rupeesInput(type.defaultAmountPaise),
                     note: '',
+                    overridden: false,
+                    calculated: Boolean(type.formula || type.autoApply),
                   },
                 ]);
               }}
@@ -1168,7 +1274,15 @@ export function BiltyForm({
               onAdd={({ amount, note }) =>
                 setCharges([
                   ...charges,
-                  { key: `dem-${Date.now()}`, chargeTypeId: null, name: 'Demurrage', amount, note },
+                  {
+                    key: `dem-${Date.now()}`,
+                    chargeTypeId: null,
+                    name: 'Demurrage',
+                    amount,
+                    note,
+                    overridden: false,
+                    calculated: false,
+                  },
                 ])
               }
             />
