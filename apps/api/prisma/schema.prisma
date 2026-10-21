@@ -61,6 +61,7 @@ model Tenant {
   invoices        Invoice[]
   biltyNotes      BiltyNote[]
   photos          Photo[]
+  documents       Document[]
   quotations      Quotation[]
 }
 
@@ -376,6 +377,11 @@ model CompanyProfile {
   loadingChargeTypes     String[] @default(["Local cartage", "Labour / hamali", "Railway freight", "Lease charge", "Other"])
   /// Marking sticker layouts (docs/PLAN.md 5.11); empty means the built-in defaults.
   stickerSettings        Json?
+  /// Logo and letterhead images in private storage (decision 0018).
+  logoKey                String?
+  logoType               String?
+  letterheadKey          String?
+  letterheadType         String?
   ewayBillThresholdPaise Int
   /// Round bilty grand totals to the nearest rupee (docs/PLAN.md 5.11).
   roundOffTotals         Boolean  @default(false)
@@ -1484,4 +1490,45 @@ model Photo {
   @@index([tenantId, createdAt])
   @@index([tenantId, biltyId])
   @@index([tenantId, loadId])
+}
+
+enum DocumentOwner {
+  PARTY
+  AGENT
+  LEASEHOLDER
+}
+
+enum DocumentKind {
+  PAN
+  GST_CERTIFICATE
+  ID_PROOF
+  AGREEMENT
+  CANCELLED_CHEQUE
+  OTHER
+}
+
+/// A KYC or other document on a customer, agent or leaseholder (docs/PLAN.md 5.11). The file is
+/// in private storage; removed documents are kept for audit.
+model Document {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  tenantId       String        @db.Uuid
+  ownerType      DocumentOwner
+  ownerId        String        @db.Uuid
+  kind           DocumentKind
+  number         String?
+  note           String?
+  fileName       String
+  storageKey     String
+  contentType    String
+  sizeBytes      Int
+  uploadedById   String?       @db.Uuid
+  uploadedByName String?
+  createdAt      DateTime      @default(now())
+  removedAt      DateTime?
+  removedReason  String?
+  removedById    String?       @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, ownerType, ownerId])
 }

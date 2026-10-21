@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   type BranchDto,
   type BranchInput,
@@ -10,10 +11,13 @@ import {
   DEFAULT_MODE_SETTINGS,
   DEFAULT_NUMBER_TEMPLATE,
   DEFAULT_PRINT_COPIES,
+  LOGO_MAX_BYTES,
+  type LogoKind,
   type ModeSettingDto,
   type ModeSettingInput,
   readStickerSettings,
   type StickerSettings,
+  sniffImageType,
   TRANSPORT_MODES,
 } from '@railivo/shared';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -21,6 +25,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import type { Branch, CompanyProfile, Prisma } from '../generated/prisma/client';
 import { rethrowUnique } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 
 /** "Naad Logistics" → "NL". */
 function initials(name: string): string {
@@ -56,6 +61,9 @@ function toProfileDto(p: CompanyProfile): CompanyProfileDto {
     roundOffTotals: p.roundOffTotals,
     hideAmountsOnCopies: p.hideAmountsOnCopies,
     ewayBillThresholdPaise: p.ewayBillThresholdPaise,
+    // Links are added by getProfile; they expire, so they are never stored or audited.
+    logoUrl: null,
+    letterheadUrl: null,
   };
 }
 
@@ -117,6 +125,7 @@ export class SettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   /**
@@ -159,7 +168,78 @@ export class SettingsService {
   /* ----- Company profile ----- */
 
   async getProfile(tenantId: string): Promise<CompanyProfileDto> {
-    return toProfileDto(await this.ensureDefaults(tenantId));
+    const p = await this.ensureDefaults(tenantId);
+    // An hour, so a printed page or a shared link still shows the logo while it is open.
+    const link = (key: string | null, type: string | null) =>
+      key && type ? this.storage.link(key, type, 60 * 60) : Promise.resolve(null);
+    return {
+      ...toProfileDto(p),
+      logoUrl: await link(p.logoKey, p.logoType),
+      letterheadUrl: await link(p.letterheadKey, p.letterheadType),
+    };
+  }
+
+  /** Uploads the logo or letterhead image (docs/PLAN.md 5.11). The old file is kept. */
+  async setLogo(
+    user: CurrentUserContext,
+    kind: LogoKind,
+    file: { buffer: Buffer; size: number } | undefined,
+  ): Promise<CompanyProfileDto> {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose an image');
+    if (file.size > LOGO_MAX_BYTES) throw new BadRequestException('The image can be up to 3 MB');
+    const contentType = sniffImageType(file.buffer);
+    if (!contentType) throw new BadRequestException('Use a PNG, JPEG or WebP image');
+    this.storage.assertReady();
+    await this.ensureDefaults(user.tenantId);
+    const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
+    const key = `${user.tenantId}/branding/${kind}-${randomUUID()}.${ext}`;
+    await this.storage.put(key, file.buffer, contentType);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data:
+          kind === 'logo'
+            ? { logoKey: key, logoType: contentType }
+            : { letterheadKey: key, letterheadType: contentType },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: `settings.${kind}_updated`,
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ key }),
+        },
+        tx,
+      );
+    });
+    return this.getProfile(user.tenantId);
+  }
+
+  /** Stops using the logo or letterhead on documents; the file stays in storage. */
+  async clearLogo(user: CurrentUserContext, kind: LogoKind): Promise<CompanyProfileDto> {
+    await this.ensureDefaults(user.tenantId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data:
+          kind === 'logo'
+            ? { logoKey: null, logoType: null }
+            : { letterheadKey: null, letterheadType: null },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: `settings.${kind}_removed`,
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+        },
+        tx,
+      );
+    });
+    return this.getProfile(user.tenantId);
   }
 
   async updateProfile(
@@ -187,7 +267,7 @@ export class SettingsService {
       );
       return updated;
     });
-    return toProfileDto(profile);
+    return this.getProfile(profile.tenantId);
   }
 
   /* ----- Marking stickers ----- */

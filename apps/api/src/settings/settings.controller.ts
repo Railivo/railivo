@@ -1,4 +1,17 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ADMIN_PANEL_ROLES,
   type BranchDto,
@@ -10,6 +23,9 @@ import {
   type CompanyProfileInput,
   chargeTypeInputSchema,
   companyProfileSchema,
+  LOGO_KINDS,
+  LOGO_MAX_BYTES,
+  type LogoKind,
   type ModeSettingDto,
   type ModeSettingInput,
   modeSettingInputSchema,
@@ -21,6 +37,12 @@ import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { SettingsService } from './settings.service';
 
+/** The logo or the letterhead; anything else is refused. */
+function logoKind(kind: string): LogoKind {
+  if (!LOGO_KINDS.includes(kind as LogoKind)) throw new NotFoundException();
+  return kind as LogoKind;
+}
+
 /** Everyone in the admin panel can read settings (bilties need them); admins change them. */
 @Controller()
 @Roles(...ADMIN_PANEL_ROLES)
@@ -30,6 +52,27 @@ export class SettingsController {
   @Get('settings/company')
   getProfile(@CurrentUser() user: CurrentUserContext): Promise<CompanyProfileDto> {
     return this.settings.getProfile(user.tenantId);
+  }
+
+  @Post('settings/:kind/upload')
+  @Can('settings:EDIT')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: LOGO_MAX_BYTES, files: 1 } }))
+  setLogo(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('kind') kind: string,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+  ): Promise<CompanyProfileDto> {
+    return this.settings.setLogo(user, logoKind(kind), file);
+  }
+
+  @Post('settings/:kind/remove')
+  @Can('settings:EDIT')
+  @HttpCode(200)
+  clearLogo(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('kind') kind: string,
+  ): Promise<CompanyProfileDto> {
+    return this.settings.clearLogo(user, logoKind(kind));
   }
 
   @Get('settings/stickers')

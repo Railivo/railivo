@@ -11,6 +11,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { PrintToolbar } from '@/app/print/bilty/[id]/print-toolbar';
+import { CompanyBlock, CompanyName } from '@/components/company-name';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { requireAdminUser } from '@/lib/session';
@@ -72,8 +73,8 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
           </p>
         ) : null}
         <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-2">
-          <div>
-            <p className="text-xl font-extrabold">{company.brandName ?? company.legalName}</p>
+          <CompanyBlock company={company}>
+            <CompanyName company={company} className="text-xl font-extrabold" />
             {company.brandName && company.brandName !== company.legalName ? (
               <p className="text-[10px] font-semibold">a product of {company.legalName}</p>
             ) : null}
@@ -87,7 +88,7 @@ export default async function PrintInvoicePage({ params }: { params: Promise<{ i
               GSTIN <strong className="font-mono">{inv.branch.gstin ?? '—'}</strong> · PAN{' '}
               <strong className="font-mono">{company.pan ?? '—'}</strong>
             </p>
-          </div>
+          </CompanyBlock>
           <div className="text-right">
             <p className="border-2 border-black px-2 py-0.5 text-[12px] font-extrabold uppercase">
               Invoice

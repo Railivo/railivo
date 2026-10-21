@@ -2,6 +2,7 @@ export * from './auth';
 export * from './bilty';
 export * from './custom-fields';
 export * from './delivery';
+export * from './documents';
 export * from './formula';
 export * from './freight';
 export * from './gst';

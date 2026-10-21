@@ -8,6 +8,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BiltyCopy, upiQrSvg } from '@/components/bilty-copy';
 import { Logo } from '@/components/brand';
+import { CompanyName } from '@/components/company-name';
 import { QuotationDoc } from '@/components/quotation-doc';
 import { formatKg } from '@/lib/amounts';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -130,7 +131,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
           <section className="share-manifest mx-auto w-full max-w-[200mm] bg-white p-[6mm] text-[10.5px] leading-snug text-black">
             <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-1.5">
               <div>
-                <p className="text-xl font-extrabold">{company.brandName ?? company.legalName}</p>
+                <CompanyName company={company} className="text-xl font-extrabold" />
                 {company.phone ? <p>Mob: {company.phone}</p> : null}
               </div>
               <div className="text-right">

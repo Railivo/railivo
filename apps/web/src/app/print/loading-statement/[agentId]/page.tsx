@@ -2,6 +2,7 @@ import { type CompanyProfileDto, formatInr, type LoadingStatement } from '@raili
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PrintToolbar } from '@/app/print/bilty/[id]/print-toolbar';
+import { CompanyName } from '@/components/company-name';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { requirePermission } from '@/lib/session';
@@ -43,7 +44,7 @@ export default async function PrintLoadingStatementPage({
       <section className="mx-auto my-6 w-full max-w-[200mm] bg-white p-[8mm] text-[11px] leading-snug text-black print:my-0">
         <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-2">
           <div>
-            <p className="text-xl font-extrabold">{company.brandName ?? company.legalName}</p>
+            <CompanyName company={company} className="text-xl font-extrabold" />
             {company.phone ? <p>Mob: {company.phone}</p> : null}
           </div>
           <div className="text-right">
