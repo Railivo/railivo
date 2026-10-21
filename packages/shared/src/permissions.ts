@@ -23,6 +23,7 @@ export const PERMISSION_AREAS = [
   'deliveries',
   'agentPartPayments',
   'loadingPayments',
+  'accounts',
   'parties',
   'rates',
   'masters',
@@ -75,6 +76,14 @@ export const PERMISSION_AREA_INFO: Record<PermissionArea, AreaInfo> = {
       VIEW: 'See statements and balances',
       EDIT: 'Approve loading charges, record payments to loading agents',
       FULL: 'Cancel a payment',
+    },
+  },
+  accounts: {
+    label: 'Accounts book',
+    levels: {
+      VIEW: 'See ledgers, day book, cash and bank books, trial balance',
+      EDIT: 'Add vouchers and ledgers',
+      FULL: 'Reverse vouchers, change opening balances, export to Tally',
     },
   },
   parties: {
@@ -230,6 +239,7 @@ export const BUILT_IN_ROLES: readonly BuiltInRole[] = [
       loads: 'VIEW',
       deliveries: 'FULL',
       loadingPayments: 'FULL',
+      accounts: 'FULL',
       parties: 'FULL',
       rates: 'VIEW',
       masters: 'VIEW',
