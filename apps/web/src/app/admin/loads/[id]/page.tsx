@@ -198,6 +198,16 @@ ${photos.length ? `Manifest, every LR and ${photos.length} load photo${photos.le
                 Print manifest
               </LinkButton>
             ) : null}
+            {load.bilties.length ? (
+              <LinkButton
+                href={`/print/stickers/load/${id}`}
+                target="_blank"
+                variant="secondary"
+                hint={`Prints a marking sticker for each of the ${load.totals.packages} packages on this load, bilty by bilty, up to 20 on an A4 page.`}
+              >
+                Stickers
+              </LinkButton>
+            ) : null}
             {canEdit && load.status !== 'CANCELLED' ? (
               <LinkButton
                 href={`/admin/loads/${id}/edit`}

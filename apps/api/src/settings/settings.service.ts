@@ -12,6 +12,8 @@ import {
   DEFAULT_PRINT_COPIES,
   type ModeSettingDto,
   type ModeSettingInput,
+  readStickerSettings,
+  type StickerSettings,
   TRANSPORT_MODES,
 } from '@railivo/shared';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -186,6 +188,34 @@ export class SettingsService {
       return updated;
     });
     return toProfileDto(profile);
+  }
+
+  /* ----- Marking stickers ----- */
+
+  async getStickers(tenantId: string): Promise<StickerSettings> {
+    return readStickerSettings((await this.ensureDefaults(tenantId)).stickerSettings);
+  }
+
+  async updateStickers(user: CurrentUserContext, input: StickerSettings): Promise<StickerSettings> {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.ensureDefaults(user.tenantId, tx);
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data: { stickerSettings: toJson(input) },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.stickers_updated',
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ before: readStickerSettings(before.stickerSettings), after: input }),
+        },
+        tx,
+      );
+    });
+    return this.getStickers(user.tenantId);
   }
 
   /* ----- Transport modes ----- */

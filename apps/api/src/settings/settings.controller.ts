@@ -13,6 +13,8 @@ import {
   type ModeSettingDto,
   type ModeSettingInput,
   modeSettingInputSchema,
+  type StickerSettings,
+  stickerSettingsSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
@@ -28,6 +30,21 @@ export class SettingsController {
   @Get('settings/company')
   getProfile(@CurrentUser() user: CurrentUserContext): Promise<CompanyProfileDto> {
     return this.settings.getProfile(user.tenantId);
+  }
+
+  @Get('settings/stickers')
+  @Can('bilties:VIEW', 'settings:VIEW')
+  getStickers(@CurrentUser() user: CurrentUserContext): Promise<StickerSettings> {
+    return this.settings.getStickers(user.tenantId);
+  }
+
+  @Put('settings/stickers')
+  @Can('settings:EDIT')
+  updateStickers(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(stickerSettingsSchema)) body: StickerSettings,
+  ): Promise<StickerSettings> {
+    return this.settings.updateStickers(user, body);
   }
 
   @Put('settings/company')
