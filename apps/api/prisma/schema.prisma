@@ -1630,11 +1630,13 @@ model Voucher {
 }
 
 model VoucherLine {
-  id          String @id @default(uuid(7)) @db.Uuid
-  voucherId   String @db.Uuid
-  ledgerId    String @db.Uuid
-  debitPaise  BigInt @default(0)
-  creditPaise BigInt @default(0)
+  id          String    @id @default(uuid(7)) @db.Uuid
+  voucherId   String    @db.Uuid
+  ledgerId    String    @db.Uuid
+  debitPaise  BigInt    @default(0)
+  creditPaise BigInt    @default(0)
+  /// Bank reconciliation: the date the bank shows this entry (bank ledgers only).
+  clearedOn   DateTime? @db.Date
   sortOrder   Int
 
   voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)

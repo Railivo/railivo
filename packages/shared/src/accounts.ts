@@ -283,3 +283,96 @@ export interface TrialBalanceDto {
   /** Opening balances that don't match each other show here, like Tally. */
   openingDifferencePaise: number;
 }
+
+/* ----- Bank reconciliation, reports and Tally (3I-3c) ----- */
+
+export const lineClearSchema = z.object({
+  /** The date the bank statement shows the entry; empty marks it not yet in the bank. */
+  clearedOn: z.preprocess(blank, z.iso.date().nullable().default(null)),
+});
+
+export interface ReconciliationDto {
+  ledger: { id: string; name: string };
+  asOn: string;
+  /** What the books say the account holds. */
+  bookBalancePaise: number;
+  /** What the bank should show: opening plus entries it has cleared by the date. */
+  bankBalancePaise: number;
+  /** Entries the bank has not shown yet, oldest first. */
+  uncleared: {
+    lineId: string;
+    voucherId: string;
+    number: string;
+    date: string;
+    narration: string;
+    reference: string | null;
+    debitPaise: number;
+    creditPaise: number;
+  }[];
+  /** Entries cleared recently, so a wrong date can be put right. */
+  cleared: {
+    lineId: string;
+    voucherId: string;
+    number: string;
+    date: string;
+    clearedOn: string;
+    narration: string;
+    debitPaise: number;
+    creditPaise: number;
+  }[];
+}
+
+export interface ExpenseHeadsDto {
+  from: string;
+  to: string;
+  rows: { ledgerId: string; name: string; group: LedgerGroup; amountPaise: number }[];
+  totalPaise: number;
+}
+
+export interface TdsRegisterDto {
+  from: string;
+  to: string;
+  rows: {
+    collectionId: string;
+    receivedOn: string;
+    receiptNumber: string | null;
+    biltyId: string;
+    biltyNumber: string;
+    customer: string;
+    gstin: string | null;
+    /** Money received with this TDS. */
+    amountPaise: number;
+    tdsPaise: number;
+  }[];
+  tdsPaise: number;
+}
+
+/** Tally's own group names for each ledger group (decision 0019). */
+export const TALLY_GROUPS: Record<LedgerGroup, string> = {
+  CASH: 'Cash-in-Hand',
+  BANK: 'Bank Accounts',
+  CUSTOMER: 'Sundry Debtors',
+  SUPPLIER: 'Sundry Creditors',
+  DIRECT_INCOME: 'Direct Incomes',
+  INDIRECT_INCOME: 'Indirect Incomes',
+  DIRECT_EXPENSE: 'Direct Expenses',
+  INDIRECT_EXPENSE: 'Indirect Expenses',
+  DUTIES_TAXES: 'Duties & Taxes',
+  CURRENT_ASSET: 'Current Assets',
+  CURRENT_LIABILITY: 'Current Liabilities',
+  CAPITAL: 'Capital Account',
+  SUSPENSE: 'Suspense A/c',
+};
+
+/** Tally's voucher types for each Railivo voucher type. */
+export const TALLY_VOUCHER_TYPES: Record<VoucherType, string> = {
+  RECEIPT: 'Receipt',
+  PAYMENT: 'Payment',
+  EXPENSE: 'Payment',
+  INCOME: 'Receipt',
+  CONTRA: 'Contra',
+  JOURNAL: 'Journal',
+  SALES: 'Sales',
+  CREDIT_NOTE: 'Credit Note',
+  DEBIT_NOTE: 'Debit Note',
+};

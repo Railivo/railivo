@@ -118,3 +118,20 @@ export async function syncBooksAction(): Promise<{ error?: string; success?: str
     return { error: state.error ?? 'Could not bring in the records' };
   }
 }
+
+/** Marks the date the bank statement shows an entry, or empties it. */
+export async function clearLineAction(
+  lineId: string,
+  clearedOn: string | null,
+  ledgerId: string,
+): Promise<{ error?: string }> {
+  if (!/^[0-9a-f-]{36}$/i.test(lineId)) return { error: 'Not found' };
+  try {
+    await adminSend(`/accounts/lines/${lineId}/clear`, 'POST', { clearedOn });
+  } catch (error) {
+    const state = errorState(error);
+    return { error: state.error ?? 'Could not save' };
+  }
+  revalidatePath(`/admin/accounts/ledgers/${ledgerId}/reconcile`);
+  return {};
+}
