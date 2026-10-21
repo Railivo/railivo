@@ -153,6 +153,7 @@ export const STICKER_FIELDS = [
   { key: 'packing', label: 'Packing', example: 'Carton' },
   { key: 'load_no', label: 'Load number', example: 'NL/RJT/LOAD/26-27/0007' },
   { key: 'train', label: 'Train number', example: '12163' },
+  { key: 'mark', label: 'Your marking code', example: 'NS' },
   { key: 'company', label: 'Your company name', example: 'Naad Logistics' },
 ] as const;
 export type StickerFieldKey = (typeof STICKER_FIELDS)[number]['key'];
@@ -196,6 +197,16 @@ export const stickerSettingsSchema = z
   .object({
     templates: z.array(stickerTemplateSchema).min(1).max(10),
     defaultId: z.string(),
+    /**
+     * The company's short marking code, e.g. NS, printed by {mark} so the destination knows whose
+     * parcels these are. Empty uses the company code from bilty numbers.
+     */
+    markCode: z
+      .string()
+      .trim()
+      .max(12, 'Keep the marking code short, up to 12 characters')
+      .regex(/^[A-Za-z0-9 .&-]*$/, 'Use letters and numbers')
+      .optional(),
   })
   .refine((s) => s.templates.some((t) => t.id === s.defaultId), {
     message: 'Choose which layout is used first',
@@ -239,7 +250,7 @@ export const DEFAULT_STICKER_SETTINGS: StickerSettings = {
       name: 'Load marking',
       showQr: false,
       lines: [
-        line('{to_code}/NS/{dest_pkgs}/{agent}', 'XL', 'bold', 'top', true),
+        line('{to_code}/{mark}/{dest_pkgs}/{agent}', 'XL', 'bold', 'top', true),
         line('{to_city}', 'L', 'bold'),
         line('Agent {agent_phone}', 'M', 'bold'),
         line('{dest_pkg} of {dest_pkgs}', 'L', 'box', 'bottom'),

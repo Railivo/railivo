@@ -64,10 +64,9 @@ describe('stickerList and stickerPages', () => {
 
 describe('sticker layouts', () => {
   it('fills the owner’s load marking: MAS/NS/12/AJIT', () => {
-    const values = { to_code: 'MAS', dest_pkgs: '12', agent: 'Ajit' };
-    expect(fillStickerLine('{to_code}/NS/{dest_pkgs}/{agent}', values, true)).toBe(
-      'MAS/NS/12/AJIT',
-    );
+    const values = { to_code: 'MAS', mark: 'NS', dest_pkgs: '12', agent: 'Ajit' };
+    const layout = pickStickerTemplate(DEFAULT_STICKER_SETTINGS, 'load-marking');
+    expect(fillStickerLine(layout.lines[0]?.text ?? '', values, true)).toBe('MAS/NS/12/AJIT');
   });
 
   it('prints nothing for an empty field and keeps a misspelt one visible', () => {

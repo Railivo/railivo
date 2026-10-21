@@ -39,9 +39,12 @@ const PREVIEWS = [
 export function StickerEditor({
   initial,
   canEdit,
+  companyCode,
 }: {
   initial: StickerSettings;
   canEdit: boolean;
+  /** Used for {mark} when no marking code is set. */
+  companyCode: string;
 }) {
   const [settings, setSettings] = useState(initial);
   const [current, setCurrent] = useState(initial.defaultId);
@@ -92,10 +95,36 @@ export function StickerEditor({
       return { templates, defaultId: s.defaultId === t.id ? first : s.defaultId };
     });
   };
+  const preview = {
+    ...STICKER_EXAMPLE_VALUES,
+    mark: settings.markCode?.trim() || companyCode,
+  };
   const unknown = [...new Set(t.lines.flatMap((l) => unknownStickerFields(l.text)))];
 
   return (
     <div className="space-y-5">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
+        <label className="block text-sm font-medium text-slate-700">
+          Your marking code
+          <input
+            value={settings.markCode ?? ''}
+            onChange={(e) => {
+              setMessage({});
+              setSettings((s) => ({ ...s, markCode: e.target.value.toUpperCase() }));
+            }}
+            disabled={!canEdit}
+            maxLength={12}
+            placeholder={companyCode}
+            className={`mt-1 w-40 font-mono uppercase ${input}`}
+          />
+        </label>
+        <p className="max-w-xl text-sm text-slate-500">
+          Your short name on parcels, printed wherever a layout has <code>{'{mark}'}</code>, so the
+          destination knows whose parcels they are, e.g. NS in MAS/NS/12/AJIT. Left empty, it is{' '}
+          <strong>{companyCode}</strong>, the code in your bilty numbers.
+        </p>
+      </Card>
+
       <div className="flex flex-wrap items-center gap-2">
         {settings.templates.map((x) => (
           <button
@@ -348,7 +377,7 @@ export function StickerEditor({
               >
                 <StickerFace
                   template={t}
-                  values={STICKER_EXAMPLE_VALUES}
+                  values={preview}
                   scale={p.layout.scale}
                   widthMm={p.layout.widthMm}
                   qrSvg={null}

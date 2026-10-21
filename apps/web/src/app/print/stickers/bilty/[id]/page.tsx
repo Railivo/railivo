@@ -43,7 +43,13 @@ export default async function BiltyStickersPage({
   const load = bilty.load
     ? await adminFetch<LoadDto>(`/loads/${bilty.load.id}`).catch(() => null)
     : null;
-  const items = stickerItems({ bilties: [bilty], company, load, agents });
+  const items = stickerItems({
+    bilties: [bilty],
+    company,
+    load,
+    agents,
+    markCode: settings.markCode,
+  });
   const o = stickerOptions(search, items.length, settings);
 
   return (

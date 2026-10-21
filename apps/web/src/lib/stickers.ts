@@ -54,8 +54,11 @@ export function stickerItems(args: {
   company: CompanyProfileDto;
   load: LoadDto | null;
   agents: AgentDto[];
+  /** The company's marking code (Settings → Stickers); empty uses the bilty-number code. */
+  markCode?: string;
 }): StickerItem[] {
   const { company, load, agents } = args;
+  const mark = args.markCode?.trim() || company.tenantCode;
   const bilties = load
     ? [...args.bilties].sort((a, b) => destinationOf(a).localeCompare(destinationOf(b)))
     : args.bilties;
@@ -100,6 +103,7 @@ export function stickerItems(args: {
         packing: b.packing ?? '',
         load_no: load?.number ?? b.load?.number ?? '',
         train: load?.trainNumber ?? '',
+        mark,
         company: company.brandName ?? company.legalName,
       };
       return { key: `${b.id}-${i + 1}`, values, code: stickerCode(b.number, i + 1, of) };

@@ -44,7 +44,7 @@ export default async function LoadStickersPage({
     await Promise.all(load.bilties.map((b) => adminFetch<BiltyDto>(`/bilties/${b.id}`)))
   ).filter((b) => b.status !== 'CANCELLED');
   if (!bilties.length) notFound();
-  const items = stickerItems({ bilties, company, load, agents });
+  const items = stickerItems({ bilties, company, load, agents, markCode: settings.markCode });
   const o = stickerOptions(search, items.length, settings);
 
   return (

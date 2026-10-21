@@ -34,6 +34,7 @@ describe('sticker layouts', () => {
 
     const mine = {
       defaultId: 'chennai',
+      markCode: 'NS',
       templates: [
         {
           id: 'chennai',
@@ -41,7 +42,7 @@ describe('sticker layouts', () => {
           showQr: false,
           lines: [
             {
-              text: '{to_code}/NS/{dest_pkgs}/{agent}',
+              text: '{to_code}/{mark}/{dest_pkgs}/{agent}',
               size: 'XL',
               style: 'bold',
               upper: true,
@@ -54,7 +55,10 @@ describe('sticker layouts', () => {
     expect((await ops.put('/settings/stickers', mine)).status).toBe(403);
     const saved = await admin.put('/settings/stickers', mine);
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-    expect((await ops.get('/settings/stickers')).body).toMatchObject({ defaultId: 'chennai' });
+    expect((await ops.get('/settings/stickers')).body).toMatchObject({
+      defaultId: 'chennai',
+      markCode: 'NS',
+    });
     // The first choice must be one of the layouts.
     expect((await admin.put('/settings/stickers', { ...mine, defaultId: 'gone' })).status).toBe(
       400,
