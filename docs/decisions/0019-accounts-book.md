@@ -18,6 +18,8 @@ Naad keeps its accounts in OnlineLR today and sends them to a CA who uses Tally 
   - Never deleted or edited. A mistake is corrected by a reversal: an opposite voucher with a reason, linked both ways.
   - Each manual type has rules, kept in shared `voucherProblem`: a receipt debits cash or bank; a payment credits it; an expense debits an expense head; income credits an income head; a contra only moves between cash and bank; a journal is free.
 - **One way in.** `AccountsService.post` writes every voucher, manual or automatic. In 3I-3b, operations call it inside their own transaction with `source = AUTO` and the source record. Those vouchers are reversed when the source is cancelled, never by hand.
+- **Kept in step, not posted once** (3I-3b). `PostingsService.sync` works out the voucher a record should have now and compares it with the one it has. If it is unchanged, nothing happens; if it changed, the voucher is reversed and posted again; if the record was cancelled, the voucher is reversed. Every operation calls it in its own transaction, so the books and the record can't disagree. `syncAll` runs the same step for past records, so it never posts twice.
+- **Money ledgers for payments:** cash mode goes to Cash; UPI, transfers and cheques go to the system "Bank account" ledger, which a company renames to its real bank (or moves with a contra).
 - **Balances are computed** from voucher lines plus the ledger's opening balance; nothing is stored that could drift. The trial balance shows any mismatch between opening balances, as Tally does.
 - **Permissions:**
   - The new area is *Accounts book*: View sees the books, Edit adds vouchers and ledgers, Full reverses vouchers and changes ledgers (opening balances included).

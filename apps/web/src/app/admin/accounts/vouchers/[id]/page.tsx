@@ -11,6 +11,21 @@ import { ReverseVoucherForm } from './reverse-form';
 
 export const metadata: Metadata = { title: 'Voucher' };
 
+const SOURCE_LABELS: Record<string, string> = {
+  BILTY: 'a bilty (the sale)',
+  BILTY_ADVANCE: 'the advance taken on a bilty',
+  COLLECTION: 'a payment received on a bilty',
+  REMITTANCE: 'an agent’s remittance',
+  LOADING_CHARGE: 'a loading charge',
+  LOADING_PAYMENT: 'a payment to a loading agent',
+  NOTE: 'a credit or debit note',
+};
+const SOURCE_LINKS: Record<string, string> = {
+  BILTY: '/admin/bilties',
+  BILTY_ADVANCE: '/admin/bilties',
+  NOTE: '/admin/notes',
+};
+
 export default async function VoucherPage({
   params,
   searchParams,
@@ -45,6 +60,23 @@ export default async function VoucherPage({
       {created ? (
         <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">
           Voucher {v.number} saved and posted to the ledgers.
+        </p>
+      ) : null}
+      {v.source === 'AUTO' ? (
+        <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Made by Railivo from {SOURCE_LABELS[v.sourceType ?? ''] ?? 'an operation'}
+          {v.sourceId && SOURCE_LINKS[v.sourceType ?? ''] ? (
+            <>
+              {' · '}
+              <Link
+                href={`${SOURCE_LINKS[v.sourceType ?? '']}/${v.sourceId}`}
+                className="font-semibold underline"
+              >
+                open it
+              </Link>
+            </>
+          ) : null}
+          . It changes or is reversed when that record changes or is cancelled, never by hand.
         </p>
       ) : null}
       {v.reversalOf ? (

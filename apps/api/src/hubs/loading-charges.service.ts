@@ -19,6 +19,7 @@ import {
   type LoadingStatementLine,
 } from '@railivo/shared';
 import { branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
@@ -85,6 +86,7 @@ export class LoadingChargesService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly events: ShipmentEventsService,
+    private readonly postings: PostingsService,
   ) {}
 
   /* ---------- Charges ---------- */
@@ -160,6 +162,12 @@ export class LoadingChargesService {
         },
         include: chargeInclude,
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOADING_CHARGE',
+        charge.id,
+      );
       await this.record(tx, actor, 'loading_charge.created', 'LoadingCharge', charge.id, {
         agent: agent.name,
         type: input.type,
@@ -224,6 +232,13 @@ export class LoadingChargesService {
         where: { id: { in: ids } },
         data: { status: 'APPROVED', approvedAt: new Date(), approvedByName: actor.name },
       });
+      for (const chargeId of ids)
+        await this.postings.sync(
+          tx,
+          { tenantId: user.tenantId, userId: user.userId },
+          'LOADING_CHARGE',
+          chargeId,
+        );
       await this.record(tx, actor, 'loading_charge.approved', 'LoadingCharge', null, {
         charges: ids.length,
         amountPaise: rows.reduce((s, r) => s + r.amountPaise, 0),
@@ -256,6 +271,12 @@ export class LoadingChargesService {
         data: { status: 'REJECTED', rejectReason: reason },
         include: chargeInclude,
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOADING_CHARGE',
+        id,
+      );
       await this.record(tx, actor, 'loading_charge.rejected', 'LoadingCharge', id, {
         type: charge.type,
         amountPaise: charge.amountPaise,
@@ -482,6 +503,12 @@ export class LoadingChargesService {
           data: { paidPaise: { increment: amountPaise } },
         });
       }
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOADING_PAYMENT',
+        payment.id,
+      );
       await this.record(tx, actor, 'loading_payment.created', 'LoadingPayment', payment.id, {
         agent: agent.name,
         amountPaise: input.amountPaise,
@@ -517,6 +544,12 @@ export class LoadingChargesService {
         where: { id },
         data: { cancelledAt: new Date(), cancelReason: reason },
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOADING_PAYMENT',
+        id,
+      );
       await this.record(tx, actor, 'loading_payment.cancelled', 'LoadingPayment', id, {
         amountPaise: payment.amountPaise,
         reason,

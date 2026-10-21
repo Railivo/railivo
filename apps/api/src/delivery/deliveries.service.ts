@@ -17,6 +17,7 @@ import {
   type ShipmentStatus,
 } from '@railivo/shared';
 import { branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
@@ -92,6 +93,7 @@ export class DeliveriesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly events: ShipmentEventsService,
+    private readonly postings: PostingsService,
   ) {}
 
   /* ---------- Lists ---------- */
@@ -323,6 +325,12 @@ export class DeliveriesService {
         where: { id },
         data: { cancelledAt: new Date(), cancelReason: reason },
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'COLLECTION',
+        id,
+      );
       await tx.bilty.update({
         where: { id: c.biltyId },
         data: { collectedPaise: { decrement: c.amountPaise + c.tdsPaise } },
@@ -413,6 +421,12 @@ export class DeliveriesService {
       where: { id: bilty.id },
       data: { collectedPaise: { increment: settles } },
     });
+    await this.postings.sync(
+      tx,
+      { tenantId: user.tenantId, userId: user.userId },
+      'COLLECTION',
+      row.id,
+    );
     // A bilty on a bill: the bill may now be part paid or paid.
     const billed = await tx.bilty.findUnique({
       where: { id: bilty.id },

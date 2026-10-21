@@ -1,6 +1,4 @@
 import { Module } from '@nestjs/common';
-import { AccountsController } from '../accounts/accounts.controller';
-import { AccountsService } from '../accounts/accounts.service';
 import { AgentDeliveriesController, DeliveriesController } from '../delivery/deliveries.controller';
 import { DeliveriesService } from '../delivery/deliveries.service';
 import { RemittancesService } from '../delivery/remittances.service';
@@ -38,7 +36,6 @@ import { BiltiesService } from './bilties.service';
 @Module({
   imports: [PhotosModule],
   controllers: [
-    AccountsController,
     SettingsController,
     PartiesController,
     BiltiesController,
@@ -59,7 +56,6 @@ import { BiltiesService } from './bilties.service';
   ],
   providers: [
     SettingsService,
-    AccountsService,
     PartiesService,
     BiltiesService,
     LoadsService,

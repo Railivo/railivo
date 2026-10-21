@@ -48,6 +48,8 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kol
 /** Every company starts with these ledgers (docs/PLAN.md 5.11). */
 const DEFAULT_LEDGERS: { name: string; group: LedgerGroup; systemKey?: string }[] = [
   { name: 'Cash', group: 'CASH', systemKey: 'CASH' },
+  // Where UPI, transfers and cheques go until they are moved to the right bank (rename it).
+  { name: 'Bank account', group: 'BANK', systemKey: 'BANK' },
   { name: 'Freight income', group: 'DIRECT_INCOME', systemKey: 'FREIGHT' },
   { name: 'Other charges income', group: 'DIRECT_INCOME', systemKey: 'OTHER_CHARGES' },
   { name: 'Output CGST', group: 'DUTIES_TAXES', systemKey: 'CGST_OUT' },
@@ -103,6 +105,19 @@ export class AccountsService {
       })),
       skipDuplicates: true,
     });
+  }
+
+  /** One of Railivo's own ledgers, made if missing (e.g. a company from before it existed). */
+  async systemLedger(db: Db, tenantId: string, systemKey: string): Promise<LedgerRow> {
+    const found = await db.ledger.findFirst({ where: { tenantId, systemKey } });
+    if (found) return found;
+    const spec = DEFAULT_LEDGERS.find((l) => l.systemKey === systemKey);
+    if (!spec) throw new Error(`Unknown system ledger ${systemKey}`);
+    let name = spec.name;
+    for (let i = 2; await db.ledger.findFirst({ where: { tenantId, name } }); i++) {
+      name = `${spec.name} ${i}`;
+    }
+    return db.ledger.create({ data: { tenantId, name, group: spec.group, systemKey } });
   }
 
   /** Signed balances (debit minus credit) of every ledger, from vouchers up to a date. */

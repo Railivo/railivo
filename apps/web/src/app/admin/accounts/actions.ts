@@ -98,3 +98,23 @@ export async function saveLedgerAction(
   }
   redirect('/admin/accounts/ledgers');
 }
+
+/** Posts vouchers for operations recorded before the accounts book (safe to run again). */
+export async function syncBooksAction(): Promise<{ error?: string; success?: string }> {
+  try {
+    const r = await adminSend<{ posted: number; reversed: number; unchanged: number }>(
+      '/accounts/sync',
+      'POST',
+    );
+    revalidatePath('/admin/accounts');
+    return {
+      success:
+        r.posted || r.reversed
+          ? `Done: ${r.posted} voucher${r.posted === 1 ? '' : 's'} posted, ${r.reversed} reversed.`
+          : 'Everything was already in the books.',
+    };
+  } catch (error) {
+    const state = errorState(error);
+    return { error: state.error ?? 'Could not bring in the records' };
+  }
+}

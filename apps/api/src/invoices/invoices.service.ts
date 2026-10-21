@@ -11,6 +11,7 @@ import {
   type InvoiceStatus,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
@@ -54,6 +55,7 @@ export class InvoicesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly postings: PostingsService,
   ) {}
 
   /** A customer's bilties that are not on a bill yet, paid or not. */
@@ -393,7 +395,7 @@ export class InvoicesService {
         if (!part) continue;
         const tds = Math.min(tdsLeft, part);
         tdsLeft -= tds;
-        await tx.collection.create({
+        const made = await tx.collection.create({
           data: {
             tenantId: user.tenantId,
             receiptNumber,
@@ -411,6 +413,12 @@ export class InvoicesService {
             createdByName: me?.name ?? null,
           },
         });
+        await this.postings.sync(
+          tx,
+          { tenantId: user.tenantId, userId: user.userId },
+          'COLLECTION',
+          made.id,
+        );
         await tx.bilty.update({
           where: { id: b.id },
           data: { collectedPaise: { increment: part } },

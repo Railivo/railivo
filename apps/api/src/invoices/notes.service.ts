@@ -11,6 +11,7 @@ import {
   noteEffectPaise,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
@@ -34,6 +35,7 @@ export class NotesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly postings: PostingsService,
   ) {}
 
   async list(
@@ -151,6 +153,12 @@ export class NotesService {
             },
           });
           await this.apply(tx, bilty.id, bilty.invoiceId, effect);
+          await this.postings.sync(
+            tx,
+            { tenantId: user.tenantId, userId: user.userId },
+            'NOTE',
+            note.id,
+          );
           await this.record(tx, user, 'note.created', note.id, {
             number,
             kind: input.kind,
@@ -190,6 +198,7 @@ export class NotesService {
         data: { cancelledAt: new Date(), cancelReason: reason },
       });
       await this.apply(tx, note.biltyId, note.bilty.invoiceId, undo);
+      await this.postings.sync(tx, { tenantId: user.tenantId, userId: user.userId }, 'NOTE', id);
       await this.record(tx, user, 'note.cancelled', id, { number: note.number, reason });
     });
     return this.get(user, id);

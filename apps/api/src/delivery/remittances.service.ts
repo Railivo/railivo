@@ -13,6 +13,7 @@ import {
   type RemittanceDto,
   type RemittanceInput,
 } from '@railivo/shared';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
@@ -52,6 +53,7 @@ export class RemittancesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly postings: PostingsService,
   ) {}
 
   async balances(tenantId: string): Promise<AgentBalance[]> {
@@ -189,6 +191,12 @@ export class RemittancesService {
           createdByName: me?.name ?? null,
         },
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'REMITTANCE',
+        created.id,
+      );
       for (const a of allocations) {
         await tx.remittanceAllocation.create({
           data: {
@@ -245,6 +253,12 @@ export class RemittancesService {
         where: { id },
         data: { cancelledAt: new Date(), cancelReason: reason },
       });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'REMITTANCE',
+        id,
+      );
       await this.audit.record(
         {
           tenantId: user.tenantId,
