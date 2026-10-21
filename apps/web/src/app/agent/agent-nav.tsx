@@ -1,6 +1,14 @@
 'use client';
 
-import { PackageCheck, Receipt, ScrollText, TrainFront, Wallet, Warehouse } from 'lucide-react';
+import {
+  Images,
+  PackageCheck,
+  Receipt,
+  ScrollText,
+  TrainFront,
+  Wallet,
+  Warehouse,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -19,6 +27,12 @@ const LINKS = [
     label: 'Deliveries',
     icon: PackageCheck,
     hint: 'Parcels to hand over',
+  },
+  {
+    href: '/agent/photos',
+    label: 'Photos',
+    icon: Images,
+    hint: 'Parcel, loading and delivery photos at your stations',
   },
   {
     href: '/agent/charges',

@@ -70,6 +70,13 @@ async function agent(code: string) {
   ).body.accessToken as string;
   const server = app.getHttpServer();
   return {
+    /** Sends a photo, as the agent's phone does. */
+    photo: (path: string, category: string) =>
+      request(server)
+        .post(path)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', JPEG, 'photo.jpg')
+        .field('category', category),
     get: (path: string) => request(server).get(path).set('Authorization', `Bearer ${token}`),
     post: (path: string, body?: object) =>
       request(server)
@@ -78,6 +85,9 @@ async function agent(code: string) {
         .send(body ?? {}),
   };
 }
+
+// A JPEG's first bytes are enough: the API checks the bytes, not the name.
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
 
 /** Books a bilty and moves it by load to "received at destination". */
 async function received(to = 'HWH', extra: Record<string, unknown> = {}) {
@@ -226,7 +236,7 @@ describe('delivery', () => {
     );
   });
 
-  it('asks for the receiver at stations that need proof of delivery', async () => {
+  it('needs the receiver and a POD photo at stations that need proof of delivery', async () => {
     await admin.put(`/stations/${st.HWH}`, {
       code: 'HWH',
       name: 'HWH',
@@ -237,14 +247,41 @@ describe('delivery', () => {
     expect((await ops.post(`/bilties/${b.id}/deliver`, {})).body.message).toMatch(
       /receiver’s name/,
     );
+    const receiver = { receiverName: 'Ramesh', receiverMobile: '9830000001' };
+    const hwh = await agent('HWH');
+    expect((await hwh.post(`/agent/bilties/${b.id}/deliver`, receiver)).body.message).toMatch(
+      /proof-of-delivery photo/,
+    );
+
+    // Another station's agent can't add photos to it.
+    const dee = await agent('DEE');
+    expect((await dee.photo(`/agent/bilties/${b.id}/photos`, 'POD')).status).toBe(404);
+
+    // The agent takes the POD photo, then delivers.
+    const pod = await hwh.photo(`/agent/bilties/${b.id}/photos`, 'POD');
+    expect(pod.status, JSON.stringify(pod.body)).toBe(201);
+    const waiting = await hwh.get('/agent/deliveries?view=waiting');
+    expect(waiting.body[0]).toMatchObject({ podRequired: true, podPhotos: 1 });
+    expect((await hwh.post(`/agent/bilties/${b.id}/deliver`, receiver)).status).toBe(204);
+    expect((await ops.get(`/bilties/${b.id}`)).body.delivery).toMatchObject({
+      podRequired: true,
+      podPhotos: 1,
+    });
+
+    // The agent sees it in their photos; the office sees it on the bilty.
+    expect((await hwh.get('/agent/photos')).body.map((p: { id: string }) => p.id)).toEqual([
+      pod.body.id,
+    ]);
+    expect((await dee.get('/agent/photos')).body).toEqual([]);
+    expect((await ops.get(`/photos?biltyId=${b.id}&category=POD`)).body).toHaveLength(1);
+
+    // Agents remove only their own photos.
     expect(
-      (
-        await ops.post(`/bilties/${b.id}/deliver`, {
-          receiverName: 'Ramesh',
-          receiverMobile: '9830000001',
-        })
-      ).status,
-    ).toBe(204);
+      (await dee.post(`/agent/photos/${pod.body.id}/remove`, { reason: 'Mine?' })).status,
+    ).toBe(404);
+    expect(
+      (await hwh.post(`/agent/photos/${pod.body.id}/remove`, { reason: 'Blurred' })).status,
+    ).toBe(200);
   });
 
   it('sends door deliveries out, and back to the agent after a failed attempt', async () => {

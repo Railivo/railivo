@@ -11,6 +11,7 @@ import { DeliverForm, DeliveryStepButtons } from '@/components/delivery-forms';
 import { Card, EmptyState } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDateTime } from '@/lib/dates';
+import { uploadAgentPhotoAction } from '../photo-actions';
 import { agentDeliverAction, agentStepAction } from './actions';
 
 export const metadata: Metadata = { title: 'Deliveries' };
@@ -42,6 +43,11 @@ function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
           </a>
         ) : null}
       </p>
+      {d.podRequired && !done ? (
+        <p className="mt-1 text-xs font-semibold text-amber-800">
+          {d.podPhotos > 0 ? '✓ POD photo taken' : 'POD photo needed before delivery'}
+        </p>
+      ) : null}
       <p className="mt-1 text-sm font-semibold">
         {d.outstandingPaise > 0
           ? `Collect ${formatInr(d.outstandingPaise)} (${PAYMENT_TYPE_LABELS[d.paymentType]})`
@@ -67,6 +73,8 @@ function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
                 paymentType={d.paymentType}
                 outstandingPaise={d.outstandingPaise}
                 podRequired={d.podRequired}
+                podPhotos={d.podPhotos}
+                photos={{ biltyId: d.id, upload: uploadAgentPhotoAction }}
               />
             </div>
           </details>

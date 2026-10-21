@@ -126,6 +126,8 @@ export function deliveryProblems(args: {
   balancePaise: number;
   collectedPaise: number;
   podRequired: boolean;
+  /** Proof-of-delivery photos already on the bilty (docs/PLAN.md 5.10). */
+  podPhotos?: number;
   input: Pick<DeliverInput, 'receiverName' | 'receiverMobile' | 'note' | 'allowBalanceDue'> & {
     collection?: Pick<CollectionInput, 'amountPaise'>;
   };
@@ -148,6 +150,12 @@ export function deliveryProblems(args: {
       problems.push({
         field: 'receiverMobile',
         message: 'This station needs the receiver’s mobile',
+      });
+    }
+    if ((args.podPhotos ?? 0) < 1) {
+      problems.push({
+        field: 'podPhoto',
+        message: 'This station needs a proof-of-delivery photo. Take one before delivering.',
       });
     }
   }
@@ -247,8 +255,10 @@ export interface DeliveryInfo {
   deliveryNote: string | null;
   /** Delivered by the office with To Pay still due. */
   deliveredWithBalanceDue: boolean;
-  /** The destination station needs the receiver's name and mobile. */
+  /** The destination station needs the receiver's name, mobile and a POD photo. */
   podRequired: boolean;
+  /** Proof-of-delivery photos on the bilty. */
+  podPhotos: number;
 }
 
 export interface DeliveryListItem {
@@ -271,8 +281,10 @@ export interface DeliveryListItem {
   receivedAt: string | null;
   deliveredAt: string | null;
   agentName: string | null;
-  /** The destination station needs the receiver's name and mobile. */
+  /** The destination station needs the receiver's name, mobile and a POD photo. */
   podRequired: boolean;
+  /** Proof-of-delivery photos on the bilty. */
+  podPhotos: number;
 }
 
 export interface RemittanceDto {

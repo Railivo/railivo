@@ -30,6 +30,7 @@ type Source = 'OFFICE' | 'AGENT';
 export type DeliveryView = 'waiting' | 'ready' | 'delivered' | 'due';
 
 const listInclude = {
+  _count: { select: { photos: { where: { category: 'POD', removedAt: null } } } },
   originStation: { select: { code: true } },
   destinationStation: {
     select: {
@@ -167,6 +168,7 @@ export class DeliveriesService {
         deliveredAt: b.deliveredAt?.toISOString() ?? null,
         agentName: b.destinationStation?.agents.map((a) => a.agent.name).join(', ') || null,
         podRequired: b.destinationStation?.podRequired ?? false,
+        podPhotos: b._count.photos,
       }));
   }
 
@@ -213,6 +215,9 @@ export class DeliveriesService {
           balancePaise: bilty.balancePaise,
           collectedPaise: bilty.collectedPaise,
           podRequired: station?.podRequired ?? false,
+          podPhotos: await tx.photo.count({
+            where: { biltyId: bilty.id, category: 'POD', removedAt: null },
+          }),
           input,
           canOverride: source === 'OFFICE' && can(user.permissions, 'deliveries', 'FULL'),
         });

@@ -67,14 +67,22 @@ describe('deliveryProblems', () => {
     ).toContain('collection.amountPaise');
   });
 
-  it('asks for the receiver at stations that need proof of delivery', () => {
+  it('asks for the receiver and a POD photo at stations that need proof of delivery', () => {
     const p = deliveryProblems({
       ...base,
       podRequired: true,
       collectedPaise: 100_000,
       input: { allowBalanceDue: false },
     });
-    expect(fields(p)).toEqual(['receiverName', 'receiverMobile']);
+    expect(fields(p)).toEqual(['receiverName', 'receiverMobile', 'podPhoto']);
+    const withPhoto = deliveryProblems({
+      ...base,
+      podRequired: true,
+      podPhotos: 1,
+      collectedPaise: 100_000,
+      input: { allowBalanceDue: false, receiverName: 'R', receiverMobile: '9800000000' },
+    });
+    expect(withPhoto).toEqual([]);
   });
 
   it('only delivers bilties received at the destination', () => {

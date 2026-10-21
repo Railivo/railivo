@@ -18,7 +18,8 @@ import { Hint } from './hint';
 import { buttonClass } from './ui';
 
 type Target = { kind: 'bilty' | 'load'; id: string };
-type Upload = (target: Target, form: FormData) => Promise<{ error?: string }>;
+/** Sends one photo: the office or the agent upload action. */
+export type PhotoUpload = (target: Target, form: FormData) => Promise<{ error?: string }>;
 
 const input =
   'mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-soft';
@@ -54,7 +55,7 @@ export function PhotoUploader({
 }: {
   target: Target;
   defaultCategory?: PhotoCategory;
-  upload?: Upload;
+  upload?: PhotoUpload;
 }) {
   const router = useRouter();
   const camera = useRef<HTMLInputElement>(null);
@@ -190,6 +191,7 @@ export function PhotoGrid({
   canRemoveAny,
   showRecord = false,
   remove = removePhotoAction,
+  linkRecords = true,
 }: {
   photos: PhotoDto[];
   /** The person who added a photo may remove it on the same day. */
@@ -198,6 +200,8 @@ export function PhotoGrid({
   /** Show which bilty or load each photo belongs to (the gallery). */
   showRecord?: boolean;
   remove?: (id: string, reason: string) => Promise<{ error?: string }>;
+  /** Link the bilty or load to its office page; off in the agent area. */
+  linkRecords?: boolean;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!photos.length) return <p className="text-sm text-slate-500">No photos yet.</p>;
@@ -245,6 +249,7 @@ export function PhotoGrid({
           onClose={() => setOpen(null)}
           canRemove={canRemove}
           remove={remove}
+          linkRecords={linkRecords}
         />
       ) : null}
     </>
@@ -258,7 +263,9 @@ function Viewer({
   onClose,
   canRemove,
   remove,
+  linkRecords,
 }: {
+  linkRecords: boolean;
   photos: PhotoDto[];
   index: number;
   onMove: (i: number) => void;
@@ -359,17 +366,25 @@ function Viewer({
           {p.bilty ? (
             <>
               {' · '}
-              <Link href={`/admin/bilties/${p.bilty.id}`} className="underline">
-                {p.bilty.number}
-              </Link>
+              {linkRecords ? (
+                <Link href={`/admin/bilties/${p.bilty.id}`} className="underline">
+                  {p.bilty.number}
+                </Link>
+              ) : (
+                p.bilty.number
+              )}
             </>
           ) : null}
           {p.load ? (
             <>
               {' · '}
-              <Link href={`/admin/loads/${p.load.id}`} className="underline">
-                {p.load.number}
-              </Link>
+              {linkRecords ? (
+                <Link href={`/admin/loads/${p.load.id}`} className="underline">
+                  {p.load.number}
+                </Link>
+              ) : (
+                p.load.number
+              )}
             </>
           ) : null}
         </p>

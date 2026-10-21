@@ -219,6 +219,108 @@ export class PhotosService {
     return this.toDto(row);
   }
 
+  /* ----- Agents (docs/PLAN.md 5.10) ----- */
+
+  /**
+   * What an agent may photograph: bilties leaving from or arriving at their stations or sent to
+   * a hub they work, and loads from or to their stations or naming them as an agent.
+   */
+  private async agentScope(user: CurrentUserContext) {
+    const me = await this.prisma.user.findFirst({
+      where: { id: user.userId, tenantId: user.tenantId },
+      select: { agent: { select: { id: true, isActive: true, stations: true } } },
+    });
+    const agent = me?.agent;
+    if (!agent?.isActive) {
+      throw new ForbiddenException(
+        'Your login is not linked to an active agent. Contact the office.',
+      );
+    }
+    const stations = agent.stations.map((s) => s.stationId);
+    const bilty: Prisma.BiltyWhereInput = {
+      OR: [
+        { originStationId: { in: stations } },
+        { destinationStationId: { in: stations } },
+        { hubDispatch: { hub: { agentIds: { has: agent.id } } } },
+      ],
+    };
+    const load: Prisma.LoadWhereInput = {
+      OR: [
+        { originStationId: { in: stations } },
+        { destinationStationId: { in: stations } },
+        { originAgentId: agent.id },
+        { destinationAgentId: agent.id },
+      ],
+    };
+    return { bilty, load };
+  }
+
+  async addForAgent(
+    user: CurrentUserContext,
+    target: { kind: 'bilty' | 'load'; id: string },
+    file: UploadedImage | undefined,
+    meta: PhotoMeta,
+  ): Promise<PhotoDto> {
+    const scope = await this.agentScope(user);
+    if (target.kind === 'bilty') {
+      const bilty = await this.prisma.bilty.findFirst({
+        where: { id: target.id, tenantId: user.tenantId, ...scope.bilty },
+        select: { id: true, branchId: true },
+      });
+      if (!bilty) throw new NotFoundException('This bilty is not at one of your stations');
+      return this.save(user, { branchId: bilty.branchId, biltyId: bilty.id }, file, meta);
+    }
+    const load = await this.prisma.load.findFirst({
+      where: { id: target.id, tenantId: user.tenantId, ...scope.load },
+      select: { id: true, branchId: true },
+    });
+    if (!load) throw new NotFoundException('This load is not at one of your stations');
+    return this.save(user, { branchId: load.branchId, loadId: load.id }, file, meta);
+  }
+
+  /** Photos on the agent's bilties and loads, newest first. */
+  async listForAgent(
+    user: CurrentUserContext,
+    f: { biltyId?: string; loadId?: string; before?: string },
+  ): Promise<PhotoDto[]> {
+    const scope = await this.agentScope(user);
+    const before = f.before
+      ? await this.prisma.photo.findFirst({
+          where: { id: f.before, tenantId: user.tenantId },
+          select: { createdAt: true },
+        })
+      : null;
+    const rows = await this.prisma.photo.findMany({
+      where: {
+        tenantId: user.tenantId,
+        removedAt: null,
+        ...(f.biltyId ? { biltyId: f.biltyId } : {}),
+        ...(f.loadId ? { loadId: f.loadId } : {}),
+        ...(before ? { createdAt: { lt: before.createdAt } } : {}),
+        OR: [{ bilty: scope.bilty }, { load: scope.load }],
+      },
+      include,
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+    });
+    return Promise.all(rows.map((r) => this.toDto(r)));
+  }
+
+  /** An agent removes only their own photos, on the day they were taken. */
+  async removeForAgent(user: CurrentUserContext, id: string, reason: string): Promise<PhotoDto> {
+    const photo = await this.prisma.photo.findFirst({
+      where: { id, tenantId: user.tenantId, takenById: user.userId },
+      select: { createdAt: true },
+    });
+    if (!photo) throw new NotFoundException('Photo not found');
+    if (istDay(photo.createdAt) !== istDay(new Date())) {
+      throw new ForbiddenException(
+        'Photos can be removed only on the day they were taken. Ask the office.',
+      );
+    }
+    return this.remove(user, id, reason);
+  }
+
   /** Photos for a shared link: a load's own photos, or a bilty's. */
   async forShare(
     tenantId: string,
