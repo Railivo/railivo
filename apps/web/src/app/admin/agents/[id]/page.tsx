@@ -2,6 +2,7 @@ import type { AgentDto, StationDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { DocumentsSection } from '@/components/documents-section';
+import { LedgerLink } from '@/components/ledger-link';
 import { PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -23,7 +24,11 @@ export default async function EditAgentPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <PageHeader title={agent.name} back={{ href: '/admin/agents', label: 'Agents' }} />
+      <PageHeader
+        title={agent.name}
+        back={{ href: '/admin/agents', label: 'Agents' }}
+        actions={<LedgerLink agentId={id} />}
+      />
       <AgentForm agent={agent} stations={stations} fields={fields} />
       <DocumentsSection ownerType="AGENT" ownerId={id} revalidate={`/admin/agents/${id}`} />
     </>

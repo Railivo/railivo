@@ -267,6 +267,7 @@ Everything Naad's office does today in OnlineLR, done to a professional standard
    - **3I-3a:** ledgers, manual vouchers with reversal, day book, cash and bank books, ledger statements and the trial balance.
    - **3I-3b:** vouchers made automatically by operations, including what is already recorded.
      - **A bilty is a sale:** the billed party (a saved customer, else Walk-in customers) is debited the total; freight, other charges, output GST and round off are credited. An advance at booking is a cash receipt.
+     - **Party ledgers, as in OnlineLR:** freight and GST sit in the ledger of the party who pays: the consignor on Paid, the consignee on To Pay, and on TBB the party it is billed to. Payments received on the bilty clear that same ledger. Booking saves both parties as customers, so each has their own ledger. Customer, agent and leaseholder pages have a **Ledger** button that opens their statement.
      - **Payments received:** at the office, cash (cash mode) or the bank ledger (UPI, transfer, cheque) is debited and the customer credited, with TDS to TDS receivable. By an agent, the agent owes the money until they remit it, less their service charge (an expense).
      - **Agent remittance:** cash or bank debited, agent credited. **Loading charge** (when approved): loading charges expense, owed to the loading agent; **paying them** clears it.
      - **Credit and debit notes:** freight and GST back from (or onto) the billed party.
