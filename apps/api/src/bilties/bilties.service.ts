@@ -22,6 +22,7 @@ import {
   type TransportMode,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
@@ -79,6 +80,7 @@ export class BiltiesService {
     private readonly events: ShipmentEventsService,
     private readonly customFields: CustomFieldsService,
     private readonly quotations: QuotationsService,
+    private readonly postings: PostingsService,
   ) {}
 
   async list(
@@ -224,6 +226,7 @@ export class BiltiesService {
             bilty.id,
             bilty.status,
           );
+          await this.syncBooks(tx, user, bilty.id);
 
           await this.audit.record(
             {
@@ -295,6 +298,7 @@ export class BiltiesService {
           },
           include: biltyInclude,
         });
+        await this.syncBooks(tx, user, id);
 
         await this.audit.record(
           {
@@ -315,6 +319,13 @@ export class BiltiesService {
       },
       { timeout: 30_000 },
     );
+  }
+
+  /** The bilty's sale and booking advance in the accounts book (decision 0019). */
+  private async syncBooks(tx: Prisma.TransactionClient, user: CurrentUserContext, id: string) {
+    const actor = { tenantId: user.tenantId, userId: user.userId };
+    await this.postings.sync(tx, actor, 'BILTY', id);
+    await this.postings.sync(tx, actor, 'BILTY_ADVANCE', id);
   }
 
   /** Notes are issued against the bilty's numbers, so they must go before the bilty changes. */
@@ -352,6 +363,7 @@ export class BiltiesService {
         cancelReason: reason,
       });
       const updated = await tx.bilty.findUniqueOrThrow({ where: { id }, include: biltyInclude });
+      await this.syncBooks(tx, user, id);
       await this.audit.record(
         {
           tenantId: user.tenantId,

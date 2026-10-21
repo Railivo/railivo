@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
   type LedgerDto,
@@ -18,6 +28,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AccountsService } from './accounts.service';
+import { PostingsService } from './postings.service';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -28,7 +39,23 @@ const monthStart = () => `${today().slice(0, 8)}01`;
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('accounts:VIEW')
 export class AccountsController {
-  constructor(private readonly accounts: AccountsService) {}
+  constructor(
+    private readonly accounts: AccountsService,
+    private readonly postings: PostingsService,
+  ) {}
+
+  /**
+   * Posts vouchers for bilties, payments, remittances, loading charges and notes recorded
+   * before the accounts book, or missed. Safe to run again: nothing is posted twice.
+   */
+  @Post('sync')
+  @Can('accounts:FULL')
+  @HttpCode(200)
+  sync(
+    @CurrentUser() user: CurrentUserContext,
+  ): Promise<{ posted: number; reversed: number; unchanged: number }> {
+    return this.postings.syncAll({ tenantId: user.tenantId, userId: user.userId });
+  }
 
   @Get('ledgers')
   ledgers(@CurrentUser() user: CurrentUserContext): Promise<LedgerDto[]> {

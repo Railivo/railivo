@@ -15,6 +15,7 @@ import {
 import { adminFetch } from '@/lib/admin';
 import { formatDay } from '@/lib/dates';
 import { userCan } from '@/lib/session';
+import { SyncBooksButton } from './sync-button';
 
 export const metadata: Metadata = { title: 'Day book' };
 
@@ -33,11 +34,12 @@ export default async function DayBookPage({
   const from = s.from && DATE.test(s.from) ? s.from : today;
   const to = s.to && DATE.test(s.to) ? s.to : from;
   const type = VOUCHER_TYPES.find((t) => t === s.type);
-  const [vouchers, canEdit] = await Promise.all([
+  const [vouchers, canEdit, canFull] = await Promise.all([
     adminFetch<VoucherDto[]>(
       `/accounts/vouchers?${new URLSearchParams({ from, to, ...(type ? { type } : {}) })}`,
     ),
     userCan('accounts', 'EDIT'),
+    userCan('accounts', 'FULL'),
   ]);
   const total = vouchers.reduce((sum, v) => sum + v.totalPaise, 0);
 
@@ -45,16 +47,19 @@ export default async function DayBookPage({
     <div className="max-w-6xl space-y-5">
       <PageHeader
         title="Day book"
-        description="Every voucher by date. Vouchers are never deleted; a mistake is corrected by a reversal, which shows here too."
+        description="Every voucher by date. Bilties, payments, remittances, loading charges and notes post their own; the rest are entered here. Vouchers are never deleted; a mistake is corrected by a reversal."
         actions={
-          canEdit ? (
-            <LinkButton
-              href="/admin/accounts/new"
-              hint="Record a receipt, payment, expense, income, contra (cash ↔ bank) or journal."
-            >
-              New voucher
-            </LinkButton>
-          ) : null
+          <>
+            {canFull ? <SyncBooksButton /> : null}
+            {canEdit ? (
+              <LinkButton
+                href="/admin/accounts/new"
+                hint="Record a receipt, payment, expense, income, contra (cash ↔ bank) or journal."
+              >
+                New voucher
+              </LinkButton>
+            ) : null}
+          </>
         }
       />
       <Card className="p-4">
