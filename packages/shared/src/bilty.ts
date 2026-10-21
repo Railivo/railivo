@@ -536,6 +536,9 @@ export interface CompanyProfileDto
   printCopies: string[];
   loadingChargeTypes: string[];
   hideAmountsOnCopies: string[];
+  /** Short-lived links to the uploaded logo and letterhead, or null (Settings → Company). */
+  logoUrl: string | null;
+  letterheadUrl: string | null;
 }
 
 export interface BranchDto {

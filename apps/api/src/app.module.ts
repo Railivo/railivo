@@ -10,6 +10,7 @@ import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
 import { ENV, Env } from './config/env';
 import { EnvModule } from './config/env.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
+import { DocumentsModule } from './documents/documents.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -30,6 +31,7 @@ import { UsersModule } from './users/users.module';
     }),
     PrismaModule,
     StorageModule,
+    DocumentsModule,
     AuditModule,
     AccessModule,
     CustomFieldsModule,

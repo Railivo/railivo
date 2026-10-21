@@ -14,6 +14,7 @@ import {
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
 import QRCode from 'qrcode';
+import { CompanyName } from '@/components/company-name';
 import { formatKg } from '@/lib/amounts';
 
 /** One printed copy of a bilty, shared by the print page and shared links (docs/PLAN.md 5.11). */
@@ -92,9 +93,7 @@ export function BiltyCopy({
       {/* Header */}
       <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-1.5">
         <div>
-          <p className="text-xl font-extrabold leading-tight">
-            {company.brandName ?? company.legalName}
-          </p>
+          <CompanyName company={company} />
           {company.brandName && company.brandName !== company.legalName ? (
             <p className="text-[10px] font-semibold">a product of {company.legalName}</p>
           ) : null}

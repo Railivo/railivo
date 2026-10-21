@@ -2,6 +2,7 @@ import { type AgentDto, formatInr, type LeaseholderDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { DocumentsSection } from '@/components/documents-section';
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -114,6 +115,11 @@ export default async function LeaseholderPage({ params }: { params: Promise<{ id
           </Table>
         )}
       </section>
+      <DocumentsSection
+        ownerType="LEASEHOLDER"
+        ownerId={id}
+        revalidate={`/admin/leaseholders/${id}`}
+      />
     </div>
   );
 }

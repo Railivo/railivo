@@ -1,6 +1,7 @@
 import type { PartyDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { DocumentsSection } from '@/components/documents-section';
 import { PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -20,6 +21,7 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
     <>
       <PageHeader title={party.name} back={{ href: '/admin/parties', label: 'Customers' }} />
       <PartyForm party={party} fields={fields} />
+      <DocumentsSection ownerType="PARTY" ownerId={id} revalidate={`/admin/parties/${id}`} />
     </>
   );
 }
