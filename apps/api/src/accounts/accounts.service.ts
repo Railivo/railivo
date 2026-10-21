@@ -213,6 +213,16 @@ export class AccountsService {
     });
   }
 
+  /** The ledger of a customer, agent or leaseholder, for opening its statement from its page. */
+  async recordLedger(
+    user: CurrentUserContext,
+    who: { partyId?: string; agentId?: string; leaseholderId?: string },
+  ): Promise<{ id: string }> {
+    await this.ensureLedgers(user.tenantId);
+    const ledger = await this.prisma.$transaction((tx) => this.ledgerFor(tx, user.tenantId, who));
+    return { id: ledger.id };
+  }
+
   async createLedger(user: CurrentUserContext, input: LedgerInput): Promise<LedgerDto> {
     if (!MANUAL_LEDGER_GROUPS.includes(input.group)) {
       throw new BadRequestException(

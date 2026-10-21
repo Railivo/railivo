@@ -194,6 +194,70 @@ describe('vouchers from operations', () => {
     await balanced();
   });
 
+  it('puts freight and GST in the ledger of the party who pays', async () => {
+    const sender = (await admin.post('/parties', { name: 'Sender Co' })).body;
+    const receiver = (
+      await admin.post('/parties', {
+        name: 'Receiver Co',
+        isCreditCustomer: true,
+        creditCycle: 'MONTHLY',
+      })
+    ).body;
+    const parties = {
+      consignor: { partyId: sender.id, name: sender.name },
+      consignee: { partyId: receiver.id, name: receiver.name },
+    };
+    // Paid: the consignor pays ₹1,050.
+    await admin.post('/bilties', booking({ ...parties, paymentType: 'PAID' }));
+    let bal = await balances();
+    expect(bal['Sender Co']).toBe(105_000);
+    expect(bal['Receiver Co']).toBeUndefined();
+
+    // To Pay: the consignee pays ₹2,100.
+    const toPay = (
+      await admin.post(
+        '/bilties',
+        booking({ ...parties, paymentType: 'TO_PAY', fixedAmountPaise: 200_000 }),
+      )
+    ).body;
+    bal = await balances();
+    expect(bal['Sender Co']).toBe(105_000);
+    expect(bal['Receiver Co']).toBe(210_000);
+
+    // TBB billed to the consignee: theirs too.
+    await admin.post(
+      '/bilties',
+      booking({ ...parties, paymentType: 'TBB', billTo: 'CONSIGNEE', fixedAmountPaise: 300_000 }),
+    );
+    bal = await balances();
+    expect(bal['Sender Co']).toBe(105_000);
+    expect(bal['Receiver Co']).toBe(210_000 + 315_000);
+
+    // The To Pay money collected clears the consignee's ledger, not the consignor's.
+    await admin.post(`/bilties/${toPay.id}/collections`, {
+      amountPaise: 210_000,
+      mode: 'CASH',
+      collectedBy: 'OFFICE',
+      receivedOn: '2026-10-22',
+    });
+    bal = await balances();
+    expect(bal['Receiver Co']).toBe(315_000);
+    expect(bal['Sender Co']).toBe(105_000);
+
+    // The statement shows each bilty against freight and GST.
+    const receiverLedger = (await admin.get('/accounts/ledgers')).body.find(
+      (l: { name: string }) => l.name === 'Receiver Co',
+    );
+    const stmt = (
+      await admin.get(
+        `/accounts/ledgers/${receiverLedger.id}/statement?from=2026-10-01&to=2026-10-31`,
+      )
+    ).body;
+    expect(stmt.rows.map((r: { type: string }) => r.type)).toEqual(['SALES', 'SALES', 'RECEIPT']);
+    expect(stmt.rows[0].against).toContain('Freight income');
+    await balanced();
+  });
+
   it('brings in past records once, and again after the books are wiped', async () => {
     await admin.post('/bilties', booking());
     await admin.post('/bilties', booking({ advancePaise: 20_000 }));

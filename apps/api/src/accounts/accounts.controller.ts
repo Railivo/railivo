@@ -146,6 +146,20 @@ export class AccountsController {
     return this.accounts.listLedgers(user);
   }
 
+  /** The ledger of a customer, agent or leaseholder (made if it has none yet). */
+  @Get('ledgers/for')
+  recordLedger(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('partyId') partyId?: string,
+    @Query('agentId') agentId?: string,
+    @Query('leaseholderId') leaseholderId?: string,
+  ): Promise<{ id: string }> {
+    const id = (v?: string) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
+    const who = { partyId: id(partyId), agentId: id(agentId), leaseholderId: id(leaseholderId) };
+    if (!who.partyId && !who.agentId && !who.leaseholderId) throw new NotFoundException();
+    return this.accounts.recordLedger(user, who);
+  }
+
   @Get('ledger-options')
   options(@CurrentUser() user: CurrentUserContext): Promise<LedgerOption[]> {
     return this.accounts.ledgerOptions(user);

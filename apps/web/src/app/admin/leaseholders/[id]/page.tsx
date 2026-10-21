@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DocumentsSection } from '@/components/documents-section';
+import { LedgerLink } from '@/components/ledger-link';
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -39,6 +40,7 @@ export default async function LeaseholderPage({ params }: { params: Promise<{ id
         <PageHeader
           title={leaseholder.name}
           back={{ href: '/admin/leaseholders', label: 'Leaseholders' }}
+          actions={<LedgerLink leaseholderId={id} />}
         />
         <LeaseholderForm leaseholder={leaseholder} agents={agents} fields={fields} />
       </div>
