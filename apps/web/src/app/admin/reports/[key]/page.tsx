@@ -2,22 +2,23 @@ import {
   type AgentDto,
   type BranchDto,
   can,
-  formatInr,
   type PartyDto,
-  type ReportCell,
-  type ReportColumn,
   type ReportResult,
   reportByKey,
+  type SavedReportDto,
   type StationDto,
   TRANSPORT_MODE_LABELS,
   TRANSPORT_MODES,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { buttonClass, Card, EmptyState, PageHeader } from '@/components/ui';
+import { ReportTable } from '@/components/report-table';
+import { buttonClass, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { requireAdminUser } from '@/lib/session';
+import { ReportBuilder } from '../report-builder';
 
 export const metadata: Metadata = { title: 'Report' };
 
@@ -35,35 +36,6 @@ const FILTER_KEYS = [
   'side',
 ];
 
-function show(col: ReportColumn, v: ReportCell): string {
-  if (v === null || v === undefined || v === '') return '–';
-  if (typeof v === 'number') {
-    if (col.type === 'money') return formatInr(v);
-    if (col.type === 'weight')
-      return `${(v / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg`;
-    if (col.type === 'percent') return `${v.toLocaleString('en-IN')}%`;
-    return v.toLocaleString('en-IN');
-  }
-  if (col.type === 'date') {
-    return new Date(`${v}T00:00:00`).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  }
-  if (col.type === 'datetime') {
-    return new Date(v).toLocaleString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  }
-  return v;
-}
-
-const numeric = (col: ReportColumn) => ['money', 'int', 'weight', 'percent'].includes(col.type);
 const selectClass =
   'mt-1 block w-full rounded-xl border border-slate-200 bg-white shadow-soft px-3 py-2 text-sm';
 
@@ -84,7 +56,7 @@ export default async function ReportPage({
   // Lists for the filters; any the user can't read are simply left out.
   const optional = <T,>(path: string, needed: boolean) =>
     needed ? adminFetch<T[]>(path).catch(() => [] as T[]) : Promise.resolve([] as T[]);
-  const [result, branches, stations, parties, agents] = await Promise.all([
+  const [result, branches, stations, parties, agents, saved] = await Promise.all([
     adminFetch<ReportResult>(`/reports/${key}?${query}`).catch((error) => {
       if (error instanceof ApiError && error.status === 404) notFound();
       if (error instanceof ApiError && (error.status === 400 || error.status === 403)) {
@@ -96,6 +68,7 @@ export default async function ReportPage({
     optional<StationDto>('/stations', has('station')),
     optional<PartyDto>('/parties', has('party')),
     optional<AgentDto>('/agents', has('agent')),
+    optional<SavedReportDto>(`/saved-reports?reportKey=${key}`, true),
   ]);
   const canExport = can(user.permissions, 'reports', 'FULL');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -127,6 +100,23 @@ export default async function ReportPage({
           ) : null
         }
       />
+
+      {saved.length ? (
+        <p className="text-sm text-slate-600">
+          Saved versions:{' '}
+          {saved.map((s, i) => (
+            <span key={s.id}>
+              {i ? ' · ' : ''}
+              <Link
+                href={`/admin/reports/saved/${s.id}`}
+                className="font-medium text-brand-700 hover:underline"
+              >
+                {s.name}
+              </Link>
+            </span>
+          ))}
+        </p>
+      ) : null}
 
       {def.filters.length ? (
         <Card className="p-4">
@@ -273,71 +263,26 @@ export default async function ReportPage({
         </p>
       ) : (
         <>
-          {result.notice ? (
-            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {result.notice}
-            </p>
+          <ReportTable result={result} canExport={canExport} />
+          {result.columns.length ? (
+            <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+              <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                Customise and save this report
+              </summary>
+              <p className="mt-1 text-sm text-slate-500">
+                Choose the columns, which rows and how they are grouped, and keep it with these
+                filters under a name. The report itself stays as it is.
+              </p>
+              <div className="mt-4">
+                <ReportBuilder
+                  reportKey={key}
+                  columns={result.columns}
+                  filters={search}
+                  canShare={canExport}
+                />
+              </div>
+            </details>
           ) : null}
-          {result.rows.length === 0 ? (
-            result.columns.length ? (
-              <EmptyState title="Nothing in this period" />
-            ) : null
-          ) : (
-            <Card className="overflow-x-auto">
-              <table className="w-full min-w-max text-left text-sm">
-                <thead>
-                  <tr>
-                    {result.columns.map((col) => (
-                      <th
-                        key={col.key}
-                        className={`sticky top-0 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 ${numeric(col) ? 'text-right' : ''}`}
-                      >
-                        {col.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.rows.map((row, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: report rows have no id
-                    <tr key={i} className="hover:bg-slate-50">
-                      {result.columns.map((col) => (
-                        <td
-                          key={col.key}
-                          className={`border-b border-slate-100 px-3 py-2 align-top ${numeric(col) ? 'text-right tabular-nums' : ''}`}
-                        >
-                          {show(col, row[col.key] ?? null)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-                {result.totals ? (
-                  <tfoot>
-                    <tr className="bg-slate-50 font-semibold">
-                      {result.columns.map((col, i) => (
-                        <td
-                          key={col.key}
-                          className={`px-3 py-2 ${numeric(col) ? 'text-right tabular-nums' : ''}`}
-                        >
-                          {result.totals && col.key in result.totals
-                            ? show(col, result.totals[col.key] ?? 0)
-                            : i === 0
-                              ? 'Total'
-                              : ''}
-                        </td>
-                      ))}
-                    </tr>
-                  </tfoot>
-                ) : null}
-              </table>
-            </Card>
-          )}
-          <p className="text-xs text-slate-500">
-            {result.rows.length.toLocaleString('en-IN')} rows
-            {result.truncated ? ' (first rows only; narrow the filters to see the rest)' : ''}.
-            {canExport ? '' : ' Downloading needs full access to reports.'}
-          </p>
         </>
       )}
     </div>

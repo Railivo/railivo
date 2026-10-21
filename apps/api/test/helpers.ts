@@ -19,7 +19,7 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE "AuditLog", "Session", "Collection", "Remittance", "BiltyEvent", "Load", "LoadSequence", "BiltyCharge", "Bilty", "BiltySequence", "Party",
       "ChargeType", "ModeSetting", "Branch", "CompanyProfile", "Rate", "Lease", "Leaseholder",
-      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "WorkflowRule", "WorkflowStep", "VoucherLine", "Voucher", "VoucherSequence", "Ledger", "Document", "Photo", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
+      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "WorkflowRule", "WorkflowStep", "SavedReport", "VoucherLine", "Voucher", "VoucherSequence", "Ledger", "Document", "Photo", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 

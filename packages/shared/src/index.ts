@@ -20,6 +20,7 @@ export * from './permissions';
 export * from './photos';
 export * from './quotations';
 export * from './rate-chart';
+export * from './report-layouts';
 export * from './reports';
 export * from './roles';
 export * from './share';
