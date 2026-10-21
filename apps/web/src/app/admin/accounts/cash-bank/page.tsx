@@ -70,7 +70,7 @@ export default async function CashBankPage() {
                   </p>
                 ) : null}
                 <p className="mt-2 text-xs font-medium text-brand-700">
-                  {l.group === 'CASH' ? 'Cash book →' : 'Bank book →'}
+                  {l.group === 'CASH' ? 'Cash book →' : 'Bank book and reconciliation →'}
                 </p>
               </Card>
             </Link>

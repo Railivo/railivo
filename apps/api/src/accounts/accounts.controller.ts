@@ -3,19 +3,25 @@ import {
   Controller,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
+  type ExpenseHeadsDto,
   type LedgerDto,
   type LedgerInput,
   type LedgerOption,
   type LedgerStatementDto,
   ledgerInputSchema,
+  lineClearSchema,
+  type ReconciliationDto,
+  type TdsRegisterDto,
   type TrialBalanceDto,
   VOUCHER_TYPES,
   type VoucherDto,
@@ -24,10 +30,12 @@ import {
   voucherInputSchema,
   voucherReverseSchema,
 } from '@railivo/shared';
+import type { Response } from 'express';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AccountsService } from './accounts.service';
+import { BooksService } from './books.service';
 import { PostingsService } from './postings.service';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,7 +50,83 @@ export class AccountsController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly postings: PostingsService,
+    private readonly books: BooksService,
   ) {}
+
+  /* ----- Bank reconciliation, reports, Tally (3I-3c) ----- */
+
+  @Get('ledgers/:id/reconciliation')
+  reconciliation(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('asOn') asOn?: string,
+  ): Promise<ReconciliationDto> {
+    return this.books.reconciliation(user, id, asOn && DATE.test(asOn) ? asOn : today());
+  }
+
+  @Post('lines/:id/clear')
+  @Can('accounts:EDIT')
+  @HttpCode(204)
+  async clear(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(lineClearSchema)) body: { clearedOn: string | null },
+  ): Promise<void> {
+    await this.books.clearLine(user, id, body.clearedOn);
+  }
+
+  @Get('expenses')
+  expenses(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ): Promise<ExpenseHeadsDto> {
+    return this.books.expenseHeads(
+      user,
+      from && DATE.test(from) ? from : monthStart(),
+      to && DATE.test(to) ? to : today(),
+    );
+  }
+
+  @Get('tds')
+  tds(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ): Promise<TdsRegisterDto> {
+    return this.books.tdsRegister(
+      user,
+      from && DATE.test(from) ? from : monthStart(),
+      to && DATE.test(to) ? to : today(),
+    );
+  }
+
+  /** Tally XML: the ledgers (masters) or the vouchers of a period, as a file. */
+  @Get('tally/:kind')
+  @Can('accounts:FULL')
+  async tally(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('kind') kind: string,
+    @Res() res: Response,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('company') company?: string,
+  ): Promise<void> {
+    if (kind !== 'masters' && kind !== 'vouchers') throw new NotFoundException();
+    const f = from && DATE.test(from) ? from : monthStart();
+    const t = to && DATE.test(to) ? to : today();
+    const body = await this.books.tallyXml(
+      user,
+      kind,
+      f,
+      t,
+      company?.trim().slice(0, 100) || undefined,
+    );
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="tally-${kind}-${f}-to-${t}.xml"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(body);
+  }
 
   /**
    * Posts vouchers for bilties, payments, remittances, loading charges and notes recorded

@@ -7,7 +7,7 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { buttonClass, Card, PageHeader, Table, Td, Th } from '@/components/ui';
+import { buttonClass, Card, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { drCr } from '@/lib/accounts';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -51,6 +51,17 @@ export default async function LedgerPage({
         title={l.name}
         description={`${book} · ${LEDGER_GROUP_LABELS[l.group]} · balance today ${drCr(l.balancePaise)}`}
         back={{ href: '/admin/accounts/ledgers', label: 'Ledgers' }}
+        actions={
+          l.group === 'BANK' ? (
+            <LinkButton
+              href={`/admin/accounts/ledgers/${l.id}/reconcile`}
+              variant="secondary"
+              hint="Match this bank book with the bank statement: mark each entry the statement shows."
+            >
+              Reconcile with statement
+            </LinkButton>
+          ) : null
+        }
       />
       <Card className="p-4">
         <form className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
