@@ -64,7 +64,8 @@ export function toCsv(result: ReportResult): string {
 export async function toXlsx(result: ReportResult, companyName: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Railivo';
-  const ws = wb.addWorksheet(result.title.slice(0, 31));
+  // Excel sheet names can't hold some characters, and stop at 31.
+  const ws = wb.addWorksheet(result.title.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31));
   ws.addRow([`${companyName} · ${result.title}`]).font = { bold: true, size: 13 };
   ws.addRow([result.subtitle]).font = { color: { argb: 'FF555555' } };
   if (result.notice) ws.addRow([result.notice]).font = { italic: true };

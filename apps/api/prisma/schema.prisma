@@ -66,6 +66,7 @@ model Tenant {
   vouchers        Voucher[]
   workflowRules   WorkflowRule[]
   workflowSteps   WorkflowStep[]
+  savedReports    SavedReport[]
   quotations      Quotation[]
 }
 
@@ -95,14 +96,15 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  tenant        Tenant      @relation(fields: [tenantId], references: [id])
-  agent         Agent?      @relation(fields: [agentId], references: [id], onDelete: SetNull)
-  accessRole    AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  agent         Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  accessRole    AccessRole?   @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
   sessions      Session[]
   auditLogs     AuditLog[]
   bilties       Bilty[]
-  tasksAssigned Task[]      @relation("TaskAssignee")
-  taskRules     TaskRule[]  @relation("TaskRuleAssignee")
+  tasksAssigned Task[]        @relation("TaskAssignee")
+  taskRules     TaskRule[]    @relation("TaskRuleAssignee")
+  savedReports  SavedReport[]
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone])
@@ -1703,4 +1705,27 @@ model WorkflowStep {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, status, name])
+}
+
+/// A catalogue report with a company's own filters and layout (docs/PLAN.md 9d, 3F-4a).
+model SavedReport {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  description String?
+  reportKey   String
+  /// SavedReportFilters: rolling period or fixed dates, and the report's filters.
+  filters     Json
+  /// ReportLayout: columns, row condition, grouping, sorting.
+  layout      Json
+  /// Seen by everyone who can see the base report; otherwise only its owner.
+  isShared    Boolean  @default(false)
+  ownerId     String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  owner  User   @relation(fields: [ownerId], references: [id])
+
+  @@index([tenantId, reportKey])
 }
