@@ -383,6 +383,8 @@ model CompanyProfile {
   loadingChargeTypes     String[] @default(["Local cartage", "Labour / hamali", "Railway freight", "Lease charge", "Other"])
   /// Marking sticker layouts (docs/PLAN.md 5.11); empty means the built-in defaults.
   stickerSettings        Json?
+  /// Print designer layouts for the bilty and load manifest (docs/PLAN.md 9d, 3F-4b); empty means the defaults.
+  printLayouts           Json?
   /// Logo and letterhead images in private storage (decision 0018).
   logoKey                String?
   logoType               String?

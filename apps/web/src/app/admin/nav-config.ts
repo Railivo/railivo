@@ -25,6 +25,7 @@ import {
   PackageCheck,
   Percent,
   PieChart,
+  Printer,
   Receipt,
   ReceiptText,
   Scale,
@@ -366,6 +367,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Design what is printed on marking stickers: your text, destination, agent, package counts',
         href: '/admin/settings/stickers',
         icon: Sticker,
+        need: [['settings', 'VIEW']],
+      },
+      {
+        label: 'Print designer',
+        hint: 'How your bilty and load manifest print: sections, headings, what to leave off, a note, copies per sheet',
+        href: '/admin/settings/print',
+        icon: Printer,
         need: [['settings', 'VIEW']],
       },
       {

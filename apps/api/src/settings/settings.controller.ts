@@ -29,6 +29,9 @@ import {
   type ModeSettingDto,
   type ModeSettingInput,
   modeSettingInputSchema,
+  type PrintLayoutsDto,
+  type PrintLayoutsInput,
+  printLayoutsSchema,
   type StickerSettings,
   stickerSettingsSchema,
 } from '@railivo/shared';
@@ -73,6 +76,22 @@ export class SettingsController {
     @Param('kind') kind: string,
   ): Promise<CompanyProfileDto> {
     return this.settings.clearLogo(user, logoKind(kind));
+  }
+
+  /** Every print reads these, so anyone who prints bilties or loads may read them. */
+  @Get('settings/print-layouts')
+  @Can('bilties:VIEW', 'loads:VIEW', 'settings:VIEW')
+  getPrintLayouts(@CurrentUser() user: CurrentUserContext): Promise<PrintLayoutsDto> {
+    return this.settings.getPrintLayouts(user.tenantId);
+  }
+
+  @Put('settings/print-layouts')
+  @Can('settings:EDIT')
+  updatePrintLayouts(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(printLayoutsSchema)) body: PrintLayoutsInput,
+  ): Promise<PrintLayoutsDto> {
+    return this.settings.updatePrintLayouts(user, body);
   }
 
   @Get('settings/stickers')

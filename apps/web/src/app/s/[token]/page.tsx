@@ -199,6 +199,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
             copyName={copyName}
             qrSvg={qrs[i] ?? null}
             fields={fields(b)}
+            layout={data.printLayouts.bilty}
           />
         ))}
       </div>
