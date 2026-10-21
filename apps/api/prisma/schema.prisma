@@ -449,6 +449,14 @@ model ChargeType {
   defaultAmountPaise Int?
   sortOrder          Int     @default(100)
   isActive           Boolean @default(true)
+  /// Formula charges (docs/PLAN.md 9d): rupees from the bilty, e.g. "5 * packages".
+  formula            String?
+  /// Added to a bilty by itself, always or when applyWhen holds.
+  autoApply          Boolean @default(false)
+  applyWhen          String?
+  minAmountPaise     Int?
+  maxAmountPaise     Int?
+  allowOverride      Boolean @default(true)
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
@@ -1164,6 +1172,8 @@ model BiltyCharge {
   name         String
   amountPaise  Int
   note         String?
+  /// A worked-out amount changed by hand, where the charge type allows it.
+  overridden   Boolean @default(false)
   sortOrder    Int
 
   bilty Bilty @relation(fields: [biltyId], references: [id], onDelete: Cascade)

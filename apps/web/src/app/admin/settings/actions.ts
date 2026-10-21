@@ -125,11 +125,22 @@ export async function saveChargeTypeAction(
 ): Promise<FormState> {
   const amount = readRupees(text(form, 'defaultAmount'));
   if (amount.error) return invalid({ defaultAmountPaise: amount.error });
+  const min = readRupees(text(form, 'minAmount'));
+  const max = readRupees(text(form, 'maxAmount'));
+  if (min.error || max.error) {
+    return invalid({ maxAmountPaise: min.error ?? max.error ?? 'Check the amounts' });
+  }
   const parsed = chargeTypeInputSchema.safeParse({
     name: text(form, 'name'),
     defaultAmountPaise: amount.paise,
     sortOrder: text(form, 'sortOrder') || '100',
     isActive: id ? checkbox(form, 'isActive') : true,
+    formula: text(form, 'formula'),
+    autoApply: checkbox(form, 'autoApply'),
+    applyWhen: text(form, 'applyWhen'),
+    minAmountPaise: min.paise,
+    maxAmountPaise: max.paise,
+    allowOverride: checkbox(form, 'allowOverride'),
   });
   if (!parsed.success) return invalid(zodFieldErrors(parsed.error));
   try {

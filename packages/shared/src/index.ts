@@ -1,6 +1,7 @@
 export * from './accounts';
 export * from './auth';
 export * from './bilty';
+export * from './charge-formulas';
 export * from './custom-fields';
 export * from './delivery';
 export * from './documents';

@@ -5,11 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  applyChargeRules,
   BILTY_EDITABLE_STATUSES,
   type BiltyDto,
   type BiltyInput,
   type BiltyListItem,
   billedPartyRole,
+  ChargeFormulaError,
   calculateBiltyTotals,
   calculateFreight,
   canTransition,
@@ -495,12 +497,33 @@ export class BiltiesService {
       freightPaise = input.fixedAmountPaise as number;
     }
 
-    // Charges must use this tenant's charge types.
-    const chargeTypeIds = input.charges.map((c) => c.chargeTypeId).filter((v): v is string => !!v);
-    if (chargeTypeIds.length) {
-      const found = await tx.chargeType.count({ where: { tenantId, id: { in: chargeTypeIds } } });
-      if (found !== new Set(chargeTypeIds).size)
+    // Charges must use this tenant's charge types. Formula charges work out their amounts and
+    // automatic ones add themselves (docs/PLAN.md 9d); the API is the authority.
+    const chargeTypes = await tx.chargeType.findMany({ where: { tenantId } });
+    for (const c of input.charges) {
+      if (c.chargeTypeId && !chargeTypes.some((t) => t.id === c.chargeTypeId)) {
         throw new NotFoundException('Charge type not found');
+      }
+    }
+    let chargeLines: ReturnType<typeof applyChargeRules>;
+    try {
+      chargeLines = applyChargeRules(input.charges, chargeTypes, {
+        mode: input.mode,
+        payment_type: input.paymentType,
+        delivery_type: input.deliveryType,
+        risk_type: input.riskType,
+        packages: input.packages,
+        actual_weight: input.actualWeightGrams / 1000,
+        chargeable_weight: input.chargeableWeightGrams / 1000,
+        declared_value: input.declaredValuePaise == null ? null : input.declaredValuePaise / 100,
+        freight: freightPaise / 100,
+        origin: originCode,
+        destination: destinationCode,
+        branch: branch.code,
+      });
+    } catch (error) {
+      if (error instanceof ChargeFormulaError) throw new BadRequestException(error.message);
+      throw error;
     }
 
     // Parties and who is billed.
@@ -519,7 +542,7 @@ export class BiltiesService {
     try {
       totals = calculateBiltyTotals({
         freightPaise,
-        chargesPaise: input.charges.map((c) => c.amountPaise),
+        chargesPaise: chargeLines.map((c) => c.amountPaise),
         advancePaise: input.advancePaise,
         gstRateBps,
         supplierStateCode: branch.stateCode,
@@ -603,11 +626,12 @@ export class BiltiesService {
       quotationLineId: quoted ? input.quotationLineId : null,
     };
 
-    const charges = input.charges.map((c, index) => ({
+    const charges = chargeLines.map((c, index) => ({
       chargeTypeId: c.chargeTypeId ?? null,
       name: c.name,
       amountPaise: c.amountPaise,
       note: c.note ?? null,
+      overridden: c.overridden ?? false,
       sortOrder: index,
     }));
 
@@ -717,6 +741,7 @@ export class BiltiesService {
         name: c.name,
         amountPaise: c.amountPaise,
         note: c.note,
+        overridden: c.overridden,
       })),
       goods: b.goods.map((g) => ({
         description: g.description,

@@ -16,7 +16,7 @@ export default async function ChargeTypesPage() {
     <div className="max-w-4xl">
       <PageHeader
         title="Charge types"
-        description="Extra charges ops can add to a bilty when they apply, e.g. hamali, packing, docket. A default amount is filled in but can be changed on each bilty."
+        description="Extra charges on a bilty, e.g. hamali, packing, docket. A charge can have a default amount, work its amount out with a formula (e.g. ₹5 × packages), and add itself to bilties when a condition holds (e.g. door delivery)."
       />
       <Card>
         <div className="hidden grid-cols-[1fr_9rem_5rem_auto_auto] gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid">

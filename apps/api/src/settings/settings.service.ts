@@ -67,6 +67,35 @@ function toProfileDto(p: CompanyProfile): CompanyProfileDto {
   };
 }
 
+const chargeTypeSelect = {
+  id: true,
+  name: true,
+  defaultAmountPaise: true,
+  sortOrder: true,
+  isActive: true,
+  formula: true,
+  autoApply: true,
+  applyWhen: true,
+  minAmountPaise: true,
+  maxAmountPaise: true,
+  allowOverride: true,
+} as const;
+
+function chargeTypeData(input: ChargeTypeInput) {
+  return {
+    name: input.name,
+    defaultAmountPaise: input.defaultAmountPaise ?? null,
+    sortOrder: input.sortOrder,
+    isActive: input.isActive,
+    formula: input.formula ?? null,
+    autoApply: input.autoApply,
+    applyWhen: input.autoApply ? (input.applyWhen ?? null) : null,
+    minAmountPaise: input.minAmountPaise ?? null,
+    maxAmountPaise: input.maxAmountPaise ?? null,
+    allowOverride: input.allowOverride,
+  };
+}
+
 export function toBranchDto(b: Branch): BranchDto {
   return {
     id: b.id,
@@ -358,20 +387,15 @@ export class SettingsService {
     return this.prisma.chargeType.findMany({
       where: { tenantId },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, defaultAmountPaise: true, sortOrder: true, isActive: true },
+      select: chargeTypeSelect,
     });
   }
 
   async createChargeType(user: CurrentUserContext, input: ChargeTypeInput): Promise<ChargeTypeDto> {
     try {
       const created = await this.prisma.chargeType.create({
-        data: {
-          tenantId: user.tenantId,
-          name: input.name,
-          defaultAmountPaise: input.defaultAmountPaise ?? null,
-          sortOrder: input.sortOrder,
-          isActive: input.isActive,
-        },
+        data: { tenantId: user.tenantId, ...chargeTypeData(input) },
+        select: chargeTypeSelect,
       });
       await this.audit.record({
         tenantId: user.tenantId,
@@ -379,15 +403,9 @@ export class SettingsService {
         action: 'settings.charge_type_created',
         entityType: 'ChargeType',
         entityId: created.id,
-        data: { name: created.name, defaultAmountPaise: created.defaultAmountPaise },
+        data: toJson(chargeTypeData(input)),
       });
-      return {
-        id: created.id,
-        name: created.name,
-        defaultAmountPaise: created.defaultAmountPaise,
-        sortOrder: created.sortOrder,
-        isActive: created.isActive,
-      };
+      return created;
     } catch (error) {
       rethrowUnique(error, `A charge called "${input.name}" already exists`);
     }
@@ -404,12 +422,8 @@ export class SettingsService {
         if (!before) throw new NotFoundException('Charge type not found');
         const updated = await tx.chargeType.update({
           where: { id },
-          data: {
-            name: input.name,
-            defaultAmountPaise: input.defaultAmountPaise ?? null,
-            sortOrder: input.sortOrder,
-            isActive: input.isActive,
-          },
+          data: chargeTypeData(input),
+          select: chargeTypeSelect,
         });
         await this.audit.record(
           {
@@ -419,27 +433,20 @@ export class SettingsService {
             entityType: 'ChargeType',
             entityId: id,
             data: {
-              before: {
+              before: toJson({
                 name: before.name,
                 defaultAmountPaise: before.defaultAmountPaise,
                 isActive: before.isActive,
-              },
-              after: {
-                name: updated.name,
-                defaultAmountPaise: updated.defaultAmountPaise,
-                isActive: updated.isActive,
-              },
+                formula: before.formula,
+                autoApply: before.autoApply,
+                applyWhen: before.applyWhen,
+              }),
+              after: toJson(chargeTypeData(input)),
             },
           },
           tx,
         );
-        return {
-          id: updated.id,
-          name: updated.name,
-          defaultAmountPaise: updated.defaultAmountPaise,
-          sortOrder: updated.sortOrder,
-          isActive: updated.isActive,
-        };
+        return updated;
       });
     } catch (error) {
       rethrowUnique(error, `A charge called "${input.name}" already exists`);
