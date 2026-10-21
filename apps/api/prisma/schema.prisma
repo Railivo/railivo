@@ -62,6 +62,8 @@ model Tenant {
   biltyNotes      BiltyNote[]
   photos          Photo[]
   documents       Document[]
+  ledgers         Ledger[]
+  vouchers        Voucher[]
   quotations      Quotation[]
 }
 
@@ -1531,4 +1533,123 @@ model Document {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, ownerType, ownerId])
+}
+
+enum LedgerGroup {
+  CASH
+  BANK
+  CUSTOMER
+  SUPPLIER
+  DIRECT_INCOME
+  INDIRECT_INCOME
+  DIRECT_EXPENSE
+  INDIRECT_EXPENSE
+  DUTIES_TAXES
+  CURRENT_ASSET
+  CURRENT_LIABILITY
+  CAPITAL
+  SUSPENSE
+}
+
+enum VoucherType {
+  RECEIPT
+  PAYMENT
+  EXPENSE
+  INCOME
+  CONTRA
+  JOURNAL
+  SALES
+  CREDIT_NOTE
+  DEBIT_NOTE
+}
+
+/// A ledger in the accounts book (docs/PLAN.md 5.11, 3I-3). Railivo's own ledgers have a
+/// systemKey; customers, agents and leaseholders get one each, linked to their record.
+model Ledger {
+  id                  String      @id @default(uuid(7)) @db.Uuid
+  tenantId            String      @db.Uuid
+  name                String
+  group               LedgerGroup
+  systemKey           String?
+  partyId             String?     @db.Uuid
+  agentId             String?     @db.Uuid
+  leaseholderId       String?     @db.Uuid
+  /// Signed: positive is a debit balance, negative a credit balance.
+  openingBalancePaise BigInt      @default(0)
+  openingDate         DateTime?   @db.Date
+  bankName            String?
+  bankAccountNumber   String?
+  bankIfsc            String?
+  tallyName           String?
+  isActive            Boolean     @default(true)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id])
+  lines  VoucherLine[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, systemKey])
+  @@unique([tenantId, partyId])
+  @@unique([tenantId, agentId])
+  @@unique([tenantId, leaseholderId])
+  @@index([tenantId, group])
+}
+
+/// A voucher: balanced debit and credit lines. Never deleted; corrected only by reversal.
+model Voucher {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @db.Uuid
+  branchId      String?     @db.Uuid
+  type          VoucherType
+  fy            String
+  seq           Int
+  number        String
+  date          DateTime    @db.Date
+  narration     String
+  reference     String?
+  /// AUTO vouchers are made by operations (3I-3b) and name their source.
+  source        String      @default("MANUAL")
+  sourceType    String?
+  sourceId      String?     @db.Uuid
+  reversalOfId  String?     @unique @db.Uuid
+  totalPaise    BigInt
+  createdById   String?     @db.Uuid
+  createdByName String?
+  createdAt     DateTime    @default(now())
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  lines      VoucherLine[]
+  reversalOf Voucher?      @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversedBy Voucher?      @relation("Reversal")
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, fy, type, seq])
+  @@index([tenantId, date])
+  @@index([tenantId, sourceType, sourceId])
+}
+
+model VoucherLine {
+  id          String @id @default(uuid(7)) @db.Uuid
+  voucherId   String @db.Uuid
+  ledgerId    String @db.Uuid
+  debitPaise  BigInt @default(0)
+  creditPaise BigInt @default(0)
+  sortOrder   Int
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id])
+
+  @@index([ledgerId])
+  @@index([voucherId])
+}
+
+/// Last voucher number issued per financial year and voucher type.
+model VoucherSequence {
+  tenantId String      @db.Uuid
+  fy       String
+  type     VoucherType
+  lastSeq  Int
+
+  @@id([tenantId, fy, type])
 }
