@@ -31,6 +31,7 @@ import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
 import { CancelBiltyForm } from './cancel-form';
 import { DeliveryAndPayments } from './payments';
+import { SubSteps } from './sub-steps';
 
 export const metadata: Metadata = { title: 'Bilty' };
 
@@ -415,6 +416,8 @@ View, print or save the bilty:`}
           canRemoveAny={can(user.permissions, 'bilties', 'FULL')}
         />
       </Card>
+
+      <SubSteps bilty={bilty} events={events} user={user} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
 

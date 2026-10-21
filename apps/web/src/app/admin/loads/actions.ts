@@ -13,7 +13,14 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
 import { readRupees } from '@/lib/amounts';
-import { customFieldsFrom, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import {
+  customFieldsFrom,
+  errorState,
+  type FormState,
+  text,
+  ticks,
+  zodFieldErrors,
+} from '@/lib/forms';
 
 function invalid(error: Parameters<typeof zodFieldErrors>[0]): FormState {
   return { error: 'Please correct the highlighted fields.', fieldErrors: zodFieldErrors(error) };
@@ -112,6 +119,7 @@ export async function markLoadedAction(
   const parsed = markLoadedSchema.safeParse({
     reportedBy: text(form, 'reportedBy'),
     note: text(form, 'note'),
+    confirmed: ticks(form),
   });
   if (!parsed.success) return invalid(parsed.error);
   return onLoad(id, '/loaded', parsed.data, 'Marked loaded. Next: enter the train number.');
@@ -123,7 +131,7 @@ export async function loadStepAction(
   _prev: FormState,
   form: FormData,
 ): Promise<FormState> {
-  const parsed = statusNoteSchema.safeParse({ note: text(form, 'note') });
+  const parsed = statusNoteSchema.safeParse({ note: text(form, 'note'), confirmed: ticks(form) });
   if (!parsed.success) return invalid(parsed.error);
   const messages = {
     departed: 'Marked in transit.',
@@ -142,6 +150,7 @@ export async function receiveAction(
   const parsed = receiveSchema.safeParse({
     biltyIds: ids.length ? ids : undefined,
     note: text(form, 'note'),
+    confirmed: ticks(form),
   });
   if (!parsed.success) return invalid(parsed.error);
   return onLoad(id, '/receive', parsed.data, 'Received at destination.');

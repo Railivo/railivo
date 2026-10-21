@@ -3,9 +3,11 @@ import {
   formatInr,
   LOAD_BOOKING_TYPE_LABELS,
   type LoadDto,
+  type LoadStatus,
   PAYMENT_TYPE_LABELS,
   type PhotoDto,
   type ShareLinkDto,
+  type ShipmentStatus,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -23,6 +25,7 @@ import { customFieldsFor } from '@/lib/custom-fields';
 import { formatDateTime, formatDay } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { count } from '@/lib/text';
+import { checklistsFor } from '@/lib/workflow';
 import { LoadStatusBadge } from '../status-badge';
 import {
   AddBiltiesForm,
@@ -55,7 +58,17 @@ function Step({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function NextStep({ load }: { load: LoadDto }) {
+/** What a load's next step makes of its bilties, for the company's checklists. */
+const NEXT_BILTY_STATUS: Partial<Record<LoadStatus, ShipmentStatus>> = {
+  OPEN: 'HANDED_TO_RAIL',
+  LOADED: 'IN_TRANSIT',
+  IN_TRANSIT: 'ARRIVED_AT_DESTINATION',
+  ARRIVED: 'RECEIVED_AT_DESTINATION',
+};
+
+async function NextStep({ load }: { load: LoadDto }) {
+  const target = NEXT_BILTY_STATUS[load.status];
+  const lists = target ? await checklistsFor(target) : [];
   const id = load.id;
   if (load.status === 'OPEN') {
     return (
@@ -68,7 +81,7 @@ function NextStep({ load }: { load: LoadDto }) {
               When the leaseholder or agent confirms the parcels are in the train, mark it loaded.
               The train number can be entered afterwards.
             </p>
-            <MarkLoadedForm loadId={id} />
+            <MarkLoadedForm loadId={id} checklists={lists} />
           </>
         )}
       </Step>
@@ -81,6 +94,7 @@ function NextStep({ load }: { load: LoadDto }) {
           <StepForm
             loadId={id}
             step="departed"
+            checklists={lists}
             label="Mark in transit"
             hint="Use when the train has left. Every bilty on the load becomes 'In transit' and tracking starts."
           />
@@ -106,6 +120,7 @@ function NextStep({ load }: { load: LoadDto }) {
         <StepForm
           loadId={id}
           step="arrived"
+          checklists={lists}
           label="Mark arrived"
           hint="Use when the train reaches the destination. Bilties become 'Arrived'; the destination agent then confirms each one is received."
         />
@@ -117,7 +132,12 @@ function NextStep({ load }: { load: LoadDto }) {
     if (waiting.length === 0) return null;
     return (
       <Step title="Receive bilties at the destination">
-        <ReceiveForm key={waiting.map((b) => b.id).join()} loadId={id} bilties={waiting} />
+        <ReceiveForm
+          key={waiting.map((b) => b.id).join()}
+          loadId={id}
+          bilties={waiting}
+          checklists={lists}
+        />
       </Step>
     );
   }

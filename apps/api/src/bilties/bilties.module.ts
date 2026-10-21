@@ -26,6 +26,12 @@ import { AgentLoadsController, LoadsController } from '../shipments/loads.contro
 import { LoadsService } from '../shipments/loads.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
 import { TrackingController } from '../shipments/tracking.controller';
+import {
+  BiltyStepsController,
+  WorkflowChecklistsController,
+  WorkflowController,
+} from '../workflow/workflow.controller';
+import { WorkflowService } from '../workflow/workflow.service';
 import { BiltiesController } from './bilties.controller';
 import { BiltiesService } from './bilties.service';
 
@@ -36,6 +42,9 @@ import { BiltiesService } from './bilties.service';
 @Module({
   imports: [PhotosModule],
   controllers: [
+    WorkflowController,
+    WorkflowChecklistsController,
+    BiltyStepsController,
     SettingsController,
     PartiesController,
     BiltiesController,
@@ -56,6 +65,7 @@ import { BiltiesService } from './bilties.service';
   ],
   providers: [
     SettingsService,
+    WorkflowService,
     PartiesService,
     BiltiesService,
     LoadsService,

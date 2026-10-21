@@ -17,6 +17,7 @@ import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
 import { formatDateTime, formatDay } from '@/lib/dates';
 import { requireAgentUser } from '@/lib/session';
+import { checklistsFor } from '@/lib/workflow';
 import { removeAgentPhotoAction, uploadAgentPhotoAction } from '../../photo-actions';
 import { AgentStepForm } from './agent-load-forms';
 
@@ -49,11 +50,30 @@ export default async function AgentLoadPage({ params }: { params: Promise<{ id: 
         <p className="mb-3 text-sm text-slate-600">
           When all {load.totals.packages} packages are in the train, mark the load loaded.
         </p>
-        <AgentStepForm loadId={id} step="loaded" label="Mark loaded" />
+        <AgentStepForm
+          loadId={id}
+          step="loaded"
+          label="Mark loaded"
+          checklists={await checklistsFor('HANDED_TO_RAIL', 'AGENT')}
+        />
       </>
     );
   } else if (atDestination && (load.status === 'LOADED' || load.status === 'IN_TRANSIT')) {
-    step = <AgentStepForm loadId={id} step="arrived" label="Train has arrived" />;
+    // From "loaded", arriving also counts as departing, so both steps' checklists apply.
+    const lists = await Promise.all(
+      (load.status === 'LOADED'
+        ? (['IN_TRANSIT', 'ARRIVED_AT_DESTINATION'] as const)
+        : (['ARRIVED_AT_DESTINATION'] as const)
+      ).map((s) => checklistsFor(s, 'AGENT')),
+    );
+    step = (
+      <AgentStepForm
+        loadId={id}
+        step="arrived"
+        label="Train has arrived"
+        checklists={lists.flat()}
+      />
+    );
   } else if (atDestination && load.status === 'ARRIVED' && toReceive.length) {
     step = (
       <AgentStepForm
@@ -61,6 +81,7 @@ export default async function AgentLoadPage({ params }: { params: Promise<{ id: 
         step="receive"
         label="Mark ticked bilties received"
         bilties={toReceive}
+        checklists={await checklistsFor('RECEIVED_AT_DESTINATION', 'AGENT')}
       />
     );
   }

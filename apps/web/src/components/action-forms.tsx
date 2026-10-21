@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkflowChecklistDto } from '@railivo/shared';
 import { type ReactNode, useActionState, useState } from 'react';
 import type { FormState } from '@/lib/forms';
 import { FormAlert, SubmitButton } from './form';
@@ -133,6 +134,48 @@ export function BiltyChecklist({
           </label>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The company's checklists for a step (Settings → Workflow). Each ticked item is sent as
+ * `confirmed`; the API refuses the step until every item is ticked.
+ */
+export function WorkflowChecklists({
+  lists,
+  before,
+}: {
+  lists?: WorkflowChecklistDto[];
+  /**
+   * When one form makes several steps: which step these are for. The browser then can't insist
+   * on them; the API still does.
+   */
+  before?: string;
+}) {
+  if (!lists?.length) return null;
+  return (
+    <div className="space-y-2">
+      {lists.map((list) => (
+        <fieldset key={list.ruleId} className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <legend className="px-1 text-sm font-medium text-amber-900">
+            {before ? `Before “${before}”: ` : ''}
+            {list.name}
+          </legend>
+          {list.items.map((item, i) => (
+            <label key={item} className="flex items-start gap-2 py-0.5 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                name="confirmed"
+                value={`${list.ruleId}:${i}`}
+                required={!before}
+                className="mt-0.5"
+              />
+              {item}
+            </label>
+          ))}
+        </fieldset>
+      ))}
     </div>
   );
 }

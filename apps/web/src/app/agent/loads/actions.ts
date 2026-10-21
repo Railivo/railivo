@@ -3,7 +3,7 @@
 import { receiveSchema, statusNoteSchema } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { adminSend } from '@/lib/admin';
-import { errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { errorState, type FormState, text, ticks, zodFieldErrors } from '@/lib/forms';
 
 const MESSAGES = {
   loaded: 'Thank you. The office has been told the parcels are loaded.',
@@ -21,8 +21,8 @@ export async function agentLoadAction(
   const ids = form.getAll('biltyId').map(String);
   const parsed =
     step === 'receive'
-      ? receiveSchema.safeParse({ biltyIds: ids, note: text(form, 'note') })
-      : statusNoteSchema.safeParse({ note: text(form, 'note') });
+      ? receiveSchema.safeParse({ biltyIds: ids, note: text(form, 'note'), confirmed: ticks(form) })
+      : statusNoteSchema.safeParse({ note: text(form, 'note'), confirmed: ticks(form) });
   if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
   if (step === 'receive' && ids.length === 0)
     return { error: 'Tick the bilties you have received.' };

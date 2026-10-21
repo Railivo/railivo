@@ -7,8 +7,10 @@ import {
   type PaymentType,
   paiseToRupeesInput,
   type ShipmentStatus,
+  type WorkflowChecklistDto,
 } from '@railivo/shared';
 import { useActionState, useState } from 'react';
+import { WorkflowChecklists } from './action-forms';
 import { FormAlert, SubmitButton, TextField } from './form';
 import { Hint, WithHint } from './hint';
 import { type PhotoUpload, PhotoUploader } from './photos';
@@ -180,6 +182,7 @@ export function DeliverForm({
   agents,
   podPhotos = 0,
   photos,
+  checklists,
 }: {
   action: Action;
   who: 'office' | 'agent';
@@ -193,6 +196,8 @@ export function DeliverForm({
   podPhotos?: number;
   /** Where POD photos taken here go: the bilty, through the office or agent upload. */
   photos?: { biltyId: string; upload?: PhotoUpload };
+  /** The company's checklists to tick before delivering. */
+  checklists?: WorkflowChecklistDto[];
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
   const due = outstandingPaise > 0;
@@ -269,6 +274,7 @@ export function DeliverForm({
           <FieldError state={state} name="allowBalanceDue" />
         </fieldset>
       ) : null}
+      <WorkflowChecklists lists={checklists} />
       <div>
         <label htmlFor="note" className="block text-sm font-medium text-slate-700">
           Note
@@ -291,13 +297,16 @@ export function DeliveryStepButtons({
   action,
   status,
   deliveryType,
+  checklists = {},
 }: {
   action: Action;
   status: ShipmentStatus;
   deliveryType: 'STATION' | 'DOOR';
+  /** The company's checklists, by the step they come before. */
+  checklists?: Partial<Record<ShipmentStatus, WorkflowChecklistDto[]>>;
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
-  const steps: { step: string; label: string; hint: string }[] = [];
+  const steps: { step: ShipmentStatus; label: string; hint: string }[] = [];
   if (status === 'RECEIVED_AT_DESTINATION') {
     steps.push(
       deliveryType === 'DOOR'
@@ -329,6 +338,13 @@ export function DeliveryStepButtons({
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
       <FormAlert state={state} />
+      {steps.map((s) =>
+        checklists[s.step]?.length ? (
+          <div key={s.step} className="basis-full">
+            <WorkflowChecklists lists={checklists[s.step]} before={s.label} />
+          </div>
+        ) : null,
+      )}
       <input
         name="note"
         placeholder="Note (optional)"

@@ -3,6 +3,7 @@ import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import { LOAD_BOOKING_TYPES, type LoadBookingType } from './hubs';
 import type { StationRef } from './masters';
 import type { ShipmentStatus } from './statuses';
+import { confirmedSchema } from './workflow';
 
 export const LOAD_STATUSES = ['OPEN', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'CANCELLED'] as const;
 export type LoadStatus = (typeof LOAD_STATUSES)[number];
@@ -67,20 +68,30 @@ export type LoadInput = z.infer<typeof loadInputSchema>;
 
 export const loadBiltiesSchema = z.object({
   biltyIds: z.array(z.uuid()).min(1, 'Choose at least one bilty').max(500),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
 });
 
 export const markLoadedSchema = z.object({
   /** Who confirmed the loading, e.g. "Leaseholder Mr Shah by phone" or "Agent Ravi". */
   reportedBy: z.string().trim().min(2, 'Say who confirmed the loading').max(120),
   note: optionalText(500),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
 });
 
-export const statusNoteSchema = z.object({ note: optionalText(500) });
+export const statusNoteSchema = z.object({
+  note: optionalText(500),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
+});
 
 export const receiveSchema = z.object({
   /** Bilties received at destination; leave out to receive every arrived bilty on the load. */
   biltyIds: z.array(z.uuid()).max(500).optional(),
   note: optionalText(500),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
 });
 
 export const ewayUpdatedSchema = z.object({ biltyIds: z.array(z.uuid()).min(1).max(500) });
