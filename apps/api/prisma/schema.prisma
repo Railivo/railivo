@@ -64,6 +64,8 @@ model Tenant {
   documents       Document[]
   ledgers         Ledger[]
   vouchers        Voucher[]
+  workflowRules   WorkflowRule[]
+  workflowSteps   WorkflowStep[]
   quotations      Quotation[]
 }
 
@@ -1664,4 +1666,41 @@ model VoucherSequence {
   lastSeq  Int
 
   @@id([tenantId, fy, type])
+}
+
+/// A company's rule for a status step (docs/PLAN.md 9d, 3F-3), checked in
+/// ShipmentEventsService.transition. Rules add to the core sequence and never change it.
+model WorkflowRule {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  tenantId  String         @db.Uuid
+  name      String
+  toStatus  ShipmentStatus
+  /// ANY, OFFICE or AGENT.
+  appliesTo String         @default("ANY")
+  when      String?
+  require   String?
+  message   String?
+  checklist String[]       @default([])
+  roleIds   String[]       @default([]) @db.Uuid
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, toStatus])
+}
+
+/// A company's own step inside a status, e.g. "Packed", recorded as a bilty event with a label.
+model WorkflowStep {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  tenantId  String         @db.Uuid
+  status    ShipmentStatus
+  name      String
+  sortOrder Int            @default(100)
+  isActive  Boolean        @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, status, name])
 }

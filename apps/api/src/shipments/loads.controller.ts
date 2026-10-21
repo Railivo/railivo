@@ -118,9 +118,13 @@ export class LoadsController {
   loaded(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(markLoadedSchema)) body: { reportedBy: string; note?: string },
+    @Body(new ZodValidationPipe(markLoadedSchema)) body: {
+      reportedBy: string;
+      note?: string;
+      confirmed: string[];
+    },
   ): Promise<LoadDto> {
-    return this.loads.markLoaded(user, id, body.reportedBy, body.note, 'OFFICE');
+    return this.loads.markLoaded(user, id, body.reportedBy, body.note, 'OFFICE', body.confirmed);
   }
 
   @Post('loads/:id/departed')
@@ -129,9 +133,9 @@ export class LoadsController {
   departed(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string },
+    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string; confirmed: string[] },
   ): Promise<LoadDto> {
-    return this.loads.markDeparted(user, id, body.note, 'OFFICE');
+    return this.loads.markDeparted(user, id, body.note, 'OFFICE', body.confirmed);
   }
 
   @Post('loads/:id/arrived')
@@ -140,9 +144,9 @@ export class LoadsController {
   arrived(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string },
+    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string; confirmed: string[] },
   ): Promise<LoadDto> {
-    return this.loads.markArrived(user, id, body.note, 'OFFICE');
+    return this.loads.markArrived(user, id, body.note, 'OFFICE', body.confirmed);
   }
 
   @Post('loads/:id/receive')
@@ -151,9 +155,13 @@ export class LoadsController {
   receive(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(receiveSchema)) body: { biltyIds?: string[]; note?: string },
+    @Body(new ZodValidationPipe(receiveSchema)) body: {
+      biltyIds?: string[];
+      note?: string;
+      confirmed: string[];
+    },
   ): Promise<LoadDto> {
-    return this.loads.receive(user, id, body.biltyIds, body.note, 'OFFICE');
+    return this.loads.receive(user, id, body.biltyIds, body.note, 'OFFICE', body.confirmed);
   }
 
   @Post('bilties/eway-updated')
@@ -193,9 +201,16 @@ export class AgentLoadsController {
   loaded(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string },
+    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string; confirmed: string[] },
   ): Promise<LoadDto> {
-    return this.loads.markLoaded(user, id, 'Agent (agent area)', body.note, 'AGENT');
+    return this.loads.markLoaded(
+      user,
+      id,
+      'Agent (agent area)',
+      body.note,
+      'AGENT',
+      body.confirmed,
+    );
   }
 
   @Post(':id/arrived')
@@ -204,9 +219,9 @@ export class AgentLoadsController {
   arrived(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string },
+    @Body(new ZodValidationPipe(statusNoteSchema)) body: { note?: string; confirmed: string[] },
   ): Promise<LoadDto> {
-    return this.loads.markArrived(user, id, body.note, 'AGENT');
+    return this.loads.markArrived(user, id, body.note, 'AGENT', body.confirmed);
   }
 
   @Post(':id/receive')
@@ -215,8 +230,12 @@ export class AgentLoadsController {
   receive(
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(receiveSchema)) body: { biltyIds?: string[]; note?: string },
+    @Body(new ZodValidationPipe(receiveSchema)) body: {
+      biltyIds?: string[];
+      note?: string;
+      confirmed: string[];
+    },
   ): Promise<LoadDto> {
-    return this.loads.receive(user, id, body.biltyIds, body.note, 'AGENT');
+    return this.loads.receive(user, id, body.biltyIds, body.note, 'AGENT', body.confirmed);
   }
 }

@@ -2,8 +2,11 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   type BiltyEventDto,
   canTransition,
+  type FormulaScope,
   SHIPMENT_STATUS_LABELS,
   type ShipmentStatus,
+  type WorkflowAppliesTo,
+  workflowProblem,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
@@ -17,6 +20,11 @@ export interface Actor {
   source: 'OFFICE' | 'AGENT' | 'SYSTEM';
   /** Set for work done in the agent area: which agent did it (for agent payments). */
   agentId: string | null;
+  /** The person's role, for workflow rules that say who may do a step. */
+  roleId?: string | null;
+  superAdmin?: boolean;
+  /** Workflow checklist ticks sent with the action ("<ruleId>:<item>"). */
+  confirmed?: string[];
 }
 
 /**
@@ -36,7 +44,7 @@ export class ShipmentEventsService {
   ): Promise<Actor> {
     const row = await db.user.findFirst({
       where: { id: user.userId, tenantId: user.tenantId },
-      select: { name: true, agentId: true },
+      select: { name: true, agentId: true, accessRoleId: true },
     });
     return {
       tenantId: user.tenantId,
@@ -44,6 +52,9 @@ export class ShipmentEventsService {
       name: row?.name ?? null,
       source,
       agentId: source === 'AGENT' ? (row?.agentId ?? null) : null,
+      roleId: row?.accessRoleId ?? null,
+      superAdmin: user.roles.includes('SUPER_ADMIN'),
+      confirmed: [],
     };
   }
 
@@ -77,6 +88,83 @@ export class ShipmentEventsService {
     await tx.biltyEvent.create({
       data: this.eventData(actor, bilty.id, bilty.status, to, note ?? null),
     });
+    // The company's rules for this step, on the bilty as it now is; a refusal rolls it all back.
+    await this.checkRules(tx, actor, bilty.id, bilty.number, to);
+  }
+
+  /** Workflow rules for a step (docs/PLAN.md 9d, 3F-3). System changes are not checked. */
+  private async checkRules(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    biltyId: string,
+    number: string,
+    to: ShipmentStatus,
+  ) {
+    if (actor.source === 'SYSTEM') return;
+    const rules = await tx.workflowRule.findMany({
+      where: { tenantId: actor.tenantId, toStatus: to, isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!rules.length) return;
+    const b = await tx.bilty.findUniqueOrThrow({
+      where: { id: biltyId },
+      include: {
+        branch: { select: { code: true } },
+        originStation: { select: { code: true } },
+        destinationStation: { select: { code: true } },
+        load: { select: { number: true, trainNumber: true, pwbNumber: true, mrNumber: true } },
+      },
+    });
+    const [photos, podPhotos] = await Promise.all([
+      tx.photo.count({ where: { biltyId, removedAt: null } }),
+      tx.photo.count({ where: { biltyId, removedAt: null, category: 'POD' } }),
+    ]);
+    const custom = Object.fromEntries(
+      Object.entries((b.customFields ?? {}) as Record<string, unknown>).filter(
+        ([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v),
+      ),
+    ) as FormulaScope;
+    const scope: FormulaScope = {
+      ...custom,
+      mode: b.mode,
+      payment_type: b.paymentType,
+      delivery_type: b.deliveryType,
+      risk_type: b.riskType,
+      packages: b.packages,
+      chargeable_weight: b.chargeableWeightGrams / 1000,
+      declared_value: b.declaredValuePaise == null ? null : Number(b.declaredValuePaise) / 100,
+      grand_total: b.grandTotalPaise / 100,
+      still_due: Math.max(0, b.balancePaise - b.collectedPaise) / 100,
+      origin: b.originStation?.code ?? '',
+      destination: b.destinationStation?.code ?? '',
+      branch: b.branch.code,
+      vehicle_number: b.vehicleNumber ?? '',
+      eway_bill: b.ewayBillNumber ?? '',
+      invoice_number: b.invoiceNumber ?? '',
+      consignee_mobile: b.consigneeMobile ?? '',
+      load_number: b.load?.number ?? '',
+      train_number: b.load?.trainNumber ?? b.vehicleNumber ?? '',
+      pwb_number: b.load?.pwbNumber ?? '',
+      mr_number: b.load?.mrNumber ?? '',
+      receiver_name: b.receiverName ?? '',
+      receiver_mobile: b.receiverMobile ?? '',
+      photos,
+      pod_photos: podPhotos,
+    };
+    const problem = workflowProblem(
+      rules.map((r) => ({
+        ...r,
+        appliesTo: r.appliesTo as WorkflowAppliesTo,
+      })),
+      {
+        scope,
+        source: actor.source,
+        roleId: actor.roleId ?? null,
+        superAdmin: actor.superAdmin ?? false,
+        confirmed: actor.confirmed ?? [],
+      },
+    );
+    if (problem) throw new BadRequestException(`${number}: ${problem}`);
   }
 
   /** Records a step that doesn't change the status, e.g. "Sent to Ahmedabad hub". */

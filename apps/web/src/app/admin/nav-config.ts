@@ -376,6 +376,13 @@ export const SECTIONS: NavSection[] = [
         need: [['settings', 'VIEW']],
       },
       {
+        label: 'Workflow',
+        hint: 'What each bilty step needs (e.g. the PWB number before loading), checklists, who may do it, and your own sub-steps',
+        href: '/admin/settings/workflow',
+        icon: Workflow,
+        need: [['settings', 'VIEW']],
+      },
+      {
         label: 'Users',
         hint: 'Office and agent logins: add people, reset passwords, limit branches',
         href: '/admin/settings/users',

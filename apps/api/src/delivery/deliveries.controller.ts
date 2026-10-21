@@ -40,6 +40,7 @@ const view = (v?: string): DeliveryView =>
 type Step = {
   step: 'READY_FOR_COLLECTION' | 'OUT_FOR_DELIVERY' | 'RECEIVED_AT_DESTINATION';
   note?: string;
+  confirmed: string[];
 };
 
 /** Delivery and To Pay from the office (docs/PLAN.md 5.6). */
@@ -69,7 +70,7 @@ export class DeliveriesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(deliveryStepSchema)) body: Step,
   ): Promise<void> {
-    await this.deliveries.step(user, id, body.step, body.note, 'OFFICE');
+    await this.deliveries.step(user, id, body.step, body.note, 'OFFICE', body.confirmed);
   }
 
   @Post('bilties/:id/deliver')
@@ -183,7 +184,7 @@ export class AgentDeliveriesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(deliveryStepSchema)) body: Step,
   ): Promise<void> {
-    await this.deliveries.step(user, id, body.step, body.note, 'AGENT');
+    await this.deliveries.step(user, id, body.step, body.note, 'AGENT', body.confirmed);
   }
 
   @Post('bilties/:id/deliver')

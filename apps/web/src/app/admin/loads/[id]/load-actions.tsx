@@ -1,6 +1,6 @@
 'use client';
 
-import type { LoadBiltyRow } from '@railivo/shared';
+import type { LoadBiltyRow, WorkflowChecklistDto } from '@railivo/shared';
 import { useState, useTransition } from 'react';
 import {
   ActionForm,
@@ -8,6 +8,7 @@ import {
   ConfirmSubmit,
   inputClass,
   NoteField,
+  WorkflowChecklists,
 } from '@/components/action-forms';
 import { SubmitButton } from '@/components/form';
 import { formatKg } from '@/lib/amounts';
@@ -20,7 +21,13 @@ import {
   removeBiltyAction,
 } from '../actions';
 
-export function MarkLoadedForm({ loadId }: { loadId: string }) {
+export function MarkLoadedForm({
+  loadId,
+  checklists,
+}: {
+  loadId: string;
+  checklists?: WorkflowChecklistDto[];
+}) {
   return (
     <ActionForm action={markLoadedAction.bind(null, loadId)}>
       {(state) => (
@@ -38,6 +45,7 @@ export function MarkLoadedForm({ loadId }: { loadId: string }) {
           {state.fieldErrors?.reportedBy ? (
             <p className="text-sm text-red-600">{state.fieldErrors.reportedBy}</p>
           ) : null}
+          <WorkflowChecklists lists={checklists} />
           <NoteField />
           <SubmitButton
             pendingText="Saving…"
@@ -59,6 +67,7 @@ export function StepForm({
   withNote = true,
   confirm,
   hint,
+  checklists,
 }: {
   loadId: string;
   step: 'departed' | 'arrived' | 'cancel';
@@ -69,11 +78,13 @@ export function StepForm({
   confirm?: string;
   /** Explains what the step does. */
   hint?: string;
+  checklists?: WorkflowChecklistDto[];
 }) {
   return (
     <ActionForm action={loadStepAction.bind(null, loadId, step)}>
       {() => (
         <>
+          <WorkflowChecklists lists={checklists} />
           {withNote ? <NoteField /> : null}
           <ConfirmSubmit variant={variant} confirm={confirm} hint={hint}>
             {label}
@@ -145,7 +156,15 @@ export function AddBiltiesForm({ loadId, bilties }: { loadId: string; bilties: E
   );
 }
 
-export function ReceiveForm({ loadId, bilties }: { loadId: string; bilties: LoadBiltyRow[] }) {
+export function ReceiveForm({
+  loadId,
+  bilties,
+  checklists,
+}: {
+  loadId: string;
+  bilties: LoadBiltyRow[];
+  checklists?: WorkflowChecklistDto[];
+}) {
   return (
     <ActionForm action={receiveAction.bind(null, loadId)}>
       {() => (
@@ -168,6 +187,7 @@ export function ReceiveForm({ loadId, bilties }: { loadId: string; bilties: Load
               );
             }}
           />
+          <WorkflowChecklists lists={checklists} />
           <NoteField />
           <SubmitButton
             pendingText="Saving…"

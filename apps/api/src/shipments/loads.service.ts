@@ -454,9 +454,11 @@ export class LoadsService {
     reportedBy: string,
     note: string | undefined,
     source: 'OFFICE' | 'AGENT',
+    confirmed: string[] = [],
   ): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
+      actor.confirmed = confirmed;
       const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') await this.assertAgentStation(tx, actor, [load.originStationId]);
       if (load.status !== 'OPEN')
@@ -492,9 +494,11 @@ export class LoadsService {
     id: string,
     note: string | undefined,
     source: 'OFFICE' | 'AGENT',
+    confirmed: string[] = [],
   ) {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
+      actor.confirmed = confirmed;
       const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') await this.assertAgentStation(tx, actor, [load.originStationId]);
       if (load.status !== 'LOADED')
@@ -518,9 +522,11 @@ export class LoadsService {
     id: string,
     note: string | undefined,
     source: 'OFFICE' | 'AGENT',
+    confirmed: string[] = [],
   ) {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
+      actor.confirmed = confirmed;
       const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       if (source === 'AGENT') {
         await this.assertAgentStation(tx, actor, await this.destinationsOf(load));
@@ -558,9 +564,11 @@ export class LoadsService {
     biltyIds: string[] | undefined,
     note: string | undefined,
     source: 'OFFICE' | 'AGENT',
+    confirmed: string[] = [],
   ): Promise<LoadDto> {
     return this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
+      actor.confirmed = confirmed;
       const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
       let agentStations: string[] | null = null;
       if (source === 'AGENT') agentStations = await this.agentStationIds(tx, actor);

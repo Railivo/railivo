@@ -186,9 +186,11 @@ export class DeliveriesService {
     to: 'READY_FOR_COLLECTION' | 'OUT_FOR_DELIVERY' | 'RECEIVED_AT_DESTINATION',
     note: string | undefined,
     source: Source,
+    confirmed: string[] = [],
   ) {
     await this.prisma.$transaction(async (tx) => {
       const actor = await this.events.actorFor(user, source, tx);
+      actor.confirmed = confirmed;
       const bilty = await this.findForAction(tx, user, actor, id);
       if (to === 'RECEIVED_AT_DESTINATION' && bilty.status !== 'OUT_FOR_DELIVERY') {
         throw new BadRequestException('Only a bilty out for delivery can come back to the agent');
@@ -207,6 +209,7 @@ export class DeliveriesService {
     await this.prisma.$transaction(
       async (tx) => {
         const actor = await this.events.actorFor(user, source, tx);
+        actor.confirmed = input.confirmed;
         const bilty = await this.findForAction(tx, user, actor, id);
         const station = bilty.destinationStationId
           ? await tx.station.findUnique({ where: { id: bilty.destinationStationId } })

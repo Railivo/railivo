@@ -3,6 +3,8 @@ import {
   type DeliveryListItem,
   formatInr,
   PAYMENT_TYPE_LABELS,
+  type ShipmentStatus,
+  type WorkflowChecklistDto,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -11,6 +13,7 @@ import { DeliverForm, DeliveryStepButtons } from '@/components/delivery-forms';
 import { Card, EmptyState } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDateTime } from '@/lib/dates';
+import { checklistsByStatus, DELIVERY_STEP_STATUSES } from '@/lib/workflow';
 import { uploadAgentPhotoAction } from '../photo-actions';
 import { agentDeliverAction, agentStepAction } from './actions';
 
@@ -22,7 +25,15 @@ const VIEWS = [
   { key: 'delivered', label: 'Delivered' },
 ] as const;
 
-function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
+function DeliveryCard({
+  d,
+  done,
+  checklists,
+}: {
+  d: DeliveryListItem;
+  done: boolean;
+  checklists: Partial<Record<ShipmentStatus, WorkflowChecklistDto[]>>;
+}) {
   return (
     <Card className="p-4">
       <div className="flex items-start justify-between gap-2">
@@ -61,6 +72,7 @@ function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
             action={agentStepAction.bind(null, d.id)}
             status={d.status}
             deliveryType={d.deliveryType}
+            checklists={checklists}
           />
           <details className="rounded-xl border border-slate-200 p-3">
             <summary className="cursor-pointer text-sm font-semibold text-brand-700">
@@ -75,6 +87,7 @@ function DeliveryCard({ d, done }: { d: DeliveryListItem; done: boolean }) {
                 podRequired={d.podRequired}
                 podPhotos={d.podPhotos}
                 photos={{ biltyId: d.id, upload: uploadAgentPhotoAction }}
+                checklists={checklists.DELIVERED}
               />
             </div>
           </details>
@@ -91,7 +104,10 @@ export default async function AgentDeliveriesPage({
 }) {
   const { view: v } = await searchParams;
   const view = VIEWS.find((x) => x.key === v) ?? VIEWS[0];
-  const rows = await adminFetch<DeliveryListItem[]>(`/agent/deliveries?view=${view.key}`);
+  const [rows, checklists] = await Promise.all([
+    adminFetch<DeliveryListItem[]>(`/agent/deliveries?view=${view.key}`),
+    view.key === 'delivered' ? {} : checklistsByStatus(DELIVERY_STEP_STATUSES, 'AGENT'),
+  ]);
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-slate-900">Deliveries</h1>
@@ -116,7 +132,12 @@ export default async function AgentDeliveriesPage({
       ) : (
         <div className="space-y-3">
           {rows.map((d) => (
-            <DeliveryCard key={d.id} d={d} done={view.key === 'delivered'} />
+            <DeliveryCard
+              key={d.id}
+              d={d}
+              done={view.key === 'delivered'}
+              checklists={checklists}
+            />
           ))}
         </div>
       )}

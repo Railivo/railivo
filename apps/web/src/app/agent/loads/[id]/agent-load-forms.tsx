@@ -1,7 +1,8 @@
 'use client';
 
-import type { LoadBiltyRow } from '@railivo/shared';
+import type { LoadBiltyRow, WorkflowChecklistDto } from '@railivo/shared';
 import { useActionState } from 'react';
+import { WorkflowChecklists } from '@/components/action-forms';
 import { FormAlert, SubmitButton } from '@/components/form';
 import type { FormState } from '@/lib/forms';
 import { agentLoadAction } from '../actions';
@@ -20,12 +21,14 @@ export function AgentStepForm({
   step,
   label,
   bilties,
+  checklists,
 }: {
   loadId: string;
   step: 'loaded' | 'arrived' | 'receive';
   label: string;
   /** For receiving: the bilties to tick. */
   bilties?: LoadBiltyRow[];
+  checklists?: WorkflowChecklistDto[];
 }) {
   const [state, action] = useActionState<FormState, FormData>(
     agentLoadAction.bind(null, loadId, step),
@@ -54,6 +57,7 @@ export function AgentStepForm({
           ))}
         </fieldset>
       ) : null}
+      <WorkflowChecklists lists={checklists} />
       <label className="block text-sm font-medium text-slate-700">
         Note (optional)
         <input

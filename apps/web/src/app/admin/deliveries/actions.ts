@@ -4,7 +4,7 @@ import { cancelReasonSchema, deliveryStepSchema } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { adminSend } from '@/lib/admin';
 import { readCollection, readDeliverForm } from '@/lib/delivery-form';
-import { errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { errorState, type FormState, text, ticks, zodFieldErrors } from '@/lib/forms';
 
 function refresh(biltyId: string) {
   revalidatePath(`/admin/bilties/${biltyId}`);
@@ -35,6 +35,7 @@ export async function deliveryStepAction(
   const parsed = deliveryStepSchema.safeParse({
     step: text(form, 'step'),
     note: text(form, 'note'),
+    confirmed: ticks(form),
   });
   if (!parsed.success) return { error: 'Choose what happened.' };
   try {

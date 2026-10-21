@@ -24,22 +24,24 @@ import {
 import { Card } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDateTime, formatDay } from '@/lib/dates';
+import { checklistsByStatus, DELIVERY_STEP_STATUSES } from '@/lib/workflow';
 
 /** Payments received and, at the destination, delivery (docs/PLAN.md 5.6). */
 export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; user: AuthUser }) {
   if (bilty.status === 'CANCELLED') return null;
   const canEdit = can(user.permissions, 'deliveries', 'EDIT');
   const canFull = can(user.permissions, 'deliveries', 'FULL');
-  const [collections, agents] = await Promise.all([
+  const atDestination = AT_DESTINATION_STATUSES.includes(bilty.status);
+  const [collections, agents, checklists] = await Promise.all([
     adminFetch<CollectionDto[]>(`/bilties/${bilty.id}/collections`),
     canEdit
       ? adminFetch<AgentDto[]>('/agents').catch(() => [] as AgentDto[])
       : Promise.resolve([] as AgentDto[]),
+    canEdit && atDestination ? checklistsByStatus(DELIVERY_STEP_STATUSES) : undefined,
   ]);
   const destinationAgents = agents
     .filter((a) => a.isActive && a.stations.some((s) => s.id === bilty.destinationStation?.id))
     .map((a) => ({ id: a.id, name: a.name }));
-  const atDestination = AT_DESTINATION_STATUSES.includes(bilty.status);
   const d = bilty.delivery;
 
   return (
@@ -163,6 +165,7 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
             action={deliveryStepAction.bind(null, bilty.id)}
             status={bilty.status}
             deliveryType={bilty.deliveryType}
+            checklists={checklists}
           />
           <DeliverForm
             action={deliverAction.bind(null, bilty.id)}
@@ -174,6 +177,7 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
             agents={destinationAgents}
             podPhotos={d.podPhotos}
             photos={{ biltyId: bilty.id }}
+            checklists={checklists?.DELIVERED}
           />
         </div>
       ) : null}

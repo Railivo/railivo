@@ -1,7 +1,7 @@
 import 'server-only';
 import { collectionInputSchema, deliverInputSchema } from '@railivo/shared';
 import { readRupees } from './amounts';
-import { checkbox, type FormState, text, zodFieldErrors } from './forms';
+import { checkbox, type FormState, text, ticks, zodFieldErrors } from './forms';
 
 /** Reads the payment part of a delivery or payment form. Blank amount → no payment. */
 export function readCollection(form: FormData, collectedBy: 'OFFICE' | 'AGENT' | null) {
@@ -51,6 +51,7 @@ export function readDeliverForm(
     note: text(form, 'note'),
     collection: payment.collection,
     allowBalanceDue: checkbox(form, 'allowBalanceDue'),
+    confirmed: ticks(form),
   });
   if (!parsed.success) {
     return {

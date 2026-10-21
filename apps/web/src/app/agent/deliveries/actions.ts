@@ -4,7 +4,7 @@ import { deliveryStepSchema } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { adminSend } from '@/lib/admin';
 import { readDeliverForm } from '@/lib/delivery-form';
-import { errorState, type FormState, text } from '@/lib/forms';
+import { errorState, type FormState, text, ticks } from '@/lib/forms';
 
 /** Agents always record collections as their own, with their service charge. */
 export async function agentDeliverAction(
@@ -32,6 +32,7 @@ export async function agentStepAction(
   const parsed = deliveryStepSchema.safeParse({
     step: text(form, 'step'),
     note: text(form, 'note'),
+    confirmed: ticks(form),
   });
   if (!parsed.success) return { error: 'Choose what happened.' };
   try {

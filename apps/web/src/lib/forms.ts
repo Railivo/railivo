@@ -17,6 +17,11 @@ export function text(form: FormData, name: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** Checklist items ticked before a status step (workflow rules). */
+export function ticks(form: FormData): string[] {
+  return form.getAll('confirmed').map(String);
+}
+
 export function checkbox(form: FormData, name: string): boolean {
   return form.get(name) === 'on';
 }

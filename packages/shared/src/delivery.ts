@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PaymentType } from './bilty';
 import type { ShipmentStatus } from './statuses';
+import { confirmedSchema } from './workflow';
 
 /** How money reached Naad or the agent (docs/PLAN.md section 5.6). */
 export const PAYMENT_MODES = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'] as const;
@@ -77,6 +78,8 @@ export type CollectionInput = z.infer<typeof collectionInputSchema>;
 export const deliveryStepSchema = z.object({
   step: z.enum(['READY_FOR_COLLECTION', 'OUT_FOR_DELIVERY', 'RECEIVED_AT_DESTINATION']),
   note: optionalText(300),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
 });
 
 export const deliverInputSchema = z.object({
@@ -90,6 +93,8 @@ export const deliverInputSchema = z.object({
    * Needs a note saying why.
    */
   allowBalanceDue: z.boolean().default(false),
+  /** Workflow checklist ticks (docs/PLAN.md 9d). */
+  confirmed: confirmedSchema,
 });
 export type DeliverInput = z.infer<typeof deliverInputSchema>;
 
