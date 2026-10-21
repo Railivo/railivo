@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { PhotosController } from './photos.controller';
+import { AgentPhotosController, PhotosController } from './photos.controller';
 import { PhotosService } from './photos.service';
 
 @Module({
-  controllers: [PhotosController],
+  controllers: [PhotosController, AgentPhotosController],
   providers: [PhotosService],
   exports: [PhotosService],
 })

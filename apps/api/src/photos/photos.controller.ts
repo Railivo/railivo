@@ -13,6 +13,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ADMIN_PANEL_ROLES,
+  AGENT_AREA_ROLES,
   PHOTO_CATEGORIES,
   PHOTO_MAX_BYTES,
   type PhotoCategory,
@@ -98,5 +99,63 @@ export class PhotosController {
     @Body(new ZodValidationPipe(photoRemoveSchema)) body: { reason: string },
   ): Promise<PhotoDto> {
     return this.photos.remove(user, id, body.reason);
+  }
+}
+
+/**
+ * Photos from agents and their station staff, on bilties and loads at their stations or hubs
+ * (docs/PLAN.md 5.10). POD photos taken here are what the delivery step checks for.
+ */
+@Controller('agent')
+@Roles(...AGENT_AREA_ROLES)
+@Can('bilties:VIEW')
+export class AgentPhotosController {
+  constructor(private readonly photos: PhotosService) {}
+
+  @Post('bilties/:id/photos')
+  @UseInterceptors(upload)
+  addToBilty(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedImage | undefined,
+    @Body(new ZodValidationPipe(photoMetaSchema)) body: PhotoMeta,
+  ): Promise<PhotoDto> {
+    return this.photos.addForAgent(user, { kind: 'bilty', id }, file, body);
+  }
+
+  @Post('loads/:id/photos')
+  @UseInterceptors(upload)
+  addToLoad(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedImage | undefined,
+    @Body(new ZodValidationPipe(photoMetaSchema)) body: PhotoMeta,
+  ): Promise<PhotoDto> {
+    return this.photos.addForAgent(user, { kind: 'load', id }, file, body);
+  }
+
+  @Get('photos')
+  list(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('biltyId') biltyId?: string,
+    @Query('loadId') loadId?: string,
+    @Query('before') before?: string,
+  ): Promise<PhotoDto[]> {
+    const id = (v?: string) => (v && UUID.test(v) ? v : undefined);
+    return this.photos.listForAgent(user, {
+      biltyId: id(biltyId),
+      loadId: id(loadId),
+      before: id(before),
+    });
+  }
+
+  @Post('photos/:id/remove')
+  @HttpCode(200)
+  remove(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(photoRemoveSchema)) body: { reason: string },
+  ): Promise<PhotoDto> {
+    return this.photos.removeForAgent(user, id, body.reason);
   }
 }

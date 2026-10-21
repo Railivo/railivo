@@ -3,29 +3,34 @@ import {
   formatInr,
   type LoadDto,
   PAYMENT_TYPE_LABELS,
+  type PhotoDto,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { StatusBadge } from '@/app/admin/bilties/status-badge';
 import { LoadStatusBadge } from '@/app/admin/loads/status-badge';
+import { PhotoGrid, PhotoUploader } from '@/components/photos';
 import { Card } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
 import { formatDateTime, formatDay } from '@/lib/dates';
+import { requireAgentUser } from '@/lib/session';
+import { removeAgentPhotoAction, uploadAgentPhotoAction } from '../../photo-actions';
 import { AgentStepForm } from './agent-load-forms';
 
 export const metadata: Metadata = { title: 'Load' };
 
 export default async function AgentLoadPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const [load, summary] = await Promise.all([
+  const [{ id }, { user }] = await Promise.all([params, requireAgentUser()]);
+  const [load, summary, photos] = await Promise.all([
     adminFetch<LoadDto>(`/agent/loads/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
     }),
     adminFetch<AgentAreaSummary>('/agent/bilties'),
+    adminFetch<PhotoDto[]>(`/agent/photos?loadId=${id}`).catch(() => [] as PhotoDto[]),
   ]);
   const myStationIds = new Set(summary.stations.map((s) => s.id));
   const myCodes = new Set(summary.stations.map((s) => s.code));
@@ -128,6 +133,25 @@ export default async function AgentLoadPage({ params }: { params: Promise<{ id: 
           </Card>
         ))}
       </div>
+      <Card className="space-y-3 p-4">
+        <p className="text-sm font-semibold text-slate-900">Load photos ({photos.length})</p>
+        <p className="text-xs text-slate-500">
+          Photos of the goods as loaded or as they arrived. The office sees them on this load.
+        </p>
+        {load.status !== 'CANCELLED' ? (
+          <PhotoUploader
+            target={{ kind: 'load', id }}
+            defaultCategory={atOrigin ? 'LOADING' : 'ARRIVAL'}
+            upload={uploadAgentPhotoAction}
+          />
+        ) : null}
+        <PhotoGrid
+          photos={photos}
+          userId={user.id}
+          remove={removeAgentPhotoAction}
+          linkRecords={false}
+        />
+      </Card>
     </div>
   );
 }

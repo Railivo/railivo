@@ -172,6 +172,8 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
             podRequired={d.podRequired}
             canOverride={canFull}
             agents={destinationAgents}
+            podPhotos={d.podPhotos}
+            photos={{ biltyId: bilty.id }}
           />
         </div>
       ) : null}

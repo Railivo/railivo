@@ -46,6 +46,8 @@ const biltyInclude = {
     select: { id: true, number: true, sentOn: true, status: true, hub: { select: { name: true } } },
   },
   hubItems: { select: { dispatchId: true, receivedAt: true } },
+  // Proof-of-delivery photos, for the delivery step (docs/PLAN.md 5.10).
+  _count: { select: { photos: { where: { category: 'POD', removedAt: null } } } },
 } satisfies Prisma.BiltyInclude;
 
 type BiltyRow = Prisma.BiltyGetPayload<{ include: typeof biltyInclude }>;
@@ -768,6 +770,7 @@ export class BiltiesService {
         deliveryNote: b.deliveryNote,
         deliveredWithBalanceDue: b.deliveredWithBalanceDue,
         podRequired: b.destinationStation?.podRequired ?? false,
+        podPhotos: b._count.photos,
       },
       warnings,
     };

@@ -11,6 +11,7 @@ import {
 import { useActionState, useState } from 'react';
 import { FormAlert, SubmitButton, TextField } from './form';
 import { Hint, WithHint } from './hint';
+import { type PhotoUpload, PhotoUploader } from './photos';
 import { buttonClass } from './ui';
 
 interface FormState {
@@ -177,6 +178,8 @@ export function DeliverForm({
   podRequired,
   canOverride,
   agents,
+  podPhotos = 0,
+  photos,
 }: {
   action: Action;
   who: 'office' | 'agent';
@@ -186,6 +189,10 @@ export function DeliverForm({
   /** deliveries:FULL: may deliver with To Pay still due. */
   canOverride?: boolean;
   agents?: { id: string; name: string }[];
+  /** Proof-of-delivery photos already on the bilty. */
+  podPhotos?: number;
+  /** Where POD photos taken here go: the bilty, through the office or agent upload. */
+  photos?: { biltyId: string; upload?: PhotoUpload };
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
   const due = outstandingPaise > 0;
@@ -215,6 +222,27 @@ export function DeliverForm({
           required={podRequired}
         />
       </div>
+      {photos ? (
+        <fieldset
+          className={`space-y-2 rounded-xl border p-3 ${
+            podRequired && podPhotos < 1 ? 'border-red-200 bg-red-50/40' : 'border-slate-200'
+          }`}
+        >
+          <legend className="px-1 text-sm font-semibold text-slate-800">
+            Proof-of-delivery photo {podRequired ? '(required here)' : '(optional)'}
+          </legend>
+          <p className="text-sm text-slate-600">
+            {podPhotos > 0
+              ? `✓ ${podPhotos} POD photo${podPhotos === 1 ? '' : 's'} added.`
+              : 'Photograph the parcels with the receiver, or the signed delivery slip.'}
+          </p>
+          <PhotoUploader
+            target={{ kind: 'bilty', id: photos.biltyId }}
+            defaultCategory="POD"
+            upload={photos.upload}
+          />
+        </fieldset>
+      ) : null}
       {due ? (
         <fieldset className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
           <legend className="px-1 text-sm font-semibold text-amber-900">
