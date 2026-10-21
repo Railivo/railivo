@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Marking stickers: one per package, "3 of 10", on A4 sticker paper or a label printer
  * (docs/PLAN.md 5.11). The layout is worked out here so it can be tested.
@@ -123,4 +125,196 @@ export function stickerPages<T>(stickers: T[], perPage: number, skip = 0): (T | 
 /** What a sticker's QR code holds, for scanning a package in the apps later. */
 export function stickerCode(biltyNumber: string, index: number, of: number) {
   return `RLV|${biltyNumber}|${index}/${of}`;
+}
+
+/* ----- Sticker layouts each company designs (Settings → Stickers) ----- */
+
+/** What a sticker line can show; written in a line as {key}. */
+export const STICKER_FIELDS = [
+  { key: 'to_code', label: 'Destination station code', example: 'MAS' },
+  { key: 'to_city', label: 'Destination city', example: 'Chennai' },
+  { key: 'from_code', label: 'Origin station code', example: 'RJT' },
+  { key: 'from_city', label: 'Origin city', example: 'Rajkot' },
+  { key: 'agent', label: 'Destination agent', example: 'Ajit' },
+  { key: 'agent_contact', label: 'Agent’s contact person', example: 'Ajit Kumar' },
+  { key: 'agent_phone', label: 'Agent’s mobile', example: '98400 12345' },
+  { key: 'dest_pkgs', label: 'Packages on the load to this destination', example: '12' },
+  { key: 'dest_pkg', label: 'This package’s number among them', example: '5' },
+  { key: 'pkgs', label: 'Packages on the bilty', example: '4' },
+  { key: 'pkg', label: 'This package’s number on the bilty', example: '2' },
+  { key: 'consignee', label: 'Consignee', example: 'Sri Murugan Traders' },
+  { key: 'consignee_mobile', label: 'Consignee’s mobile', example: '94440 55555' },
+  { key: 'consignor', label: 'Consignor', example: 'Shree Hardware' },
+  { key: 'bilty_no', label: 'Bilty number', example: 'NL/RJT/RAIL/26-27/0042' },
+  { key: 'bilty_seq', label: 'Bilty number, last part', example: '0042' },
+  { key: 'date', label: 'Bilty date', example: '21 Oct 2026' },
+  { key: 'mode', label: 'Mode', example: 'Rail' },
+  { key: 'contents', label: 'Contents', example: 'Hardware' },
+  { key: 'packing', label: 'Packing', example: 'Carton' },
+  { key: 'load_no', label: 'Load number', example: 'NL/RJT/LOAD/26-27/0007' },
+  { key: 'train', label: 'Train number', example: '12163' },
+  { key: 'company', label: 'Your company name', example: 'Naad Logistics' },
+] as const;
+export type StickerFieldKey = (typeof STICKER_FIELDS)[number]['key'];
+export type StickerValues = Partial<Record<StickerFieldKey, string>>;
+
+/** Text sizes in millimetres on a base (20 a page) sticker; they grow with bigger stickers. */
+export const STICKER_LINE_SIZES = { XS: 1.8, S: 2.3, M: 2.9, L: 4.2, XL: 6.5, XXL: 11 } as const;
+export type StickerLineSize = keyof typeof STICKER_LINE_SIZES;
+export const STICKER_LINE_SIZE_LABELS: Record<StickerLineSize, string> = {
+  XS: 'Tiny',
+  S: 'Small',
+  M: 'Medium',
+  L: 'Large',
+  XL: 'Very large',
+  XXL: 'Huge',
+};
+
+export const stickerLineSchema = z.object({
+  text: z.string().trim().min(1, 'Type something or add a field').max(120),
+  size: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL']),
+  /** Normal, bold, or white on a black box. */
+  style: z.enum(['normal', 'bold', 'box']).default('bold'),
+  upper: z.boolean().default(false),
+  /** Bottom lines sit at the foot of the sticker, next to the QR code. */
+  place: z.enum(['top', 'bottom']).default('top'),
+});
+export type StickerLine = z.infer<typeof stickerLineSchema>;
+
+export const stickerTemplateSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9-]{1,40}$/),
+  name: z.string().trim().min(1, 'Give the layout a name').max(60),
+  lines: z.array(stickerLineSchema).min(1, 'Add at least one line').max(10),
+  showQr: z.boolean().default(true),
+});
+export type StickerTemplate = z.infer<typeof stickerTemplateSchema>;
+
+export const stickerSettingsSchema = z
+  .object({
+    templates: z.array(stickerTemplateSchema).min(1).max(10),
+    defaultId: z.string(),
+  })
+  .refine((s) => s.templates.some((t) => t.id === s.defaultId), {
+    message: 'Choose which layout is used first',
+    path: ['defaultId'],
+  })
+  .refine((s) => new Set(s.templates.map((t) => t.id)).size === s.templates.length, {
+    message: 'Two layouts have the same id',
+    path: ['templates'],
+  });
+export type StickerSettings = z.infer<typeof stickerSettingsSchema>;
+
+const line = (
+  text: string,
+  size: StickerLineSize,
+  style: StickerLine['style'],
+  place: StickerLine['place'] = 'top',
+  upper = false,
+): StickerLine => ({ text, size, style, upper, place });
+
+/** Every company starts with these two; both can be changed or replaced. */
+export const DEFAULT_STICKER_SETTINGS: StickerSettings = {
+  defaultId: 'standard',
+  templates: [
+    {
+      id: 'standard',
+      name: 'Standard',
+      showQr: true,
+      lines: [
+        line('{company}', 'S', 'bold'),
+        line('{to_code}', 'XXL', 'bold', 'top', true),
+        line('{to_city}', 'M', 'bold'),
+        line('From {from_code} · {from_city}', 'S', 'normal'),
+        line('{consignee}', 'M', 'bold'),
+        line('{bilty_no}', 'S', 'bold', 'bottom'),
+        line('{date}', 'XS', 'normal', 'bottom'),
+        line('{pkg} / {pkgs}', 'L', 'box', 'bottom'),
+      ],
+    },
+    {
+      id: 'load-marking',
+      name: 'Load marking',
+      showQr: false,
+      lines: [
+        line('{to_code}/NS/{dest_pkgs}/{agent}', 'XL', 'bold', 'top', true),
+        line('{to_city}', 'L', 'bold'),
+        line('Agent {agent_phone}', 'M', 'bold'),
+        line('{dest_pkg} of {dest_pkgs}', 'L', 'box', 'bottom'),
+        line('{load_no} · {bilty_no}', 'XS', 'normal', 'bottom'),
+      ],
+    },
+  ],
+};
+
+const TOKEN = /\{([a-z_]+)\}/g;
+const KNOWN = new Set<string>(STICKER_FIELDS.map((f) => f.key));
+
+/** Fills a line's {fields}. A field with no value prints nothing; a misspelt one stays visible. */
+export function fillStickerLine(text: string, values: StickerValues, upper = false): string {
+  const out = text
+    .replace(TOKEN, (match, key: string) =>
+      KNOWN.has(key) ? (values[key as StickerFieldKey] ?? '') : match,
+    )
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return upper ? out.toUpperCase() : out;
+}
+
+/** Fields in a line that aren't known, for the settings page to point out. */
+export function unknownStickerFields(text: string): string[] {
+  return [...text.matchAll(TOKEN)].map((m) => m[1] as string).filter((k) => !KNOWN.has(k));
+}
+
+/** The example values from the field list, for the live preview. */
+export const STICKER_EXAMPLE_VALUES: StickerValues = Object.fromEntries(
+  STICKER_FIELDS.map((f) => [f.key, f.example]),
+);
+
+/** Saved settings, or the defaults if nothing (or something no longer valid) is saved. */
+export function readStickerSettings(stored: unknown): StickerSettings {
+  const parsed = stickerSettingsSchema.safeParse(stored);
+  return parsed.success ? parsed.data : DEFAULT_STICKER_SETTINGS;
+}
+
+/** The layout to print with: the one asked for, else the company's first choice. */
+export function pickStickerTemplate(
+  settings: StickerSettings,
+  id?: string | null,
+): StickerTemplate {
+  return (
+    settings.templates.find((t) => t.id === id) ??
+    settings.templates.find((t) => t.id === settings.defaultId) ??
+    (settings.templates[0] as StickerTemplate)
+  );
+}
+
+/**
+ * Package numbers within each destination of a load, in the order given: the 12 parcels to MAS
+ * are 1 to 12 of 12, whichever bilties they are on.
+ */
+export function destinationCounts<T extends { destination: string; packages: number }>(
+  bilties: T[],
+): { totals: Map<string, number>; firstNumber: Map<T, number> } {
+  const totals = new Map<string, number>();
+  const firstNumber = new Map<T, number>();
+  for (const b of bilties) {
+    const sofar = totals.get(b.destination) ?? 0;
+    firstNumber.set(b, sofar + 1);
+    totals.set(b.destination, sofar + Math.max(1, b.packages));
+  }
+  return { totals, firstNumber };
+}
+
+/**
+ * The text size (mm) for a sticker line: as chosen, but big lines shrink to stay on one line
+ * across the sticker. They never shrink below Medium; very long text wraps instead.
+ */
+export function fitStickerText(sizeMm: number, text: string, widthMm: number): number {
+  // Bold capitals and digits are about 0.62 of the text size wide.
+  const fit = widthMm / (Math.max(1, text.length) * 0.62);
+  const floor = Math.min(sizeMm, STICKER_LINE_SIZES.M);
+  return Math.max(floor, Math.min(sizeMm, fit));
 }

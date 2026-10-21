@@ -374,6 +374,8 @@ model CompanyProfile {
   printCopies            String[]
   /// What loading agents can charge for at a hub (docs/PLAN.md 5.5a).
   loadingChargeTypes     String[] @default(["Local cartage", "Labour / hamali", "Railway freight", "Lease charge", "Other"])
+  /// Marking sticker layouts (docs/PLAN.md 5.11); empty means the built-in defaults.
+  stickerSettings        Json?
   ewayBillThresholdPaise Int
   /// Round bilty grand totals to the nearest rupee (docs/PLAN.md 5.11).
   roundOffTotals         Boolean  @default(false)

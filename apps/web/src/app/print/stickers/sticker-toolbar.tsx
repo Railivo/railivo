@@ -15,6 +15,8 @@ export function StickerToolbar({
   cutLines,
   stickers,
   pages,
+  templates,
+  templateId,
 }: {
   backHref: string;
   backLabel: string;
@@ -24,6 +26,8 @@ export function StickerToolbar({
   cutLines: boolean;
   stickers: number;
   pages: number;
+  templates: { id: string; name: string }[];
+  templateId: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -42,6 +46,19 @@ export function StickerToolbar({
         <Link href={backHref} className="text-sm text-slate-600 hover:text-slate-900">
           ← {backLabel}
         </Link>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          Layout
+          <select value={templateId} onChange={(e) => set('t', e.target.value)} className={select}>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <Hint>
+            What each sticker shows. Change the layouts, or make your own, in Settings → Stickers.
+          </Hint>
+        </label>
         <label className="flex items-center gap-2 text-sm text-slate-700">
           Paper
           <select

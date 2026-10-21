@@ -24,6 +24,7 @@ import {
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
+  Sticker,
   Tags,
   TrainFront,
   Truck,
@@ -288,6 +289,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Extra charges on bilties, e.g. hamali, packing, docket',
         href: '/admin/settings/charges',
         icon: Settings2,
+        need: [['settings', 'VIEW']],
+      },
+      {
+        label: 'Stickers',
+        hint: 'Design what is printed on marking stickers: your text, destination, agent, package counts',
+        href: '/admin/settings/stickers',
+        icon: Sticker,
         need: [['settings', 'VIEW']],
       },
       {
