@@ -13,3 +13,7 @@ allowBuilds:
   '@swc/core': true
   esbuild: true
   prisma: true
+# Security fixes not yet picked up by the packages that depend on them (pnpm audit).
+overrides:
+  body-parser: ^2.4.0
+  multer: ^2.5.0
