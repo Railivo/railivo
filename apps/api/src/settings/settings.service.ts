@@ -11,6 +11,8 @@ import {
   DEFAULT_MODE_SETTINGS,
   DEFAULT_NUMBER_TEMPLATE,
   DEFAULT_PRINT_COPIES,
+  type FormLayoutsDto,
+  type FormLayoutsInput,
   LOGO_MAX_BYTES,
   type LogoKind,
   type ModeSettingDto,
@@ -18,6 +20,7 @@ import {
   type PrintLayoutsDto,
   type PrintLayoutsInput,
   readStickerSettings,
+  resolveFormLayouts,
   resolvePrintLayouts,
   type StickerSettings,
   sniffImageType,
@@ -300,6 +303,37 @@ export class SettingsService {
       return updated;
     });
     return this.getProfile(profile.tenantId);
+  }
+
+  /* ----- Form layouts ----- */
+
+  async getFormLayouts(tenantId: string): Promise<FormLayoutsDto> {
+    return resolveFormLayouts((await this.ensureDefaults(tenantId)).formLayouts);
+  }
+
+  async updateFormLayouts(
+    user: CurrentUserContext,
+    input: FormLayoutsInput,
+  ): Promise<FormLayoutsDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.ensureDefaults(user.tenantId, tx);
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data: { formLayouts: toJson(input) },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.form_layouts_updated',
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ before: before.formLayouts ?? null, after: input }),
+        },
+        tx,
+      );
+    });
+    return this.getFormLayouts(user.tenantId);
   }
 
   /* ----- Print designer ----- */

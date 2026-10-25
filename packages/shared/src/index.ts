@@ -5,6 +5,7 @@ export * from './charge-formulas';
 export * from './custom-fields';
 export * from './delivery';
 export * from './documents';
+export * from './form-layouts';
 export * from './formula';
 export * from './freight';
 export * from './gst';

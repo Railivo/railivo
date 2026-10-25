@@ -19,6 +19,7 @@ import {
   Images,
   Landmark,
   LayoutDashboard,
+  LayoutList,
   ListChecks,
   type LucideIcon,
   MapPin,
@@ -381,6 +382,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Add your own fields to bilties and other records',
         href: '/admin/settings/fields',
         icon: SlidersHorizontal,
+        need: [['settings', 'VIEW']],
+      },
+      {
+        label: 'Form layout',
+        hint: 'Shape the bilty form: section order and names, hide or require optional fields, and what a new bilty starts with',
+        href: '/admin/settings/forms',
+        icon: LayoutList,
         need: [['settings', 'VIEW']],
       },
       {

@@ -23,6 +23,9 @@ import {
   type CompanyProfileInput,
   chargeTypeInputSchema,
   companyProfileSchema,
+  type FormLayoutsDto,
+  type FormLayoutsInput,
+  formLayoutsSchema,
   LOGO_KINDS,
   LOGO_MAX_BYTES,
   type LogoKind,
@@ -76,6 +79,22 @@ export class SettingsController {
     @Param('kind') kind: string,
   ): Promise<CompanyProfileDto> {
     return this.settings.clearLogo(user, logoKind(kind));
+  }
+
+  /** The bilty form reads these, so anyone who books or views bilties may read them. */
+  @Get('settings/form-layouts')
+  @Can('bilties:VIEW', 'settings:VIEW')
+  getFormLayouts(@CurrentUser() user: CurrentUserContext): Promise<FormLayoutsDto> {
+    return this.settings.getFormLayouts(user.tenantId);
+  }
+
+  @Put('settings/form-layouts')
+  @Can('settings:EDIT')
+  updateFormLayouts(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(formLayoutsSchema)) body: FormLayoutsInput,
+  ): Promise<FormLayoutsDto> {
+    return this.settings.updateFormLayouts(user, body);
   }
 
   /** Every print reads these, so anyone who prints bilties or loads may read them. */

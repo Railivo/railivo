@@ -3,6 +3,7 @@ import type {
   BranchDto,
   ChargeTypeDto,
   CompanyProfileDto,
+  FormLayoutsDto,
   ModeSettingDto,
   PartyDto,
   StationDto,
@@ -23,6 +24,7 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     company,
     canAddStations,
     customFieldDefs,
+    formLayouts,
   ] = await Promise.all([
     adminFetch<BranchDto[]>('/branches'),
     adminFetch<ModeSettingDto[]>('/settings/modes'),
@@ -32,6 +34,7 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     adminFetch<CompanyProfileDto>('/settings/company'),
     userCan('masters', 'EDIT'),
     customFieldsFor('BILTY'),
+    adminFetch<FormLayoutsDto>('/settings/form-layouts'),
   ]);
   return {
     branches: branches.filter((b) => b.isActive),
@@ -43,5 +46,6 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     roundOff: company.roundOffTotals,
     canAddStations,
     customFieldDefs,
+    layout: formLayouts.bilty,
   };
 }

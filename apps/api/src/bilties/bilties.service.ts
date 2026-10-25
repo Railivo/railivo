@@ -11,6 +11,7 @@ import {
   type BiltyInput,
   type BiltyListItem,
   billedPartyRole,
+  biltyFormIssues,
   ChargeFormulaError,
   calculateBiltyTotals,
   calculateFreight,
@@ -19,6 +20,7 @@ import {
   formatBiltyNumber,
   formatInr,
   outstandingPaise,
+  resolveFormLayouts,
   type ShipmentStatus,
   TRANSPORT_MODE_LABELS,
   type TransportMode,
@@ -390,6 +392,12 @@ export class BiltiesService {
     existing: BiltyRow | null,
   ) {
     const profile = await this.settings.ensureDefaults(tenantId, tx);
+
+    // Fields the company made required in Settings → Form layout (docs/PLAN.md 9d, 3F-4c).
+    const missing = biltyFormIssues(resolveFormLayouts(profile.formLayouts).bilty, input);
+    if (missing.length) {
+      throw new BadRequestException({ message: 'Validation failed', issues: missing });
+    }
 
     const branch = await tx.branch.findFirst({ where: { id: input.branchId, tenantId } });
     if (!branch) throw new NotFoundException('Branch not found');
