@@ -139,8 +139,9 @@ export class ShareService {
       throw new NotFoundException(NOT_FOUND);
     }
     const tenantId = link.tenantId;
-    const [company, branches, defs] = await Promise.all([
+    const [company, printLayouts, branches, defs] = await Promise.all([
       this.settings.getProfile(tenantId),
+      this.settings.getPrintLayouts(tenantId),
       this.settings.listBranches(tenantId),
       this.customFields.list(tenantId, 'BILTY'),
     ]);
@@ -179,6 +180,7 @@ export class ShareService {
       kind: link.kind as ShareKind,
       expiresAt: link.expiresAt.toISOString(),
       company,
+      printLayouts,
       branches: branches.filter(
         (b) =>
           bilties.some((x) => x.branch.id === b.id) ||

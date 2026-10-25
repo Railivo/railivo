@@ -3,6 +3,7 @@ import type { BiltyDto, BranchDto, CompanyProfileDto } from './bilty';
 import type { CustomFieldDto } from './custom-fields';
 import type { LoadDto } from './loads';
 import type { PublicPhotoDto } from './photos';
+import type { PrintLayoutsDto } from './print-layouts';
 import type { QuotationDto } from './quotations';
 
 /** Private, expiring links to a bilty or a load (docs/PLAN.md 5.11). */
@@ -43,6 +44,8 @@ export interface PublicShareDto {
   expiresAt: string;
   company: CompanyProfileDto;
   branches: BranchDto[];
+  /** How the company's bilty and manifest print (Settings → Print designer). */
+  printLayouts: PrintLayoutsDto;
   /** Custom fields marked "show on print". */
   printFields: CustomFieldDto[];
   load: LoadDto | null;

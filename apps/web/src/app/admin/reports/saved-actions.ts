@@ -4,7 +4,14 @@ import { type SavedReportDto, savedReportInputSchema } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import {
+  checkbox,
+  errorState,
+  type FormState,
+  orderNumber,
+  text,
+  zodFieldErrors,
+} from '@/lib/forms';
 
 const FILTERS = ['branchId', 'mode', 'stationId', 'partyId', 'agentId', 'groupBy', 'side'];
 
@@ -22,7 +29,7 @@ export async function saveReportAction(
       key,
       label: text(form, `label:${key}`),
       shown: checkbox(form, `show:${key}`),
-      order: Number(text(form, `order:${key}`)) || i + 1,
+      order: orderNumber(text(form, `order:${key}`), i + 1),
       i,
     }))
     .filter((c) => c.shown)

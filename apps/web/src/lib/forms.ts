@@ -22,6 +22,12 @@ export function ticks(form: FormData): string[] {
   return form.getAll('confirmed').map(String);
 }
 
+/** A typed position in a list (0 allowed); blank or not a number keeps `fallback`. */
+export function orderNumber(value: string, fallback: number): number {
+  const n = Number(value);
+  return value !== '' && Number.isFinite(n) ? n : fallback;
+}
+
 export function checkbox(form: FormData, name: string): boolean {
   return form.get(name) === 'on';
 }

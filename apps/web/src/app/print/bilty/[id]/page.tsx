@@ -1,4 +1,4 @@
-import type { BiltyDto, BranchDto, CompanyProfileDto } from '@railivo/shared';
+import type { BiltyDto, BranchDto, CompanyProfileDto, PrintLayoutsDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BiltyCopy, upiQrSvg } from '@/components/bilty-copy';
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Print bilty' };
 export default async function PrintBiltyPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminUser();
   const { id } = await params;
-  const [bilty, company, branches, defs] = await Promise.all([
+  const [bilty, company, branches, defs, layouts] = await Promise.all([
     adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
@@ -21,6 +21,7 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
     adminFetch<CompanyProfileDto>('/settings/company'),
     adminFetch<BranchDto[]>('/branches'),
     customFieldsFor('BILTY'),
+    adminFetch<PrintLayoutsDto>('/settings/print-layouts'),
   ]);
   const printFields = defs.filter(
     (d) =>
@@ -29,6 +30,9 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
       bilty.customFields[d.key] !== null,
   );
   const branch = branches.find((b) => b.id === bilty.branch.id);
+  const layout = layouts.bilty;
+  const two = layout.copiesPerPage === 2;
+  const sheets = Math.ceil(company.printCopies.length / layout.copiesPerPage);
 
   const qrSvg = await upiQrSvg(company, bilty);
 
@@ -36,11 +40,16 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
     <div className="min-h-dvh bg-slate-200 print:bg-white">
       <style>{`
         @page { size: A4; margin: 6mm; }
-        @media print { .bilty-copy { break-after: page; } .bilty-copy:last-child { break-after: auto; } }
+        .bilty-copy { break-inside: avoid; }
+        @media print {
+          .bilty-copy:nth-child(${two ? '2n' : 'n'}) { break-after: page; }
+          .bilty-copy:last-child { break-after: auto; }
+          ${two ? '.bilty-copy { min-height: 140mm; }' : ''}
+        }
       `}</style>
       <PrintToolbar
         backHref={`/admin/bilties/${id}`}
-        note={`${company.printCopies.length} copies on A4.`}
+        note={`${company.printCopies.length} copies on ${sheets} A4 ${sheets === 1 ? 'sheet' : 'sheets'}.`}
       />
       <div className="space-y-6 py-6 print:space-y-0 print:py-0">
         {company.printCopies.map((copyName) => (
@@ -52,6 +61,7 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
             copyName={copyName}
             qrSvg={qrSvg}
             fields={printFields}
+            layout={layout}
           />
         ))}
       </div>

@@ -15,7 +15,10 @@ import {
   type LogoKind,
   type ModeSettingDto,
   type ModeSettingInput,
+  type PrintLayoutsDto,
+  type PrintLayoutsInput,
   readStickerSettings,
+  resolvePrintLayouts,
   type StickerSettings,
   sniffImageType,
   TRANSPORT_MODES,
@@ -297,6 +300,37 @@ export class SettingsService {
       return updated;
     });
     return this.getProfile(profile.tenantId);
+  }
+
+  /* ----- Print designer ----- */
+
+  async getPrintLayouts(tenantId: string): Promise<PrintLayoutsDto> {
+    return resolvePrintLayouts((await this.ensureDefaults(tenantId)).printLayouts);
+  }
+
+  async updatePrintLayouts(
+    user: CurrentUserContext,
+    input: PrintLayoutsInput,
+  ): Promise<PrintLayoutsDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.ensureDefaults(user.tenantId, tx);
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data: { printLayouts: toJson(input) },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.print_layouts_updated',
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ before: before.printLayouts ?? null, after: input }),
+        },
+        tx,
+      );
+    });
+    return this.getPrintLayouts(user.tenantId);
   }
 
   /* ----- Marking stickers ----- */
