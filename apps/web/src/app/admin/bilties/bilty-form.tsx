@@ -2,7 +2,11 @@
 
 import {
   applyChargeRules,
+  BILTY_FORM_FIELDS,
   type BiltyDto,
+  type BiltyFormField,
+  type BiltyFormLayout,
+  type BiltyFormSection,
   type BranchDto,
   billedPartyRole,
   type ChargeTypeDto,
@@ -22,6 +26,7 @@ import {
   paiseToRupeesInput,
   type RateBasis,
   type RiskType,
+  resolveBiltyFormLayout,
   type StationRef,
   stateByCode,
   TRANSPORT_MODE_LABELS,
@@ -30,6 +35,7 @@ import {
 import Link from 'next/link';
 import {
   cloneElement,
+  Fragment,
   useActionState,
   useEffect,
   useId,
@@ -189,6 +195,7 @@ function PartyFields({
   onChange,
   parties,
   errors,
+  fields,
 }: {
   title: string;
   prefix: 'consignor' | 'consignee';
@@ -196,6 +203,8 @@ function PartyFields({
   onChange: (party: PartyState) => void;
   parties: PartyDto[];
   errors: Record<string, string>;
+  /** Names and visibility from the company's form layout. */
+  fields: Record<'gstin' | 'mobile' | 'address', { label: string; shown: boolean }>;
 }) {
   const listId = `${prefix}-parties`;
   const picked = party.partyId ? parties.find((p) => p.id === party.partyId) : undefined;
@@ -250,30 +259,36 @@ function PartyFields({
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="GSTIN" error={errors[`${prefix}.gstin`]}>
-          <input
-            value={party.gstin}
-            onChange={(e) => onChange({ ...party, gstin: e.target.value.toUpperCase() })}
-            className={`${cls(errors[`${prefix}.gstin`])} font-mono uppercase`}
-          />
-        </Field>
-        <Field label="Mobile" error={errors[`${prefix}.mobile`]}>
-          <input
-            type="tel"
-            value={party.mobile}
-            onChange={(e) => onChange({ ...party, mobile: e.target.value })}
-            className={cls(errors[`${prefix}.mobile`])}
-          />
-        </Field>
+        {fields.gstin.shown ? (
+          <Field label={fields.gstin.label} error={errors[`${prefix}.gstin`]}>
+            <input
+              value={party.gstin}
+              onChange={(e) => onChange({ ...party, gstin: e.target.value.toUpperCase() })}
+              className={`${cls(errors[`${prefix}.gstin`])} font-mono uppercase`}
+            />
+          </Field>
+        ) : null}
+        {fields.mobile.shown ? (
+          <Field label={fields.mobile.label} error={errors[`${prefix}.mobile`]}>
+            <input
+              type="tel"
+              value={party.mobile}
+              onChange={(e) => onChange({ ...party, mobile: e.target.value })}
+              className={cls(errors[`${prefix}.mobile`])}
+            />
+          </Field>
+        ) : null}
       </div>
-      <Field label="Address" error={errors[`${prefix}.address`]}>
-        <textarea
-          rows={2}
-          value={party.address}
-          onChange={(e) => onChange({ ...party, address: e.target.value })}
-          className={cls(errors[`${prefix}.address`])}
-        />
-      </Field>
+      {fields.address.shown ? (
+        <Field label={fields.address.label} error={errors[`${prefix}.address`]}>
+          <textarea
+            rows={2}
+            value={party.address}
+            onChange={(e) => onChange({ ...party, address: e.target.value })}
+            className={cls(errors[`${prefix}.address`])}
+          />
+        </Field>
+      ) : null}
     </div>
   );
 }
@@ -323,6 +338,8 @@ export interface BiltyFormProps {
   template?: BiltyDto;
   /** A new bilty made from an accepted quotation route, at its agreed rate. */
   quoted?: QuotedRate;
+  /** The company's form layout (Settings → Form layout). */
+  layout?: BiltyFormLayout;
 }
 
 /** The agreed rate of one quotation route (docs/PLAN.md 5.11). */
@@ -366,6 +383,8 @@ const sameCity = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 const NO_FIELDS: CustomFieldDto[] = [];
 
+const STANDARD_LAYOUT = resolveBiltyFormLayout();
+
 export function BiltyForm({
   bilty,
   branches,
@@ -379,7 +398,23 @@ export function BiltyForm({
   roundOff = false,
   template,
   quoted,
+  layout,
 }: BiltyFormProps) {
+  const fl = layout ?? STANDARD_LAYOUT;
+  const shown = (key: BiltyFormField) => !fl.fields[key].hidden;
+  /** The company's name for a field, or `fallback`; "(required)" when it must be filled in. */
+  const fieldLabel = (key: BiltyFormField, fallback?: string) => {
+    const f = fl.fields[key];
+    const standard = BILTY_FORM_FIELDS.find((d) => d.key === key)?.label;
+    const name = f.label !== standard ? f.label : (fallback ?? f.label);
+    return f.required ? `${name} (required)` : name;
+  };
+  const sectionLabel = Object.fromEntries(fl.sections.map((s) => [s.key, s.label])) as Record<
+    BiltyFormSection,
+    string
+  >;
+  // A new bilty starts with the company's defaults; edits and copies keep their own values.
+  const start = bilty || template ? {} : fl.defaults;
   // Editing uses the bilty; a copy starts from the template, but never its number, dates or money.
   const src = bilty ?? template;
   const quote = bilty ? quotedFromBilty(bilty) : quoted;
@@ -397,7 +432,11 @@ export function BiltyForm({
 
   const [branchId, setBranchId] = useState(src?.branch.id ?? q?.branchId ?? branches[0]?.id ?? '');
   const [mode, setMode] = useState<TransportMode>(
-    src?.mode ?? q?.mode ?? enabledModes[0]?.mode ?? 'RAIL',
+    src?.mode ??
+      q?.mode ??
+      enabledModes.find((m) => m.mode === start.mode)?.mode ??
+      enabledModes[0]?.mode ??
+      'RAIL',
   );
   const [biltyDate, setBiltyDate] = useState(
     bilty?.biltyDate ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
@@ -473,13 +512,17 @@ export function BiltyForm({
     })) ?? [],
   );
 
-  const [paymentType, setPaymentType] = useState<PaymentType>(src?.paymentType ?? 'TO_PAY');
+  const [paymentType, setPaymentType] = useState<PaymentType>(
+    src?.paymentType ?? start.paymentType ?? 'TO_PAY',
+  );
   const [billTo, setBillTo] = useState<PartyRole>(src?.billTo ?? 'CONSIGNOR');
   const [advance, setAdvance] = useState(
     bilty && bilty.totals.advancePaise > 0 ? paiseToRupeesInput(bilty.totals.advancePaise) : '',
   );
-  const [deliveryType, setDeliveryType] = useState(src?.deliveryType ?? 'STATION');
-  const [riskType, setRiskType] = useState<RiskType>(src?.riskType ?? 'OWNER');
+  const [deliveryType, setDeliveryType] = useState(
+    src?.deliveryType ?? start.deliveryType ?? 'STATION',
+  );
+  const [riskType, setRiskType] = useState<RiskType>(src?.riskType ?? start.riskType ?? 'OWNER');
   const [insuranceCompany, setInsuranceCompany] = useState(src?.insuranceCompany ?? '');
   const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(
     bilty?.insurancePolicyNumber ?? '',
@@ -818,101 +861,98 @@ export function BiltyForm({
     !ewayBillNumber;
   const t = calc.totals;
 
-  return (
-    <form action={action} className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <input type="hidden" name="payload" value={payload} />
-
-      <div className="min-w-0 space-y-6">
-        <FormAlert state={state} />
-
-        <Section title="Route">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Branch" error={allErrors.branchId}>
-              <select
-                value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
-                disabled={editing}
-                className={cls(allErrors.branchId)}
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.code} · {b.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Bilty date" error={allErrors.biltyDate}>
-              <input
-                type="date"
-                value={biltyDate}
-                onChange={(e) => setBiltyDate(e.target.value)}
-                required
-                className={cls(allErrors.biltyDate)}
-              />
-            </Field>
-            <div>
-              <span className="block text-sm font-medium text-slate-700">Mode</span>
-              <div className="mt-1">
-                {editing ? (
-                  <p className="py-2 text-sm font-medium">{TRANSPORT_MODE_LABELS[mode]}</p>
-                ) : (
-                  <Choice
-                    name="Mode"
-                    value={mode}
-                    onChange={setMode}
-                    options={enabledModes.map((m) => ({
-                      value: m.mode,
-                      label: TRANSPORT_MODE_LABELS[m.mode],
-                    }))}
-                  />
-                )}
-              </div>
+  // The company's section order (Settings → Form layout); each block is the same as before.
+  const formSections: Record<BiltyFormSection, React.ReactNode> = {
+    route: (
+      <Section title={sectionLabel.route}>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Branch" error={allErrors.branchId}>
+            <select
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              disabled={editing}
+              className={cls(allErrors.branchId)}
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} · {b.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Bilty date" error={allErrors.biltyDate}>
+            <input
+              type="date"
+              value={biltyDate}
+              onChange={(e) => setBiltyDate(e.target.value)}
+              required
+              className={cls(allErrors.biltyDate)}
+            />
+          </Field>
+          <div>
+            <span className="block text-sm font-medium text-slate-700">Mode</span>
+            <div className="mt-1">
+              {editing ? (
+                <p className="py-2 text-sm font-medium">{TRANSPORT_MODE_LABELS[mode]}</p>
+              ) : (
+                <Choice
+                  name="Mode"
+                  value={mode}
+                  onChange={setMode}
+                  options={enabledModes.map((m) => ({
+                    value: m.mode,
+                    label: TRANSPORT_MODE_LABELS[m.mode],
+                  }))}
+                />
+              )}
             </div>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {mode === 'RAIL' ? (
-              <>
-                <StationCombobox
-                  label="From station"
-                  stations={stationList}
-                  value={originStationId}
-                  onChange={setOriginStationId}
-                  error={allErrors.originStationId}
-                  canAdd={canAddStations}
-                  onAdd={addStation}
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {mode === 'RAIL' ? (
+            <>
+              <StationCombobox
+                label="From station"
+                stations={stationList}
+                value={originStationId}
+                onChange={setOriginStationId}
+                error={allErrors.originStationId}
+                canAdd={canAddStations}
+                onAdd={addStation}
+              />
+              <StationCombobox
+                label="To station"
+                stations={stationList}
+                value={destinationStationId}
+                onChange={setDestinationStationId}
+                error={allErrors.destinationStationId}
+                canAdd={canAddStations}
+                onAdd={addStation}
+              />
+            </>
+          ) : (
+            <>
+              <Field label="From city" error={allErrors.originCity}>
+                <input
+                  value={originCity}
+                  onChange={(e) => setOriginCity(e.target.value)}
+                  required
+                  className={cls(allErrors.originCity)}
                 />
-                <StationCombobox
-                  label="To station"
-                  stations={stationList}
-                  value={destinationStationId}
-                  onChange={setDestinationStationId}
-                  error={allErrors.destinationStationId}
-                  canAdd={canAddStations}
-                  onAdd={addStation}
+              </Field>
+              <Field label="To city" error={allErrors.destinationCity}>
+                <input
+                  value={destinationCity}
+                  onChange={(e) => setDestinationCity(e.target.value)}
+                  required
+                  className={cls(allErrors.destinationCity)}
                 />
-              </>
-            ) : (
-              <>
-                <Field label="From city" error={allErrors.originCity}>
-                  <input
-                    value={originCity}
-                    onChange={(e) => setOriginCity(e.target.value)}
-                    required
-                    className={cls(allErrors.originCity)}
-                  />
-                </Field>
-                <Field label="To city" error={allErrors.destinationCity}>
-                  <input
-                    value={destinationCity}
-                    onChange={(e) => setDestinationCity(e.target.value)}
-                    required
-                    className={cls(allErrors.destinationCity)}
-                  />
-                </Field>
-              </>
-            )}
+              </Field>
+            </>
+          )}
+          {shown('vehicleNumber') ? (
             <Field
-              label={modeSetting?.vehicleLabel ?? 'Vehicle no.'}
+              label={fieldLabel('vehicleNumber', modeSetting?.vehicleLabel ?? 'Vehicle no.')}
               error={allErrors.vehicleNumber}
               hint={mode === 'RAIL' ? 'Can be added later; required at loading.' : undefined}
             >
@@ -922,33 +962,64 @@ export function BiltyForm({
                 className={cls(allErrors.vehicleNumber)}
               />
             </Field>
-          </div>
-        </Section>
-
-        <Section
-          title="Parties"
-          hint="Start typing a name, mobile or GSTIN to pick a saved customer from Masters → Customers, or type new details."
-        >
-          <div className="grid gap-6 md:grid-cols-2">
-            <PartyFields
-              title="Consignor (sender)"
-              prefix="consignor"
-              party={consignor}
-              onChange={setConsignor}
-              parties={parties}
-              errors={allErrors}
-            />
-            <PartyFields
-              title="Consignee (receiver)"
-              prefix="consignee"
-              party={consignee}
-              onChange={setConsignee}
-              parties={parties}
-              errors={allErrors}
-            />
-          </div>
+          ) : null}
+        </div>
+      </Section>
+    ),
+    parties: (
+      <Section
+        title={sectionLabel.parties}
+        hint="Start typing a name, mobile or GSTIN to pick a saved customer from Masters → Customers, or type new details."
+      >
+        <div className="grid gap-6 md:grid-cols-2">
+          <PartyFields
+            title="Consignor (sender)"
+            prefix="consignor"
+            fields={{
+              gstin: {
+                label: fieldLabel('consignorGstin', 'GSTIN'),
+                shown: shown('consignorGstin'),
+              },
+              mobile: {
+                label: fieldLabel('consignorMobile', 'Mobile'),
+                shown: shown('consignorMobile'),
+              },
+              address: {
+                label: fieldLabel('consignorAddress', 'Address'),
+                shown: shown('consignorAddress'),
+              },
+            }}
+            party={consignor}
+            onChange={setConsignor}
+            parties={parties}
+            errors={allErrors}
+          />
+          <PartyFields
+            title="Consignee (receiver)"
+            prefix="consignee"
+            fields={{
+              gstin: {
+                label: fieldLabel('consigneeGstin', 'GSTIN'),
+                shown: shown('consigneeGstin'),
+              },
+              mobile: {
+                label: fieldLabel('consigneeMobile', 'Mobile'),
+                shown: shown('consigneeMobile'),
+              },
+              address: {
+                label: fieldLabel('consigneeAddress', 'Address'),
+                shown: shown('consigneeAddress'),
+              },
+            }}
+            party={consignee}
+            onChange={setConsignee}
+            parties={parties}
+            errors={allErrors}
+          />
+        </div>
+        {shown('deliveryAddress') ? (
           <Field
-            label="Delivery address (if different from consignee)"
+            label={fieldLabel('deliveryAddress')}
             className="mt-4"
             error={allErrors.deliveryAddress}
           >
@@ -959,20 +1030,23 @@ export function BiltyForm({
               className={cls(allErrors.deliveryAddress)}
             />
           </Field>
-        </Section>
-
-        <Section title="Goods">
-          <div className="grid gap-4 sm:grid-cols-4">
-            <Field label="Packages" error={allErrors.packages}>
-              <input
-                inputMode="numeric"
-                value={packages}
-                onChange={(e) => setPackages(e.target.value)}
-                required
-                className={cls(allErrors.packages)}
-              />
-            </Field>
-            <Field label="Packing" error={allErrors.packing}>
+        ) : null}
+      </Section>
+    ),
+    goods: (
+      <Section title={sectionLabel.goods}>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Field label="Packages" error={allErrors.packages}>
+            <input
+              inputMode="numeric"
+              value={packages}
+              onChange={(e) => setPackages(e.target.value)}
+              required
+              className={cls(allErrors.packages)}
+            />
+          </Field>
+          {shown('packing') ? (
+            <Field label={fieldLabel('packing')} error={allErrors.packing}>
               <input
                 value={packing}
                 onChange={(e) => setPacking(e.target.value)}
@@ -980,7 +1054,13 @@ export function BiltyForm({
                 className={cls(allErrors.packing)}
               />
             </Field>
-            <Field label="Said to contain" className="sm:col-span-2" error={allErrors.contents}>
+          ) : null}
+          {shown('contents') ? (
+            <Field
+              label={fieldLabel('contents')}
+              className="sm:col-span-2"
+              error={allErrors.contents}
+            >
               <input
                 value={contents}
                 onChange={(e) => setContents(e.target.value)}
@@ -988,332 +1068,336 @@ export function BiltyForm({
                 className={cls(allErrors.contents)}
               />
             </Field>
-            <Field label="Actual weight (kg)" error={allErrors.actualWeightGrams}>
-              <input
-                inputMode="decimal"
-                value={actualKg}
-                onChange={(e) => onActualKg(e.target.value)}
-                required
-                className={cls(allErrors.actualWeightGrams)}
-              />
-            </Field>
-            <Field
-              label="Chargeable weight (kg)"
-              error={allErrors.chargeableWeightGrams}
-              hint={chargeableTouched ? 'Set by hand' : 'Actual, rounded up to the next kg'}
-            >
-              <input
-                inputMode="decimal"
-                value={chargeableKg}
-                onChange={(e) => {
-                  setChargeableKg(e.target.value);
-                  setChargeableTouched(true);
-                }}
-                className={cls(allErrors.chargeableWeightGrams)}
-              />
-            </Field>
-          </div>
-          <GoodsLines
-            rows={goods}
-            onChange={setGoods}
-            error={allErrors.goods}
-            totalPackages={Number(packages) || 0}
-          />
-        </Section>
-
-        <Section
-          title="Rate and charges"
-          hint="Freight comes from the rate or a fixed amount. Add extra charges (hamali, packing, docket…) only when the work was done; the list is in Settings → Charge types."
-        >
-          <Choice
-            name="Rate basis"
-            value={rateBasis}
-            onChange={setRateBasis}
-            options={[
-              {
-                value: 'PER_KG',
-                label:
-                  quote && useQuote && quote.rateBasis === 'PER_KG'
-                    ? 'Per kg (quoted)'
-                    : mode === 'RAIL'
-                      ? 'Per kg from rate master'
-                      : 'Per kg',
-                hint:
-                  quote && useQuote && quote.rateBasis === 'PER_KG'
-                    ? `Freight = chargeable weight × the rate agreed in ${quote.number}, at least its minimum.`
-                    : mode === 'RAIL'
-                      ? 'Freight = chargeable weight × the rate saved for this route (Masters → Rates), at least its minimum charge.'
-                      : 'Freight = chargeable weight × the rate you type.',
-              },
-              {
-                value: 'FIXED',
-                label: 'Fixed amount',
-                hint: 'Type one freight amount for the whole consignment, e.g. ₹4,000 FIX. Weight is still recorded.',
-              },
-            ]}
-          />
-          {quote && useQuote && !quoteApplies ? (
-            <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              The mode, route or rate basis is not the one quoted in {quote.number}, so its rate is
-              not used. Put them back to use the agreed rate.
-            </p>
           ) : null}
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {quoteApplies && quote ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-50 p-3 text-sm sm:col-span-3">
+          <Field label="Actual weight (kg)" error={allErrors.actualWeightGrams}>
+            <input
+              inputMode="decimal"
+              value={actualKg}
+              onChange={(e) => onActualKg(e.target.value)}
+              required
+              className={cls(allErrors.actualWeightGrams)}
+            />
+          </Field>
+          <Field
+            label="Chargeable weight (kg)"
+            error={allErrors.chargeableWeightGrams}
+            hint={chargeableTouched ? 'Set by hand' : 'Actual, rounded up to the next kg'}
+          >
+            <input
+              inputMode="decimal"
+              value={chargeableKg}
+              onChange={(e) => {
+                setChargeableKg(e.target.value);
+                setChargeableTouched(true);
+              }}
+              className={cls(allErrors.chargeableWeightGrams)}
+            />
+          </Field>
+        </div>
+        <GoodsLines
+          rows={goods}
+          onChange={setGoods}
+          error={allErrors.goods}
+          totalPackages={Number(packages) || 0}
+        />
+      </Section>
+    ),
+    rate: (
+      <Section
+        title={sectionLabel.rate}
+        hint="Freight comes from the rate or a fixed amount. Add extra charges (hamali, packing, docket…) only when the work was done; the list is in Settings → Charge types."
+      >
+        <Choice
+          name="Rate basis"
+          value={rateBasis}
+          onChange={setRateBasis}
+          options={[
+            {
+              value: 'PER_KG',
+              label:
+                quote && useQuote && quote.rateBasis === 'PER_KG'
+                  ? 'Per kg (quoted)'
+                  : mode === 'RAIL'
+                    ? 'Per kg from rate master'
+                    : 'Per kg',
+              hint:
+                quote && useQuote && quote.rateBasis === 'PER_KG'
+                  ? `Freight = chargeable weight × the rate agreed in ${quote.number}, at least its minimum.`
+                  : mode === 'RAIL'
+                    ? 'Freight = chargeable weight × the rate saved for this route (Masters → Rates), at least its minimum charge.'
+                    : 'Freight = chargeable weight × the rate you type.',
+            },
+            {
+              value: 'FIXED',
+              label: 'Fixed amount',
+              hint: 'Type one freight amount for the whole consignment, e.g. ₹4,000 FIX. Weight is still recorded.',
+            },
+          ]}
+        />
+        {quote && useQuote && !quoteApplies ? (
+          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            The mode, route or rate basis is not the one quoted in {quote.number}, so its rate is
+            not used. Put them back to use the agreed rate.
+          </p>
+        ) : null}
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {quoteApplies && quote ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-50 p-3 text-sm sm:col-span-3">
+              <span>
+                Agreed in quotation <strong>{quote.number}</strong>:{' '}
+                <strong>
+                  {rateBasis === 'FIXED'
+                    ? `${formatInr(quote.fixedAmountPaise ?? 0)} fixed`
+                    : `${formatInr(quote.ratePerKgPaise ?? 0)} / kg`}
+                </strong>
+                {rateBasis === 'PER_KG' && quote.minChargePaise != null
+                  ? `, minimum ${formatInr(quote.minChargePaise)}`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setUseQuote(false)}
+                title="Price this bilty normally instead: the rate master for rail, or the rate you type"
+                className="text-sm font-medium text-brand-700 underline"
+              >
+                Don’t use the quotation
+              </button>
+            </div>
+          ) : rateBasis === 'FIXED' ? (
+            <Field label="Fixed amount (₹)" error={allErrors.fixedAmountPaise}>
+              <input
+                inputMode="decimal"
+                value={fixedAmount}
+                onChange={(e) => setFixedAmount(e.target.value)}
+                required
+                className={cls(allErrors.fixedAmountPaise)}
+              />
+            </Field>
+          ) : mode === 'RAIL' ? (
+            <div className="sm:col-span-3 rounded-lg bg-slate-50 p-3 text-sm">
+              {!originStationId || !destinationStationId ? (
+                <span className="text-slate-500">Choose From and To to load the rate.</span>
+              ) : loadingRate || masterRate === undefined ? (
+                <span className="text-slate-500">Loading rate…</span>
+              ) : masterRate ? (
                 <span>
-                  Agreed in quotation <strong>{quote.number}</strong>:{' '}
-                  <strong>
-                    {rateBasis === 'FIXED'
-                      ? `${formatInr(quote.fixedAmountPaise ?? 0)} fixed`
-                      : `${formatInr(quote.ratePerKgPaise ?? 0)} / kg`}
-                  </strong>
-                  {rateBasis === 'PER_KG' && quote.minChargePaise != null
-                    ? `, minimum ${formatInr(quote.minChargePaise)}`
+                  Rate master: <strong>{formatInr(masterRate.ratePerKgPaise)} / kg</strong>
+                  {masterRate.minChargePaise != null
+                    ? `, minimum ${formatInr(masterRate.minChargePaise)}`
                     : ''}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setUseQuote(false)}
-                  title="Price this bilty normally instead: the rate master for rail, or the rate you type"
-                  className="text-sm font-medium text-brand-700 underline"
-                >
-                  Don’t use the quotation
-                </button>
-              </div>
-            ) : rateBasis === 'FIXED' ? (
-              <Field label="Fixed amount (₹)" error={allErrors.fixedAmountPaise}>
-                <input
-                  inputMode="decimal"
-                  value={fixedAmount}
-                  onChange={(e) => setFixedAmount(e.target.value)}
-                  required
-                  className={cls(allErrors.fixedAmountPaise)}
-                />
-              </Field>
-            ) : mode === 'RAIL' ? (
-              <div className="sm:col-span-3 rounded-lg bg-slate-50 p-3 text-sm">
-                {!originStationId || !destinationStationId ? (
-                  <span className="text-slate-500">Choose From and To to load the rate.</span>
-                ) : loadingRate || masterRate === undefined ? (
-                  <span className="text-slate-500">Loading rate…</span>
-                ) : masterRate ? (
-                  <span>
-                    Rate master: <strong>{formatInr(masterRate.ratePerKgPaise)} / kg</strong>
-                    {masterRate.minChargePaise != null
-                      ? `, minimum ${formatInr(masterRate.minChargePaise)}`
-                      : ''}
-                  </span>
-                ) : (
-                  <span className="text-amber-800">
-                    No rate in the rate master for this route. Use a fixed amount, or{' '}
-                    <Link href="/admin/rates/new" className="font-medium underline" target="_blank">
-                      add the rate
-                    </Link>
-                    .
-                  </span>
-                )}
-              </div>
-            ) : (
-              <Field label="Rate per kg (₹)" error={allErrors.ratePerKgPaise}>
-                <input
-                  inputMode="decimal"
-                  value={manualRate}
-                  onChange={(e) => setManualRate(e.target.value)}
-                  required
-                  className={cls(allErrors.ratePerKgPaise)}
-                />
-              </Field>
-            )}
-          </div>
+              ) : (
+                <span className="text-amber-800">
+                  No rate in the rate master for this route. Use a fixed amount, or{' '}
+                  <Link href="/admin/rates/new" className="font-medium underline" target="_blank">
+                    add the rate
+                  </Link>
+                  .
+                </span>
+              )}
+            </div>
+          ) : (
+            <Field label="Rate per kg (₹)" error={allErrors.ratePerKgPaise}>
+              <input
+                inputMode="decimal"
+                value={manualRate}
+                onChange={(e) => setManualRate(e.target.value)}
+                required
+                className={cls(allErrors.ratePerKgPaise)}
+              />
+            </Field>
+          )}
+        </div>
 
-          <div className="mt-5">
-            <p className="text-sm font-medium text-slate-700">Extra charges</p>
-            {chargeProblem ? <p className="mt-1 text-sm text-red-700">{chargeProblem}</p> : null}
-            {charges.length === 0 ? (
-              <p className="mt-1 text-sm text-slate-500">None. Add only the charges that apply.</p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                {charges.map((c, i) => {
-                  const rule = chargeTypes.find((t) => t.id === c.chargeTypeId);
-                  const locked = c.calculated && rule ? !rule.allowOverride : false;
-                  const automatic = c.calculated && Boolean(rule?.autoApply);
-                  return (
-                    <div
-                      key={c.key}
-                      className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-start"
-                    >
+        <div className="mt-5">
+          <p className="text-sm font-medium text-slate-700">Extra charges</p>
+          {chargeProblem ? <p className="mt-1 text-sm text-red-700">{chargeProblem}</p> : null}
+          {charges.length === 0 ? (
+            <p className="mt-1 text-sm text-slate-500">None. Add only the charges that apply.</p>
+          ) : (
+            <div className="mt-2 space-y-2">
+              {charges.map((c, i) => {
+                const rule = chargeTypes.find((t) => t.id === c.chargeTypeId);
+                const locked = c.calculated && rule ? !rule.allowOverride : false;
+                const automatic = c.calculated && Boolean(rule?.autoApply);
+                return (
+                  <div
+                    key={c.key}
+                    className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-start"
+                  >
+                    <input
+                      value={c.name}
+                      readOnly={Boolean(c.chargeTypeId)}
+                      onChange={(e) =>
+                        setCharges(
+                          charges.map((x) =>
+                            x.key === c.key ? { ...x, name: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      aria-label="Charge"
+                      className={`${cls()} mt-0 ${c.chargeTypeId ? 'bg-slate-50' : ''}`}
+                    />
+                    <div>
                       <input
-                        value={c.name}
-                        readOnly={Boolean(c.chargeTypeId)}
+                        value={c.amount}
+                        inputMode="decimal"
+                        placeholder="₹"
+                        readOnly={locked}
+                        title={
+                          c.calculated
+                            ? `Worked out${rule?.formula ? `: ${rule.formula}` : ''}${locked ? ' (fixed by the charge type)' : '. You can change it.'}`
+                            : undefined
+                        }
                         onChange={(e) =>
                           setCharges(
                             charges.map((x) =>
-                              x.key === c.key ? { ...x, name: e.target.value } : x,
+                              x.key === c.key
+                                ? { ...x, amount: e.target.value, overridden: x.calculated }
+                                : x,
                             ),
                           )
                         }
-                        aria-label="Charge"
-                        className={`${cls()} mt-0 ${c.chargeTypeId ? 'bg-slate-50' : ''}`}
+                        aria-label={`${c.name} amount in rupees`}
+                        className={`${cls(allErrors[`charges.${i}.amountPaise`])} mt-0 ${locked ? 'bg-slate-50' : ''}`}
                       />
-                      <div>
-                        <input
-                          value={c.amount}
-                          inputMode="decimal"
-                          placeholder="₹"
-                          readOnly={locked}
-                          title={
-                            c.calculated
-                              ? `Worked out${rule?.formula ? `: ${rule.formula}` : ''}${locked ? ' (fixed by the charge type)' : '. You can change it.'}`
-                              : undefined
-                          }
-                          onChange={(e) =>
-                            setCharges(
-                              charges.map((x) =>
-                                x.key === c.key
-                                  ? { ...x, amount: e.target.value, overridden: x.calculated }
-                                  : x,
-                              ),
-                            )
-                          }
-                          aria-label={`${c.name} amount in rupees`}
-                          className={`${cls(allErrors[`charges.${i}.amountPaise`])} mt-0 ${locked ? 'bg-slate-50' : ''}`}
-                        />
-                        {c.calculated ? (
-                          <span className="mt-0.5 block text-[11px] text-brand-700">
-                            {c.overridden ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCharges(
-                                    charges.map((x) =>
-                                      x.key === c.key ? { ...x, overridden: false } : x,
-                                    ),
-                                  )
-                                }
-                                className="underline"
-                              >
-                                Use worked-out amount
-                              </button>
-                            ) : (
-                              <>worked out{automatic ? ', added by itself' : ''}</>
-                            )}
-                          </span>
-                        ) : null}
-                        {allErrors[`charges.${i}.amountPaise`] ? (
-                          <span className="text-xs text-red-600">
-                            {allErrors[`charges.${i}.amountPaise`]}
-                          </span>
-                        ) : null}
-                      </div>
-                      <input
-                        value={c.note}
-                        placeholder="Note (optional)"
-                        onChange={(e) =>
-                          setCharges(
-                            charges.map((x) =>
-                              x.key === c.key ? { ...x, note: e.target.value } : x,
-                            ),
-                          )
-                        }
-                        aria-label={`${c.name} note`}
-                        className={`${cls()} mt-0`}
-                      />
-                      {automatic ? (
-                        <span
-                          className="px-2 py-2 text-xs text-slate-500"
-                          title="Added by its charge type's rule; it drops off by itself when the rule no longer applies"
-                        >
-                          Automatic
+                      {c.calculated ? (
+                        <span className="mt-0.5 block text-[11px] text-brand-700">
+                          {c.overridden ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCharges(
+                                  charges.map((x) =>
+                                    x.key === c.key ? { ...x, overridden: false } : x,
+                                  ),
+                                )
+                              }
+                              className="underline"
+                            >
+                              Use worked-out amount
+                            </button>
+                          ) : (
+                            <>worked out{automatic ? ', added by itself' : ''}</>
+                          )}
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}
-                          className={buttonClass('secondary')}
-                          aria-label={`Remove ${c.name}`}
-                        >
-                          Remove
-                        </button>
-                      )}
+                      ) : null}
+                      {allErrors[`charges.${i}.amountPaise`] ? (
+                        <span className="text-xs text-red-600">
+                          {allErrors[`charges.${i}.amountPaise`]}
+                        </span>
+                      ) : null}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-            <select
-              value=""
-              onChange={(e) => {
-                const type = activeChargeTypes.find((ct) => ct.id === e.target.value);
-                if (!type) return;
-                setCharges([
-                  ...charges,
-                  {
-                    key: `${type.id}-${Date.now()}`,
-                    chargeTypeId: type.id,
-                    name: type.name,
-                    amount: rupeesInput(type.defaultAmountPaise),
-                    note: '',
-                    overridden: false,
-                    calculated: Boolean(type.formula || type.autoApply),
-                  },
-                ]);
-              }}
-              aria-label="Add a charge"
-              className="mt-3 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm text-slate-700"
-            >
-              <option value="">+ Add a charge…</option>
-              {activeChargeTypes.map((ct) => (
-                <option key={ct.id} value={ct.id}>
-                  {ct.name}
-                  {ct.defaultAmountPaise ? ` (${formatInr(ct.defaultAmountPaise)})` : ''}
-                </option>
-              ))}
-            </select>
-            <DemurrageCalculator
-              onAdd={({ amount, note }) =>
-                setCharges([
-                  ...charges,
-                  {
-                    key: `dem-${Date.now()}`,
-                    chargeTypeId: null,
-                    name: 'Demurrage',
-                    amount,
-                    note,
-                    overridden: false,
-                    calculated: false,
-                  },
-                ])
-              }
-            />
-          </div>
-        </Section>
-
-        <Section title="Payment">
-          <Choice
-            name="Payment type"
-            value={paymentType}
-            onChange={setPaymentType}
-            options={PAYMENT_TYPES.map((p) => ({
-              value: p,
-              label: PAYMENT_TYPE_LABELS[p],
-              hint: PAYMENT_HINTS[p],
-            }))}
+                    <input
+                      value={c.note}
+                      placeholder="Note (optional)"
+                      onChange={(e) =>
+                        setCharges(
+                          charges.map((x) =>
+                            x.key === c.key ? { ...x, note: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      aria-label={`${c.name} note`}
+                      className={`${cls()} mt-0`}
+                    />
+                    {automatic ? (
+                      <span
+                        className="px-2 py-2 text-xs text-slate-500"
+                        title="Added by its charge type's rule; it drops off by itself when the rule no longer applies"
+                      >
+                        Automatic
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setCharges(charges.filter((x) => x.key !== c.key))}
+                        className={buttonClass('secondary')}
+                        aria-label={`Remove ${c.name}`}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <select
+            value=""
+            onChange={(e) => {
+              const type = activeChargeTypes.find((ct) => ct.id === e.target.value);
+              if (!type) return;
+              setCharges([
+                ...charges,
+                {
+                  key: `${type.id}-${Date.now()}`,
+                  chargeTypeId: type.id,
+                  name: type.name,
+                  amount: rupeesInput(type.defaultAmountPaise),
+                  note: '',
+                  overridden: false,
+                  calculated: Boolean(type.formula || type.autoApply),
+                },
+              ]);
+            }}
+            aria-label="Add a charge"
+            className="mt-3 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm text-slate-700"
+          >
+            <option value="">+ Add a charge…</option>
+            {activeChargeTypes.map((ct) => (
+              <option key={ct.id} value={ct.id}>
+                {ct.name}
+                {ct.defaultAmountPaise ? ` (${formatInr(ct.defaultAmountPaise)})` : ''}
+              </option>
+            ))}
+          </select>
+          <DemurrageCalculator
+            onAdd={({ amount, note }) =>
+              setCharges([
+                ...charges,
+                {
+                  key: `dem-${Date.now()}`,
+                  chargeTypeId: null,
+                  name: 'Demurrage',
+                  amount,
+                  note,
+                  overridden: false,
+                  calculated: false,
+                },
+              ])
+            }
           />
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {paymentType === 'TBB' ? (
-              <Field label="Bill to (credit customer)" error={allErrors.billTo}>
-                <select
-                  value={billTo}
-                  onChange={(e) => setBillTo(e.target.value as PartyRole)}
-                  className={cls(allErrors.billTo)}
-                >
-                  <option value="CONSIGNOR">Consignor</option>
-                  <option value="CONSIGNEE">Consignee</option>
-                </select>
-              </Field>
-            ) : null}
-            <Field label="Advance received (₹)" error={allErrors.advancePaise}>
+        </div>
+      </Section>
+    ),
+    payment: (
+      <Section title={sectionLabel.payment}>
+        <Choice
+          name="Payment type"
+          value={paymentType}
+          onChange={setPaymentType}
+          options={PAYMENT_TYPES.map((p) => ({
+            value: p,
+            label: PAYMENT_TYPE_LABELS[p],
+            hint: PAYMENT_HINTS[p],
+          }))}
+        />
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {paymentType === 'TBB' ? (
+            <Field label="Bill to (credit customer)" error={allErrors.billTo}>
+              <select
+                value={billTo}
+                onChange={(e) => setBillTo(e.target.value as PartyRole)}
+                className={cls(allErrors.billTo)}
+              >
+                <option value="CONSIGNOR">Consignor</option>
+                <option value="CONSIGNEE">Consignee</option>
+              </select>
+            </Field>
+          ) : null}
+          {shown('advance') ? (
+            <Field label={fieldLabel('advance')} error={allErrors.advancePaise}>
               <input
                 inputMode="decimal"
                 value={advance}
@@ -1321,27 +1405,32 @@ export function BiltyForm({
                 className={cls(allErrors.advancePaise)}
               />
             </Field>
-          </div>
-          <p className="mt-3 text-sm text-slate-500">
-            Billed to the{' '}
-            <strong>{calc.billedRole === 'CONSIGNOR' ? 'consignor' : 'consignee'}</strong>
-            {calc.billed.name ? ` (${calc.billed.name})` : ''}.
-          </p>
-        </Section>
-
-        <Section
-          title="Documents"
-          hint="The customer's invoice and e-way bill. Railivo warns when the goods value is at or above the e-way bill limit and no e-way bill number is entered."
-        >
-          <div className="grid gap-4 sm:grid-cols-4">
-            <Field label="Invoice no." error={allErrors.invoiceNumber}>
+          ) : null}
+        </div>
+        <p className="mt-3 text-sm text-slate-500">
+          Billed to the{' '}
+          <strong>{calc.billedRole === 'CONSIGNOR' ? 'consignor' : 'consignee'}</strong>
+          {calc.billed.name ? ` (${calc.billed.name})` : ''}.
+        </p>
+      </Section>
+    ),
+    documents: (
+      <Section
+        title={sectionLabel.documents}
+        hint="The customer's invoice and e-way bill. Railivo warns when the goods value is at or above the e-way bill limit and no e-way bill number is entered."
+      >
+        <div className="grid gap-4 sm:grid-cols-4">
+          {shown('invoiceNumber') ? (
+            <Field label={fieldLabel('invoiceNumber')} error={allErrors.invoiceNumber}>
               <input
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
                 className={cls(allErrors.invoiceNumber)}
               />
             </Field>
-            <Field label="Invoice date" error={allErrors.invoiceDate}>
+          ) : null}
+          {shown('invoiceDate') ? (
+            <Field label={fieldLabel('invoiceDate')} error={allErrors.invoiceDate}>
               <input
                 type="date"
                 value={invoiceDate}
@@ -1349,7 +1438,9 @@ export function BiltyForm({
                 className={cls(allErrors.invoiceDate)}
               />
             </Field>
-            <Field label="Declared value (₹)" error={allErrors.declaredValuePaise}>
+          ) : null}
+          {shown('declaredValue') ? (
+            <Field label={fieldLabel('declaredValue')} error={allErrors.declaredValuePaise}>
               <input
                 inputMode="decimal"
                 value={declaredValue}
@@ -1357,7 +1448,9 @@ export function BiltyForm({
                 className={cls(allErrors.declaredValuePaise)}
               />
             </Field>
-            <Field label="E-way bill no." error={allErrors.ewayBillNumber}>
+          ) : null}
+          {shown('ewayBillNumber') ? (
+            <Field label={fieldLabel('ewayBillNumber')} error={allErrors.ewayBillNumber}>
               <input
                 inputMode="numeric"
                 value={ewayBillNumber}
@@ -1365,93 +1458,96 @@ export function BiltyForm({
                 className={cls(allErrors.ewayBillNumber)}
               />
             </Field>
-          </div>
-          {ewayNeeded ? (
-            <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Declared value is {formatInr(ewayThresholdPaise)} or more: an e-way bill is usually
-              needed.
-            </p>
           ) : null}
-        </Section>
-
-        <Section title="Delivery and risk">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <span className="block text-sm font-medium text-slate-700">Delivery</span>
-              <div className="mt-1">
-                <Choice
-                  name="Delivery type"
-                  value={deliveryType}
-                  onChange={setDeliveryType}
-                  options={DELIVERY_TYPES.map((d) => ({
-                    value: d,
-                    label: DELIVERY_TYPE_LABELS[d],
-                    hint:
-                      d === 'DOOR'
-                        ? "Delivered to the consignee's address (add a door delivery charge if it applies)."
-                        : 'The consignee collects it from the destination parcel office.',
-                  }))}
-                />
-              </div>
-            </div>
-            <div>
-              <span className="block text-sm font-medium text-slate-700">Risk</span>
-              <div className="mt-1">
-                <Choice
-                  name="Risk"
-                  value={riskType}
-                  onChange={setRiskType}
-                  options={[
-                    {
-                      value: 'OWNER',
-                      label: "Owner's risk",
-                      hint: 'Not insured: the customer accepts the risk. Printed on the bilty.',
-                    },
-                    {
-                      value: 'INSURED',
-                      label: 'Insured',
-                      hint: "Enter the customer's insurance company, policy and amount; they print on the bilty.",
-                    },
-                  ]}
-                />
-              </div>
+        </div>
+        {ewayNeeded ? (
+          <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Declared value is {formatInr(ewayThresholdPaise)} or more: an e-way bill is usually
+            needed.
+          </p>
+        ) : null}
+      </Section>
+    ),
+    delivery: (
+      <Section title={sectionLabel.delivery}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <span className="block text-sm font-medium text-slate-700">Delivery</span>
+            <div className="mt-1">
+              <Choice
+                name="Delivery type"
+                value={deliveryType}
+                onChange={setDeliveryType}
+                options={DELIVERY_TYPES.map((d) => ({
+                  value: d,
+                  label: DELIVERY_TYPE_LABELS[d],
+                  hint:
+                    d === 'DOOR'
+                      ? "Delivered to the consignee's address (add a door delivery charge if it applies)."
+                      : 'The consignee collects it from the destination parcel office.',
+                }))}
+              />
             </div>
           </div>
-          {riskType === 'INSURED' ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-4">
-              <Field label="Insurance company" error={allErrors.insuranceCompany}>
-                <input
-                  value={insuranceCompany}
-                  onChange={(e) => setInsuranceCompany(e.target.value)}
-                  className={cls(allErrors.insuranceCompany)}
-                />
-              </Field>
-              <Field label="Policy no." error={allErrors.insurancePolicyNumber}>
-                <input
-                  value={insurancePolicyNumber}
-                  onChange={(e) => setInsurancePolicyNumber(e.target.value)}
-                  className={cls(allErrors.insurancePolicyNumber)}
-                />
-              </Field>
-              <Field label="Policy date" error={allErrors.insurancePolicyDate}>
-                <input
-                  type="date"
-                  value={insurancePolicyDate}
-                  onChange={(e) => setInsurancePolicyDate(e.target.value)}
-                  className={cls(allErrors.insurancePolicyDate)}
-                />
-              </Field>
-              <Field label="Insured amount (₹)" error={allErrors.insuredAmountPaise}>
-                <input
-                  inputMode="decimal"
-                  value={insuredAmount}
-                  onChange={(e) => setInsuredAmount(e.target.value)}
-                  className={cls(allErrors.insuredAmountPaise)}
-                />
-              </Field>
+          <div>
+            <span className="block text-sm font-medium text-slate-700">Risk</span>
+            <div className="mt-1">
+              <Choice
+                name="Risk"
+                value={riskType}
+                onChange={setRiskType}
+                options={[
+                  {
+                    value: 'OWNER',
+                    label: "Owner's risk",
+                    hint: 'Not insured: the customer accepts the risk. Printed on the bilty.',
+                  },
+                  {
+                    value: 'INSURED',
+                    label: 'Insured',
+                    hint: "Enter the customer's insurance company, policy and amount; they print on the bilty.",
+                  },
+                ]}
+              />
             </div>
-          ) : null}
-          <Field label="Remarks" className="mt-4" error={allErrors.remarks}>
+          </div>
+        </div>
+        {riskType === 'INSURED' ? (
+          <div className="mt-4 grid gap-4 sm:grid-cols-4">
+            <Field label="Insurance company" error={allErrors.insuranceCompany}>
+              <input
+                value={insuranceCompany}
+                onChange={(e) => setInsuranceCompany(e.target.value)}
+                className={cls(allErrors.insuranceCompany)}
+              />
+            </Field>
+            <Field label="Policy no." error={allErrors.insurancePolicyNumber}>
+              <input
+                value={insurancePolicyNumber}
+                onChange={(e) => setInsurancePolicyNumber(e.target.value)}
+                className={cls(allErrors.insurancePolicyNumber)}
+              />
+            </Field>
+            <Field label="Policy date" error={allErrors.insurancePolicyDate}>
+              <input
+                type="date"
+                value={insurancePolicyDate}
+                onChange={(e) => setInsurancePolicyDate(e.target.value)}
+                className={cls(allErrors.insurancePolicyDate)}
+              />
+            </Field>
+            <Field label="Insured amount (₹)" error={allErrors.insuredAmountPaise}>
+              <input
+                inputMode="decimal"
+                value={insuredAmount}
+                onChange={(e) => setInsuredAmount(e.target.value)}
+                className={cls(allErrors.insuredAmountPaise)}
+              />
+            </Field>
+          </div>
+        ) : null}
+        {shown('remarks') ? (
+          <Field label={fieldLabel('remarks')} className="mt-4" error={allErrors.remarks}>
             <textarea
               rows={2}
               value={remarks}
@@ -1459,34 +1555,52 @@ export function BiltyForm({
               className={cls(allErrors.remarks)}
             />
           </Field>
-          <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={hideAmounts}
-              onChange={(e) => setHideAmounts(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300"
-            />
-            <span>
-              Print without amounts
-              <span className="block text-xs text-slate-500">
-                Every copy shows “As agreed” instead of freight, charges and totals. Settings →
-                Company can hide amounts on chosen copies for all bilties.
-              </span>
-            </span>
-          </label>
-        </Section>
-
-        {customFieldDefs.length ? (
-          <Card className="p-5">
-            <CustomFieldsInput
-              defs={customFieldDefs}
-              values={bilty?.customFields}
-              scope={customScope}
-              errors={allErrors}
-              onChange={setCustomValues}
-            />
-          </Card>
         ) : null}
+        <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={hideAmounts}
+            onChange={(e) => setHideAmounts(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300"
+          />
+          <span>
+            Print without amounts
+            <span className="block text-xs text-slate-500">
+              Every copy shows “As agreed” instead of freight, charges and totals. Settings →
+              Company can hide amounts on chosen copies for all bilties.
+            </span>
+          </span>
+        </label>
+      </Section>
+    ),
+    custom: customFieldDefs.length ? (
+      <Card className="p-5">
+        {sectionLabel.custom !== 'Your own fields' ? (
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            {sectionLabel.custom}
+          </h2>
+        ) : null}
+        <CustomFieldsInput
+          defs={customFieldDefs}
+          values={bilty?.customFields}
+          scope={customScope}
+          errors={allErrors}
+          onChange={setCustomValues}
+        />
+      </Card>
+    ) : null,
+  };
+
+  return (
+    <form action={action} className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <input type="hidden" name="payload" value={payload} />
+
+      <div className="min-w-0 space-y-6">
+        <FormAlert state={state} />
+
+        {fl.sections.map((s) => (
+          <Fragment key={s.key}>{formSections[s.key]}</Fragment>
+        ))}
       </div>
 
       {/* Live summary */}
