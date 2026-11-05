@@ -55,6 +55,8 @@ export function errorState(error: unknown): FormState {
       return { error: 'Please correct the highlighted fields.', fieldErrors };
     }
     if (error.status === 403) return { error: "You don't have permission to do this." };
+    if (error.status === 429)
+      return { error: 'Too many tries. Please wait a minute and try again.' };
     if (error.status === 404 || error.status === 409 || error.status === 400) {
       return { error: error.message };
     }
