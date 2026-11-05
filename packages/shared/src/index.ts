@@ -16,6 +16,7 @@ export * from './loads';
 export * from './masters';
 export * from './money';
 export * from './notes';
+export * from './notifications';
 export * from './numbering';
 export * from './permissions';
 export * from './photos';

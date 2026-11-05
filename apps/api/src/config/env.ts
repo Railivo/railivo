@@ -33,6 +33,13 @@ const envSchema = z
     S3_BUCKET: optional(z.string()),
     S3_ACCESS_KEY_ID: optional(z.string()),
     S3_SECRET_ACCESS_KEY: optional(z.string()),
+    /**
+     * How customer messages leave Railivo (docs/PLAN.md 5.9): `none` records them as not sent
+     * until a WhatsApp/SMS provider is connected; `log` prints them, for development.
+     */
+    NOTIFY_DRIVER: z.enum(['none', 'log']).default('none'),
+    /** The public website, for tracking links in messages, e.g. https://railivo.com. */
+    PUBLIC_WEB_URL: optional(z.url()),
   })
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER === 's3') {

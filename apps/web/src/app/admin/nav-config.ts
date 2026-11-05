@@ -23,6 +23,7 @@ import {
   ListChecks,
   type LucideIcon,
   MapPin,
+  MessageSquare,
   PackageCheck,
   Percent,
   PieChart,
@@ -368,6 +369,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Design what is printed on marking stickers: your text, destination, agent, package counts',
         href: '/admin/settings/stickers',
         icon: Sticker,
+        need: [['settings', 'VIEW']],
+      },
+      {
+        label: 'Notifications',
+        hint: 'WhatsApp and SMS messages to consignors and consignees at each step: on or off, who gets which, and the wording',
+        href: '/admin/settings/notifications',
+        icon: MessageSquare,
         need: [['settings', 'VIEW']],
       },
       {

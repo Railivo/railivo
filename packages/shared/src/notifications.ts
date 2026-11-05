@@ -1,0 +1,245 @@
+import { z } from 'zod';
+import type { ShipmentStatus } from './statuses';
+
+/**
+ * Customer notifications (docs/PLAN.md 5.9, milestone 4). The consignor and consignee hear about
+ * each step of their bilty by WhatsApp, falling back to SMS. Each company switches messages on,
+ * chooses which steps go to whom, and edits the wording in English and Hindi. Every message and
+ * what happened to it is kept on the bilty.
+ */
+
+export const NOTIFICATION_EVENTS = [
+  'BILTY_CREATED',
+  'LOADED',
+  'ARRIVED',
+  'READY_FOR_COLLECTION',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+export const NOTIFICATION_EVENT_LABELS: Record<NotificationEvent, string> = {
+  BILTY_CREATED: 'Bilty booked',
+  LOADED: 'Loaded on the train',
+  ARRIVED: 'Arrived at destination',
+  READY_FOR_COLLECTION: 'Ready for collection',
+  OUT_FOR_DELIVERY: 'Out for delivery',
+  DELIVERED: 'Delivered',
+};
+
+/** The status a bilty moves into that sends each message (booking is sent on creation). */
+export const NOTIFICATION_EVENT_FOR_STATUS: Partial<Record<ShipmentStatus, NotificationEvent>> = {
+  HANDED_TO_RAIL: 'LOADED',
+  ARRIVED_AT_DESTINATION: 'ARRIVED',
+  READY_FOR_COLLECTION: 'READY_FOR_COLLECTION',
+  OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+  DELIVERED: 'DELIVERED',
+};
+
+export const NOTIFICATION_RECIPIENTS = ['CONSIGNOR', 'CONSIGNEE'] as const;
+export type NotificationRecipient = (typeof NOTIFICATION_RECIPIENTS)[number];
+export const NOTIFICATION_RECIPIENT_LABELS: Record<NotificationRecipient, string> = {
+  CONSIGNOR: 'Consignor (sender)',
+  CONSIGNEE: 'Consignee (receiver)',
+};
+
+export const NOTIFICATION_LANGUAGES = ['en', 'hi'] as const;
+export type NotificationLanguage = (typeof NOTIFICATION_LANGUAGES)[number];
+export const NOTIFICATION_LANGUAGE_LABELS: Record<NotificationLanguage, string> = {
+  en: 'English',
+  hi: 'हिन्दी (Hindi)',
+};
+
+export const NOTIFICATION_CHANNELS = ['WHATSAPP', 'SMS', 'VOICE'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> = {
+  WHATSAPP: 'WhatsApp',
+  SMS: 'SMS',
+  VOICE: 'Voice call',
+};
+
+export const MESSAGE_STATUSES = ['QUEUED', 'SENDING', 'SENT', 'FAILED', 'NOT_SENT'] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = {
+  QUEUED: 'Waiting to send',
+  SENDING: 'Sending',
+  SENT: 'Sent',
+  FAILED: 'Failed',
+  NOT_SENT: 'Not sent',
+};
+
+/** What a message can say, filled in from the bilty when it is sent. */
+export const NOTIFICATION_PLACEHOLDERS = [
+  { name: 'company', label: 'Your company name' },
+  { name: 'number', label: 'Bilty number' },
+  { name: 'from', label: 'From city' },
+  { name: 'to', label: 'To city' },
+  { name: 'packages', label: 'Number of packages' },
+  { name: 'train', label: 'Train number (from the load)' },
+  { name: 'consignor', label: 'Consignor name' },
+  { name: 'consignee', label: 'Consignee name' },
+  { name: 'track_link', label: 'Link to track the parcel (when your website address is set)' },
+] as const;
+export type NotificationPlaceholder = (typeof NOTIFICATION_PLACEHOLDERS)[number]['name'];
+const PLACEHOLDER_NAMES: string[] = NOTIFICATION_PLACEHOLDERS.map((p) => p.name);
+
+export const DEFAULT_NOTIFICATION_TEMPLATES: Record<
+  NotificationEvent,
+  Record<NotificationLanguage, string>
+> = {
+  BILTY_CREATED: {
+    en: '{company}: Bilty {number} booked from {from} to {to}, {packages} packages.',
+    hi: '{company}: बिल्टी {number} {from} से {to} के लिए बुक हो गई है, {packages} पैकेज।',
+  },
+  LOADED: {
+    en: '{company}: The parcels of bilty {number} are loaded on train {train} to {to}.',
+    hi: '{company}: बिल्टी {number} के पार्सल ट्रेन {train} में {to} के लिए लोड हो गए हैं।',
+  },
+  ARRIVED: {
+    en: '{company}: Bilty {number} has arrived at {to}.',
+    hi: '{company}: बिल्टी {number} {to} पहुँच गई है।',
+  },
+  READY_FOR_COLLECTION: {
+    en: '{company}: Bilty {number} is ready for collection at {to}. Please show this message.',
+    hi: '{company}: बिल्टी {number} {to} पर लेने के लिए तैयार है। कृपया यह संदेश दिखाएँ।',
+  },
+  OUT_FOR_DELIVERY: {
+    en: '{company}: Bilty {number} is out for delivery.',
+    hi: '{company}: बिल्टी {number} डिलीवरी के लिए निकल गई है।',
+  },
+  DELIVERED: {
+    en: '{company}: Bilty {number} has been delivered. Thank you.',
+    hi: '{company}: बिल्टी {number} डिलीवर हो गई है। धन्यवाद।',
+  },
+};
+
+/** Who hears about each step until the company changes it. */
+export const DEFAULT_NOTIFICATION_EVENTS: Record<
+  NotificationEvent,
+  Record<'consignor' | 'consignee', boolean>
+> = {
+  BILTY_CREATED: { consignor: true, consignee: true },
+  LOADED: { consignor: true, consignee: true },
+  ARRIVED: { consignor: false, consignee: true },
+  READY_FOR_COLLECTION: { consignor: false, consignee: true },
+  OUT_FOR_DELIVERY: { consignor: false, consignee: true },
+  DELIVERED: { consignor: true, consignee: true },
+};
+
+/** Placeholders in a template that Railivo can't fill. */
+export function templateProblems(body: string): string[] {
+  const used = [...body.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? '');
+  return [...new Set(used.filter((n) => !PLACEHOLDER_NAMES.includes(n)))];
+}
+
+/** Fills a template; an empty value leaves no stray spaces or dangling words. */
+export function renderTemplate(
+  body: string,
+  values: Partial<Record<NotificationPlaceholder, string | number | null | undefined>>,
+): string {
+  return body
+    .replace(/\{([a-z_]+)\}/g, (_, name: string) => {
+      const v = values[name as NotificationPlaceholder];
+      return v === null || v === undefined ? '' : String(v);
+    })
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([.,।])/g, '$1')
+    .trim();
+}
+
+/** An Indian mobile number as 10 digits, or null if it isn't one. */
+export function indianMobile(value: string | null | undefined): string | null {
+  const digits = (value ?? '').replace(/\D/g, '');
+  const ten = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  const local = ten.length === 11 && ten.startsWith('0') ? ten.slice(1) : ten;
+  return /^[6-9]\d{9}$/.test(local) ? local : null;
+}
+
+const template = z
+  .string()
+  .trim()
+  .max(900, 'Keep a message under 900 characters')
+  .superRefine((body, ctx) => {
+    const bad = templateProblems(body);
+    if (bad.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Railivo can't fill ${bad.map((b) => `{${b}}`).join(', ')}`,
+      });
+    }
+  });
+
+export const notificationSettingsSchema = z.object({
+  /** Off until the company switches it on; nothing is sent while off. */
+  enabled: z.boolean().default(false),
+  language: z.enum(NOTIFICATION_LANGUAGES).default('en'),
+  events: z
+    .partialRecord(
+      z.enum(NOTIFICATION_EVENTS),
+      z.object({ consignor: z.boolean(), consignee: z.boolean() }),
+    )
+    .default({}),
+  /** The company's own wording; an empty or missing one uses Railivo's. */
+  templates: z
+    .partialRecord(
+      z.enum(NOTIFICATION_EVENTS),
+      z.partialRecord(
+        z.enum(NOTIFICATION_LANGUAGES),
+        z.preprocess(
+          (v) => (typeof v === 'string' && !v.trim() ? undefined : v),
+          template.optional(),
+        ),
+      ),
+    )
+    .default({}),
+});
+export type NotificationSettingsInput = z.infer<typeof notificationSettingsSchema>;
+
+export interface NotificationSettings {
+  enabled: boolean;
+  language: NotificationLanguage;
+  events: Record<NotificationEvent, { consignor: boolean; consignee: boolean }>;
+  /** The wording used for each step and language: the company's, or Railivo's. */
+  templates: Record<NotificationEvent, Record<NotificationLanguage, string>>;
+  /** Which of those the company wrote itself. */
+  customised: Record<NotificationEvent, NotificationLanguage[]>;
+}
+
+export interface NotificationSettingsDto extends NotificationSettings {
+  /** How messages leave Railivo on this server: not connected yet, or a provider. */
+  provider: { name: string; connected: boolean };
+}
+
+export function resolveNotificationSettings(stored: unknown): NotificationSettings {
+  const parsed = notificationSettingsSchema.safeParse(stored ?? {});
+  const s = parsed.success ? parsed.data : notificationSettingsSchema.parse({});
+  const events = {} as NotificationSettings['events'];
+  const templates = {} as NotificationSettings['templates'];
+  const customised = {} as NotificationSettings['customised'];
+  for (const e of NOTIFICATION_EVENTS) {
+    events[e] = s.events[e] ?? DEFAULT_NOTIFICATION_EVENTS[e];
+    const own = s.templates[e] ?? {};
+    templates[e] = {
+      en: own.en || DEFAULT_NOTIFICATION_TEMPLATES[e].en,
+      hi: own.hi || DEFAULT_NOTIFICATION_TEMPLATES[e].hi,
+    };
+    customised[e] = NOTIFICATION_LANGUAGES.filter((l) => Boolean(own[l]));
+  }
+  return { enabled: s.enabled, language: s.language, events, templates, customised };
+}
+
+/** One message on a bilty's log. */
+export interface NotificationMessageDto {
+  id: string;
+  event: NotificationEvent;
+  recipient: NotificationRecipient;
+  mobile: string;
+  language: NotificationLanguage;
+  body: string;
+  channel: NotificationChannel | null;
+  status: MessageStatus;
+  attempts: number;
+  error: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}
