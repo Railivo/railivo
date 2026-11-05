@@ -153,3 +153,29 @@ describe('allocateRemittance', () => {
     ]);
   });
 });
+
+describe('delivery code', () => {
+  const base = {
+    status: 'READY_FOR_COLLECTION' as const,
+    paymentType: 'PAID' as const,
+    balancePaise: 0,
+    collectedPaise: 0,
+    podRequired: false,
+    canOverride: false,
+    otpRequired: true,
+  };
+  it('needs the code, and only the office may deliver without it, saying why', () => {
+    const fields = (input: Record<string, unknown>, canSkipOtp = false) =>
+      deliveryProblems({ ...base, canSkipOtp, input: { allowBalanceDue: false, ...input } }).map(
+        (p) => p.field,
+      );
+    expect(fields({})).toEqual(['otp']);
+    expect(fields({ otp: '1234' })).toEqual([]);
+    expect(fields({ withoutOtp: true, note: 'Customer lost the phone' })).toEqual(['otp']);
+    expect(fields({ withoutOtp: true }, true)).toEqual(['note']);
+    expect(fields({ withoutOtp: true, note: 'Customer lost the phone' }, true)).toEqual([]);
+    expect(
+      deliveryProblems({ ...base, otpRequired: false, input: { allowBalanceDue: false } }),
+    ).toEqual([]);
+  });
+});

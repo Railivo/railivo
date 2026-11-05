@@ -126,6 +126,24 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<
   DELIVERED: { consignor: true, consignee: true },
 };
 
+/** Steps that send the consignee a delivery code when codes are on. */
+export const DELIVERY_OTP_EVENTS: readonly NotificationEvent[] = [
+  'READY_FOR_COLLECTION',
+  'OUT_FOR_DELIVERY',
+];
+
+/** Added to those messages; the code itself is never kept in the message log. */
+export const DELIVERY_CODE_LINES: Record<NotificationLanguage, string> = {
+  en: 'Delivery code: {otp}. Share it only when you receive the parcel.',
+  hi: 'डिलीवरी कोड: {otp}। पार्सल मिलने पर ही बताएँ।',
+};
+
+/** How the code shows in the message log. */
+export const DELIVERY_CODE_MASK = '••••';
+
+/** Wrong codes allowed before a new one must be sent. */
+export const DELIVERY_OTP_MAX_TRIES = 5;
+
 /** Placeholders in a template that Railivo can't fill. */
 export function templateProblems(body: string): string[] {
   const used = [...body.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? '');
@@ -169,34 +187,50 @@ const template = z
     }
   });
 
-export const notificationSettingsSchema = z.object({
-  /** Off until the company switches it on; nothing is sent while off. */
-  enabled: z.boolean().default(false),
-  language: z.enum(NOTIFICATION_LANGUAGES).default('en'),
-  events: z
-    .partialRecord(
-      z.enum(NOTIFICATION_EVENTS),
-      z.object({ consignor: z.boolean(), consignee: z.boolean() }),
-    )
-    .default({}),
-  /** The company's own wording; an empty or missing one uses Railivo's. */
-  templates: z
-    .partialRecord(
-      z.enum(NOTIFICATION_EVENTS),
-      z.partialRecord(
-        z.enum(NOTIFICATION_LANGUAGES),
-        z.preprocess(
-          (v) => (typeof v === 'string' && !v.trim() ? undefined : v),
-          template.optional(),
+export const notificationSettingsSchema = z
+  .object({
+    /** Off until the company switches it on; nothing is sent while off. */
+    enabled: z.boolean().default(false),
+    /**
+     * Delivery needs the code sent to the consignee when the parcel is ready or out for delivery
+     * (docs/PLAN.md 5.6). Only ops or an admin can deliver without it.
+     */
+    deliveryOtp: z.boolean().default(false),
+    language: z.enum(NOTIFICATION_LANGUAGES).default('en'),
+    events: z
+      .partialRecord(
+        z.enum(NOTIFICATION_EVENTS),
+        z.object({ consignor: z.boolean(), consignee: z.boolean() }),
+      )
+      .default({}),
+    /** The company's own wording; an empty or missing one uses Railivo's. */
+    templates: z
+      .partialRecord(
+        z.enum(NOTIFICATION_EVENTS),
+        z.partialRecord(
+          z.enum(NOTIFICATION_LANGUAGES),
+          z.preprocess(
+            (v) => (typeof v === 'string' && !v.trim() ? undefined : v),
+            template.optional(),
+          ),
         ),
-      ),
-    )
-    .default({}),
-});
+      )
+      .default({}),
+  })
+  .superRefine((s, ctx) => {
+    if (s.deliveryOtp && !s.enabled) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['deliveryOtp'],
+        message: 'Switch messages on first: the delivery code is sent by message',
+      });
+    }
+  });
 export type NotificationSettingsInput = z.infer<typeof notificationSettingsSchema>;
 
 export interface NotificationSettings {
   enabled: boolean;
+  deliveryOtp: boolean;
   language: NotificationLanguage;
   events: Record<NotificationEvent, { consignor: boolean; consignee: boolean }>;
   /** The wording used for each step and language: the company's, or Railivo's. */
@@ -225,7 +259,14 @@ export function resolveNotificationSettings(stored: unknown): NotificationSettin
     };
     customised[e] = NOTIFICATION_LANGUAGES.filter((l) => Boolean(own[l]));
   }
-  return { enabled: s.enabled, language: s.language, events, templates, customised };
+  return {
+    enabled: s.enabled,
+    deliveryOtp: s.enabled && s.deliveryOtp,
+    language: s.language,
+    events,
+    templates,
+    customised,
+  };
 }
 
 /** One message on a bilty's log. */

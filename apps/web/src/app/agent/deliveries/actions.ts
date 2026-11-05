@@ -24,6 +24,17 @@ export async function agentDeliverAction(
   return { success: 'Delivered. Thank you.' };
 }
 
+/** Sends the consignee a new delivery code. */
+export async function agentResendCodeAction(biltyId: string): Promise<FormState> {
+  try {
+    await adminSend(`/agent/bilties/${biltyId}/delivery-code`, 'POST');
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath('/agent/deliveries');
+  return { success: 'A new code is on its way to the consignee.' };
+}
+
 export async function agentStepAction(
   biltyId: string,
   _prev: FormState,

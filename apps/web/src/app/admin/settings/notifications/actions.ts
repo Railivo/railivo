@@ -30,6 +30,7 @@ export async function saveNotificationsAction(
   }
   const parsed = notificationSettingsSchema.safeParse({
     enabled: checkbox(form, 'enabled'),
+    deliveryOtp: checkbox(form, 'deliveryOtp'),
     language: text(form, 'language') || 'en',
     events,
     templates,

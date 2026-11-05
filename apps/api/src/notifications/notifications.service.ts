@@ -1,3 +1,4 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   Inject,
   Injectable,
@@ -7,6 +8,10 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  DELIVERY_CODE_LINES,
+  DELIVERY_CODE_MASK,
+  DELIVERY_OTP_EVENTS,
+  DELIVERY_OTP_MAX_TRIES,
   indianMobile,
   type MessageStatus,
   type NotificationChannel,
@@ -119,11 +124,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     tenantId: string,
     biltyId: string,
     event: NotificationEvent,
+    opts: { codeOnly?: boolean } = {},
   ): Promise<void> {
     const profile = await this.settings.ensureDefaults(tenantId, tx);
     const s = resolveNotificationSettings(profile.notificationSettings);
     if (!s.enabled) return;
-    const choice = s.events[event];
+    // With delivery codes on, the consignee always gets the code with these steps.
+    const withCode = s.deliveryOtp && DELIVERY_OTP_EVENTS.includes(event);
+    const choice = opts.codeOnly
+      ? { consignor: false, consignee: true }
+      : { ...s.events[event], consignee: s.events[event].consignee || withCode };
     if (!choice.consignor && !choice.consignee) return;
     const b = await tx.bilty.findUniqueOrThrow({
       where: { id: biltyId },
@@ -159,11 +169,26 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       targets.push({ recipient: 'CONSIGNOR', mobile: indianMobile(b.consignorMobile) });
     if (choice.consignee)
       targets.push({ recipient: 'CONSIGNEE', mobile: indianMobile(b.consigneeMobile) });
+    // A new code replaces any earlier one; none if the consignee can't receive it.
+    let code: string | null = null;
+    if (withCode) {
+      const consignee = indianMobile(b.consigneeMobile);
+      code = consignee ? String(randomInt(0, 10_000)).padStart(4, '0') : null;
+      await tx.bilty.update({
+        where: { id: biltyId },
+        data: {
+          deliveryOtpHash: code ? this.codeHash(biltyId, code) : null,
+          deliveryOtpSentAt: code ? new Date() : null,
+          deliveryOtpTries: 0,
+        },
+      });
+    }
     // One message per number, even when the same person sends and receives.
     const seen = new Set<string>();
     for (const t of targets) {
       if (!t.mobile || seen.has(t.mobile)) continue;
       seen.add(t.mobile);
+      const getsCode = code !== null && t.recipient === 'CONSIGNEE';
       await tx.notificationMessage.create({
         data: {
           tenantId,
@@ -172,7 +197,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           recipient: t.recipient,
           mobile: t.mobile,
           language,
-          body,
+          // The log shows the code masked; the code itself is kept only until it is sent.
+          body: getsCode
+            ? `${body} ${DELIVERY_CODE_LINES[language].replace('{otp}', DELIVERY_CODE_MASK)}`
+            : body,
+          secret: getsCode ? code : null,
         },
       });
     }
@@ -202,7 +231,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           data: { status: 'SENDING', nextAttemptAt: new Date() },
         });
         if (claimed.count !== 1) continue;
-        await this.send(m.id, m.mobile, m.body, m.attempts);
+        await this.send(
+          m.id,
+          m.mobile,
+          m.secret ? m.body.replace(DELIVERY_CODE_MASK, m.secret) : m.body,
+          m.attempts,
+          // A delivery code matters enough to fall back to a voice call.
+          m.secret ? [...CHANNELS, 'VOICE'] : CHANNELS,
+        );
         done++;
       }
       return done;
@@ -211,7 +247,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async send(id: string, mobile: string, body: string, attempts: number) {
+  private async send(
+    id: string,
+    mobile: string,
+    body: string,
+    attempts: number,
+    channels: NotificationChannel[],
+  ) {
     if (!this.driver.connected) {
       await this.finish(id, 'NOT_SENT', {
         error: 'Not connected to a WhatsApp or SMS provider yet',
@@ -219,7 +261,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const errors: string[] = [];
-    for (const channel of CHANNELS) {
+    for (const channel of channels) {
       let result: { ok: boolean; providerRef?: string; error?: string };
       try {
         result = await this.driver.send(channel, mobile, body);
@@ -251,7 +293,53 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private finish(id: string, status: MessageStatus, data: Prisma.NotificationMessageUpdateInput) {
-    return this.prisma.notificationMessage.update({ where: { id }, data: { ...data, status } });
+    // Once a message is done with, its delivery code is not kept.
+    const done = status !== 'QUEUED';
+    return this.prisma.notificationMessage.update({
+      where: { id },
+      data: { ...data, status, ...(done ? { secret: null } : {}) },
+    });
+  }
+
+  /* ----- Delivery codes (docs/PLAN.md 5.6) ----- */
+
+  /** Whether this company's deliveries need the consignee's code. */
+  async deliveryOtpOn(tenantId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    const profile = await this.settings.ensureDefaults(tenantId, tx);
+    return resolveNotificationSettings(profile.notificationSettings).deliveryOtp;
+  }
+
+  private codeHash(biltyId: string, code: string) {
+    return createHmac('sha256', this.env.JWT_SECRET).update(`${biltyId}:${code}`).digest('hex');
+  }
+
+  /**
+   * Checks a code typed at delivery; null when it is right, else what to tell the person. Wrong
+   * codes are counted outside the delivery's transaction, so a refused delivery still counts.
+   */
+  async checkDeliveryCode(tenantId: string, biltyId: string, code: string): Promise<string | null> {
+    const b = await this.prisma.bilty.findFirst({
+      where: { id: biltyId, tenantId },
+      select: { deliveryOtpHash: true, deliveryOtpTries: true },
+    });
+    if (!b) return 'Bilty not found';
+    if (!b.deliveryOtpHash) {
+      return 'No code has been sent for this bilty. Send the code to the consignee first.';
+    }
+    if (b.deliveryOtpTries >= DELIVERY_OTP_MAX_TRIES) {
+      return 'Too many wrong codes. Send a new code to the consignee.';
+    }
+    const expected = Buffer.from(b.deliveryOtpHash, 'hex');
+    const given = Buffer.from(this.codeHash(biltyId, code), 'hex');
+    if (expected.length === given.length && timingSafeEqual(expected, given)) return null;
+    await this.prisma.bilty.update({
+      where: { id: biltyId },
+      data: { deliveryOtpTries: { increment: 1 } },
+    });
+    const left = DELIVERY_OTP_MAX_TRIES - b.deliveryOtpTries - 1;
+    return left > 0
+      ? `That code is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.`
+      : 'That code is not right. Send a new code to the consignee.';
   }
 
   /* ----- The log on a bilty ----- */

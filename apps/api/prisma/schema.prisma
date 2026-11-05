@@ -697,6 +697,11 @@ model Bilty {
   deliveryNote            String?
   /// Delivered by the office with To Pay still due (docs/PLAN.md 5.6).
   deliveredWithBalanceDue Boolean   @default(false)
+  /// Delivery code sent to the consignee (docs/PLAN.md 5.6): a keyed hash, never the code itself.
+  deliveryOtpHash         String?
+  deliveryOtpSentAt       DateTime?
+  /// Wrong codes entered since it was sent.
+  deliveryOtpTries        Int       @default(0)
 
   tenant             Tenant                @relation(fields: [tenantId], references: [id])
   branch             Branch                @relation(fields: [branchId], references: [id])
@@ -1757,6 +1762,8 @@ model NotificationMessage {
   status        String    @default("QUEUED")
   attempts      Int       @default(0)
   error         String?
+  /// The delivery code for this message, kept only until it is sent; the body shows it masked.
+  secret        String?
   /// The provider's own id for the message, for delivery reports.
   providerRef   String?
   nextAttemptAt DateTime  @default(now())

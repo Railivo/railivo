@@ -95,6 +95,16 @@ export const deliverInputSchema = z.object({
   allowBalanceDue: z.boolean().default(false),
   /** Workflow checklist ticks (docs/PLAN.md 9d). */
   confirmed: confirmedSchema,
+  /** The delivery code the consignee received (docs/PLAN.md 5.6). */
+  otp: z.preprocess(
+    (v) => (typeof v === 'string' ? v.replace(/\s/g, '') || undefined : v),
+    z
+      .string()
+      .regex(/^\d{4}$/, 'The delivery code has 4 digits')
+      .optional(),
+  ),
+  /** Office override (deliveries:FULL): deliver without the code. Needs a note saying why. */
+  withoutOtp: z.boolean().default(false),
 });
 export type DeliverInput = z.infer<typeof deliverInputSchema>;
 
@@ -133,9 +143,14 @@ export function deliveryProblems(args: {
   podRequired: boolean;
   /** Proof-of-delivery photos already on the bilty (docs/PLAN.md 5.10). */
   podPhotos?: number;
-  input: Pick<DeliverInput, 'receiverName' | 'receiverMobile' | 'note' | 'allowBalanceDue'> & {
-    collection?: Pick<CollectionInput, 'amountPaise'>;
-  };
+  /** Delivery needs the consignee's code (docs/PLAN.md 5.6). */
+  otpRequired?: boolean;
+  /** deliveries:FULL in the office: may deliver without the code. */
+  canSkipOtp?: boolean;
+  input: Pick<DeliverInput, 'receiverName' | 'receiverMobile' | 'note' | 'allowBalanceDue'> &
+    Partial<Pick<DeliverInput, 'otp' | 'withoutOtp'>> & {
+      collection?: Pick<CollectionInput, 'amountPaise'>;
+    };
   /** deliveries:FULL, needed to deliver with To Pay still due. */
   canOverride: boolean;
 }): { field: string; message: string }[] {
@@ -162,6 +177,20 @@ export function deliveryProblems(args: {
         field: 'podPhoto',
         message: 'This station needs a proof-of-delivery photo. Take one before delivering.',
       });
+    }
+  }
+  if (args.otpRequired) {
+    if (input.withoutOtp) {
+      if (!args.canSkipOtp) {
+        problems.push({
+          field: 'otp',
+          message: 'Only ops or an admin can deliver without the code. Ask the office.',
+        });
+      } else if (!input.note) {
+        problems.push({ field: 'note', message: 'Say why it is delivered without the code' });
+      }
+    } else if (!input.otp) {
+      problems.push({ field: 'otp', message: 'Enter the delivery code the consignee received' });
     }
   }
   const before = outstandingPaise(args);
@@ -264,6 +293,10 @@ export interface DeliveryInfo {
   podRequired: boolean;
   /** Proof-of-delivery photos on the bilty. */
   podPhotos: number;
+  /** Delivery needs the code sent to the consignee (Settings → Notifications). */
+  otpRequired: boolean;
+  /** When the current code was sent, if one has been. */
+  otpSentAt: string | null;
 }
 
 export interface DeliveryListItem {
@@ -290,6 +323,10 @@ export interface DeliveryListItem {
   podRequired: boolean;
   /** Proof-of-delivery photos on the bilty. */
   podPhotos: number;
+  /** Delivery needs the code sent to the consignee. */
+  otpRequired: boolean;
+  /** When the current code was sent, if one has been. */
+  otpSentAt: string | null;
 }
 
 export interface RemittanceDto {

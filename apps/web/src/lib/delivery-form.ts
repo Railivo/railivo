@@ -51,6 +51,8 @@ export function readDeliverForm(
     note: text(form, 'note'),
     collection: payment.collection,
     allowBalanceDue: checkbox(form, 'allowBalanceDue'),
+    otp: text(form, 'otp'),
+    withoutOtp: checkbox(form, 'withoutOtp'),
     confirmed: ticks(form),
   });
   if (!parsed.success) {

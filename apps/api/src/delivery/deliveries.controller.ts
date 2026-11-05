@@ -84,6 +84,17 @@ export class DeliveriesController {
     await this.deliveries.deliver(user, id, body, 'OFFICE');
   }
 
+  /** Sends the consignee a new delivery code (docs/PLAN.md 5.6). */
+  @Post('bilties/:id/delivery-code')
+  @Can('deliveries:EDIT')
+  @HttpCode(204)
+  async resendCode(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.deliveries.resendCode(user, id, 'OFFICE');
+  }
+
   @Get('bilties/:id/collections')
   @Can('deliveries:VIEW', 'bilties:VIEW')
   collections(
@@ -196,6 +207,16 @@ export class AgentDeliveriesController {
     @Body(new ZodValidationPipe(deliverInputSchema)) body: DeliverInput,
   ): Promise<void> {
     await this.deliveries.deliver(user, id, body, 'AGENT');
+  }
+
+  @Post('bilties/:id/delivery-code')
+  @Can('deliveries:EDIT')
+  @HttpCode(204)
+  async resendCode(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.deliveries.resendCode(user, id, 'AGENT');
   }
 
   @Post('bilties/:id/collections')
