@@ -1,0 +1,284 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import {
+  indianMobile,
+  type MessageStatus,
+  type NotificationChannel,
+  type NotificationEvent,
+  type NotificationLanguage,
+  type NotificationMessageDto,
+  type NotificationRecipient,
+  type NotificationSettingsDto,
+  type NotificationSettingsInput,
+  renderTemplate,
+  resolveNotificationSettings,
+} from '@railivo/shared';
+import { branchScope } from '../access/access.service';
+import { AuditService, toJson } from '../audit/audit.service';
+import type { CurrentUserContext } from '../auth/auth.types';
+import { ENV, type Env } from '../config/env';
+import type { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { LogDriver, NoDriver, type NotificationDriver } from './drivers';
+
+/** WhatsApp first, then SMS (docs/PLAN.md 5.9); voice calls come with the delivery OTP. */
+const CHANNELS: NotificationChannel[] = ['WHATSAPP', 'SMS'];
+const MAX_ATTEMPTS = 3;
+const DISPATCH_EVERY_MS = 10_000;
+/** A message left "sending" this long (e.g. the server restarted) is tried again. */
+const STUCK_AFTER_MS = 10 * 60_000;
+
+/**
+ * Customer notifications (docs/PLAN.md 5.9, decision 0024). Messages are queued in the same
+ * transaction as the step that causes them, so a step that is rolled back sends nothing, and a
+ * dispatcher sends them afterwards.
+ */
+@Injectable()
+export class NotificationsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('Notifications');
+  private driver: NotificationDriver;
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly settings: SettingsService,
+    @Inject(ENV) private readonly env: Env,
+  ) {
+    this.driver = env.NOTIFY_DRIVER === 'log' ? new LogDriver() : new NoDriver();
+  }
+
+  onModuleInit() {
+    if (this.env.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => {
+      this.dispatchDue().catch((error) => this.logger.error('Sending messages failed', error));
+    }, DISPATCH_EVERY_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Tests swap in a fake provider. */
+  useDriver(driver: NotificationDriver) {
+    this.driver = driver;
+  }
+
+  /* ----- Settings ----- */
+
+  async getSettings(tenantId: string): Promise<NotificationSettingsDto> {
+    const profile = await this.settings.ensureDefaults(tenantId);
+    return {
+      ...resolveNotificationSettings(profile.notificationSettings),
+      provider: { name: this.driver.name, connected: this.driver.connected },
+    };
+  }
+
+  async updateSettings(
+    user: CurrentUserContext,
+    input: NotificationSettingsInput,
+  ): Promise<NotificationSettingsDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.settings.ensureDefaults(user.tenantId, tx);
+      await tx.companyProfile.update({
+        where: { tenantId: user.tenantId },
+        data: { notificationSettings: toJson(input) },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'settings.notifications_updated',
+          entityType: 'CompanyProfile',
+          entityId: user.tenantId,
+          data: toJson({ before: before.notificationSettings ?? null, after: input }),
+        },
+        tx,
+      );
+    });
+    return this.getSettings(user.tenantId);
+  }
+
+  /* ----- Queueing ----- */
+
+  /**
+   * Queues the messages a step sends, inside the step's transaction. Nothing happens while the
+   * company has messages switched off, or for a party without a usable mobile.
+   */
+  async queue(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    biltyId: string,
+    event: NotificationEvent,
+  ): Promise<void> {
+    const profile = await this.settings.ensureDefaults(tenantId, tx);
+    const s = resolveNotificationSettings(profile.notificationSettings);
+    if (!s.enabled) return;
+    const choice = s.events[event];
+    if (!choice.consignor && !choice.consignee) return;
+    const b = await tx.bilty.findUniqueOrThrow({
+      where: { id: biltyId },
+      select: {
+        number: true,
+        originCity: true,
+        destinationCity: true,
+        packages: true,
+        consignorName: true,
+        consignorMobile: true,
+        consigneeName: true,
+        consigneeMobile: true,
+        vehicleNumber: true,
+        load: { select: { trainNumber: true } },
+      },
+    });
+    const language: NotificationLanguage = s.language;
+    const body = renderTemplate(s.templates[event][language], {
+      company: profile.brandName || profile.legalName,
+      number: b.number,
+      from: b.originCity,
+      to: b.destinationCity,
+      packages: b.packages,
+      train: b.load?.trainNumber ?? b.vehicleNumber,
+      consignor: b.consignorName,
+      consignee: b.consigneeName,
+      track_link: this.env.PUBLIC_WEB_URL
+        ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/track`
+        : null,
+    });
+    const targets: { recipient: NotificationRecipient; mobile: string | null }[] = [];
+    if (choice.consignor)
+      targets.push({ recipient: 'CONSIGNOR', mobile: indianMobile(b.consignorMobile) });
+    if (choice.consignee)
+      targets.push({ recipient: 'CONSIGNEE', mobile: indianMobile(b.consigneeMobile) });
+    // One message per number, even when the same person sends and receives.
+    const seen = new Set<string>();
+    for (const t of targets) {
+      if (!t.mobile || seen.has(t.mobile)) continue;
+      seen.add(t.mobile);
+      await tx.notificationMessage.create({
+        data: {
+          tenantId,
+          biltyId,
+          event,
+          recipient: t.recipient,
+          mobile: t.mobile,
+          language,
+          body,
+        },
+      });
+    }
+  }
+
+  /* ----- Sending ----- */
+
+  /** Sends what is due. Runs every few seconds; tests call it directly. */
+  async dispatchDue(limit = 50): Promise<number> {
+    if (this.running) return 0;
+    this.running = true;
+    try {
+      await this.prisma.notificationMessage.updateMany({
+        where: { status: 'SENDING', nextAttemptAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) } },
+        data: { status: 'QUEUED' },
+      });
+      const due = await this.prisma.notificationMessage.findMany({
+        where: { status: 'QUEUED', nextAttemptAt: { lte: new Date() } },
+        orderBy: { nextAttemptAt: 'asc' },
+        take: limit,
+      });
+      let done = 0;
+      for (const m of due) {
+        // Claim it, so two servers never send the same message.
+        const claimed = await this.prisma.notificationMessage.updateMany({
+          where: { id: m.id, status: 'QUEUED' },
+          data: { status: 'SENDING', nextAttemptAt: new Date() },
+        });
+        if (claimed.count !== 1) continue;
+        await this.send(m.id, m.mobile, m.body, m.attempts);
+        done++;
+      }
+      return done;
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async send(id: string, mobile: string, body: string, attempts: number) {
+    if (!this.driver.connected) {
+      await this.finish(id, 'NOT_SENT', {
+        error: 'Not connected to a WhatsApp or SMS provider yet',
+      });
+      return;
+    }
+    const errors: string[] = [];
+    for (const channel of CHANNELS) {
+      let result: { ok: boolean; providerRef?: string; error?: string };
+      try {
+        result = await this.driver.send(channel, mobile, body);
+      } catch (error) {
+        result = { ok: false, error: (error as Error).message };
+      }
+      if (result.ok) {
+        await this.finish(id, 'SENT', {
+          channel,
+          providerRef: result.providerRef ?? null,
+          sentAt: new Date(),
+          attempts: attempts + 1,
+        });
+        return;
+      }
+      errors.push(`${channel}: ${result.error ?? 'failed'}`);
+    }
+    const tries = attempts + 1;
+    if (tries >= MAX_ATTEMPTS) {
+      await this.finish(id, 'FAILED', { attempts: tries, error: errors.join('; ') });
+    } else {
+      // Try again later: 2, then 4 minutes.
+      await this.finish(id, 'QUEUED', {
+        attempts: tries,
+        error: errors.join('; '),
+        nextAttemptAt: new Date(Date.now() + 2 ** tries * 60_000),
+      });
+    }
+  }
+
+  private finish(id: string, status: MessageStatus, data: Prisma.NotificationMessageUpdateInput) {
+    return this.prisma.notificationMessage.update({ where: { id }, data: { ...data, status } });
+  }
+
+  /* ----- The log on a bilty ----- */
+
+  async forBilty(user: CurrentUserContext, biltyId: string): Promise<NotificationMessageDto[]> {
+    const bilty = await this.prisma.bilty.findFirst({
+      where: { id: biltyId, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+      select: { id: true },
+    });
+    if (!bilty) throw new NotFoundException('Bilty not found');
+    const rows = await this.prisma.notificationMessage.findMany({
+      where: { tenantId: user.tenantId, biltyId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      event: r.event as NotificationEvent,
+      recipient: r.recipient as NotificationRecipient,
+      mobile: r.mobile,
+      language: r.language as NotificationLanguage,
+      body: r.body,
+      channel: (r.channel as NotificationChannel | null) ?? null,
+      status: r.status as MessageStatus,
+      attempts: r.attempts,
+      error: r.error,
+      createdAt: r.createdAt.toISOString(),
+      sentAt: r.sentAt?.toISOString() ?? null,
+    }));
+  }
+}

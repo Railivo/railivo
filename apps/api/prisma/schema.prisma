@@ -67,6 +67,7 @@ model Tenant {
   workflowRules   WorkflowRule[]
   workflowSteps   WorkflowStep[]
   savedReports    SavedReport[]
+  messages        NotificationMessage[]
   quotations      Quotation[]
 }
 
@@ -387,6 +388,8 @@ model CompanyProfile {
   printLayouts           Json?
   /// Form layouts, e.g. the bilty form (docs/PLAN.md 9d, 3F-4c); empty means the standard forms.
   formLayouts            Json?
+  /// Customer notifications: on/off, language, steps and wording (docs/PLAN.md 5.9); empty means off.
+  notificationSettings   Json?
   /// Logo and letterhead images in private storage (decision 0018).
   logoKey                String?
   logoType               String?
@@ -695,17 +698,17 @@ model Bilty {
   /// Delivered by the office with To Pay still due (docs/PLAN.md 5.6).
   deliveredWithBalanceDue Boolean   @default(false)
 
-  tenant             Tenant            @relation(fields: [tenantId], references: [id])
-  branch             Branch            @relation(fields: [branchId], references: [id])
-  originStation      Station?          @relation("BiltyOrigin", fields: [originStationId], references: [id])
-  destinationStation Station?          @relation("BiltyDestination", fields: [destinationStationId], references: [id])
-  consignorParty     Party?            @relation("BiltyConsignor", fields: [consignorPartyId], references: [id])
-  consigneeParty     Party?            @relation("BiltyConsignee", fields: [consigneePartyId], references: [id])
-  createdBy          User?             @relation(fields: [createdById], references: [id])
-  load               Load?             @relation(fields: [loadId], references: [id], onDelete: SetNull)
-  hubDispatch        HubDispatch?      @relation(fields: [hubDispatchId], references: [id], onDelete: SetNull)
-  quotation          Quotation?        @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  quotationLine      QuotationLine?    @relation(fields: [quotationLineId], references: [id], onDelete: SetNull)
+  tenant             Tenant                @relation(fields: [tenantId], references: [id])
+  branch             Branch                @relation(fields: [branchId], references: [id])
+  originStation      Station?              @relation("BiltyOrigin", fields: [originStationId], references: [id])
+  destinationStation Station?              @relation("BiltyDestination", fields: [destinationStationId], references: [id])
+  consignorParty     Party?                @relation("BiltyConsignor", fields: [consignorPartyId], references: [id])
+  consigneeParty     Party?                @relation("BiltyConsignee", fields: [consigneePartyId], references: [id])
+  createdBy          User?                 @relation(fields: [createdById], references: [id])
+  load               Load?                 @relation(fields: [loadId], references: [id], onDelete: SetNull)
+  hubDispatch        HubDispatch?          @relation(fields: [hubDispatchId], references: [id], onDelete: SetNull)
+  quotation          Quotation?            @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  quotationLine      QuotationLine?        @relation(fields: [quotationLineId], references: [id], onDelete: SetNull)
   notes              BiltyNote[]
   photos             Photo[]
   hubItems           HubDispatchItem[]
@@ -713,6 +716,7 @@ model Bilty {
   goods              BiltyGoodsLine[]
   events             BiltyEvent[]
   collections        Collection[]
+  messages           NotificationMessage[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, mode, fy, seq])
@@ -1732,4 +1736,36 @@ model SavedReport {
   owner  User   @relation(fields: [ownerId], references: [id])
 
   @@index([tenantId, reportKey])
+}
+
+/// One message to a consignor or consignee about their bilty, and what happened to it (docs/PLAN.md 5.9).
+model NotificationMessage {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @db.Uuid
+  biltyId       String    @db.Uuid
+  /// NotificationEvent, e.g. LOADED.
+  event         String
+  /// CONSIGNOR or CONSIGNEE.
+  recipient     String
+  /// 10-digit Indian mobile.
+  mobile        String
+  language      String
+  body          String
+  /// The channel that carried it (WHATSAPP, SMS, VOICE), once one did.
+  channel       String?
+  /// QUEUED, SENDING, SENT, FAILED or NOT_SENT.
+  status        String    @default("QUEUED")
+  attempts      Int       @default(0)
+  error         String?
+  /// The provider's own id for the message, for delivery reports.
+  providerRef   String?
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bilty  Bilty  @relation(fields: [biltyId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, biltyId])
 }

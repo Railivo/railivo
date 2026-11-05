@@ -3,6 +3,7 @@ import {
   type BiltyEventDto,
   canTransition,
   type FormulaScope,
+  NOTIFICATION_EVENT_FOR_STATUS,
   SHIPMENT_STATUS_LABELS,
   type ShipmentStatus,
   type WorkflowAppliesTo,
@@ -10,6 +11,7 @@ import {
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Who made a change, as recorded on each event. */
@@ -34,7 +36,10 @@ export interface Actor {
  */
 @Injectable()
 export class ShipmentEventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Looks up the caller's name (and agent, in the agent area) once per request. */
   async actorFor(
@@ -68,6 +73,7 @@ export class ShipmentEventsService {
     await tx.biltyEvent.create({
       data: this.eventData(actor, biltyId, null, status, 'Bilty issued'),
     });
+    await this.notifications.queue(tx, actor.tenantId, biltyId, 'BILTY_CREATED');
   }
 
   /** Moves one bilty to a new status, or refuses with a clear message. */
@@ -90,6 +96,9 @@ export class ShipmentEventsService {
     });
     // The company's rules for this step, on the bilty as it now is; a refusal rolls it all back.
     await this.checkRules(tx, actor, bilty.id, bilty.number, to);
+    // The consignor and consignee hear about it (docs/PLAN.md 5.9), only if the step stands.
+    const event = NOTIFICATION_EVENT_FOR_STATUS[to];
+    if (event) await this.notifications.queue(tx, actor.tenantId, bilty.id, event);
   }
 
   /** Workflow rules for a step (docs/PLAN.md 9d, 3F-3). System changes are not checked. */

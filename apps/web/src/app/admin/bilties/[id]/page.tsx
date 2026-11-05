@@ -30,6 +30,7 @@ import { formatDateTime } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
 import { CancelBiltyForm } from './cancel-form';
+import { BiltyMessages } from './messages';
 import { DeliveryAndPayments } from './payments';
 import { SubSteps } from './sub-steps';
 
@@ -418,6 +419,8 @@ View, print or save the bilty:`}
       </Card>
 
       <SubSteps bilty={bilty} events={events} user={user} />
+
+      <BiltyMessages biltyId={bilty.id} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
 

@@ -14,6 +14,7 @@ import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { DocumentsModule } from './documents/documents.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReportsModule } from './reports/reports.module';
 import { StorageModule } from './storage/storage.module';
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
     StorageModule,
     DocumentsModule,
     AccountsModule,
+    NotificationsModule,
     AuditModule,
     AccessModule,
     CustomFieldsModule,
