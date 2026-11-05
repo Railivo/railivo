@@ -44,7 +44,14 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       return { error: 'Incorrect email or password.', email };
     }
     if (error instanceof ApiError && error.status === 429) {
-      return { error: error.message || 'Too many attempts. Wait a minute and try again.', email };
+      // The account lock after repeated wrong passwords explains itself; the per-minute limit
+      // gets wording for signing in.
+      return {
+        error: /failed attempts/i.test(error.message)
+          ? error.message
+          : 'Too many sign-in attempts. Please wait a minute and try again.',
+        email,
+      };
     }
     if (isApiUnavailable(error)) {
       return {

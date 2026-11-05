@@ -27,6 +27,8 @@ import { UsersModule } from './users/users.module';
       inject: [ENV],
       useFactory: (env: Env) => ({
         throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        // Shown to people as is (sign-in, tracking, shared links), so in plain words.
+        errorMessage: 'Too many tries. Please wait a minute and try again.',
         skipIf: () => env.NODE_ENV === 'test',
       }),
     }),
