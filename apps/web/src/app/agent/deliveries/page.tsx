@@ -15,7 +15,7 @@ import { adminFetch } from '@/lib/admin';
 import { formatDateTime } from '@/lib/dates';
 import { checklistsByStatus, DELIVERY_STEP_STATUSES } from '@/lib/workflow';
 import { uploadAgentPhotoAction } from '../photo-actions';
-import { agentDeliverAction, agentStepAction } from './actions';
+import { agentDeliverAction, agentResendCodeAction, agentStepAction } from './actions';
 
 export const metadata: Metadata = { title: 'Deliveries' };
 
@@ -88,6 +88,15 @@ function DeliveryCard({
                 podPhotos={d.podPhotos}
                 photos={{ biltyId: d.id, upload: uploadAgentPhotoAction }}
                 checklists={checklists.DELIVERED}
+                otp={
+                  d.otpRequired
+                    ? {
+                        sentAt: d.otpSentAt,
+                        canSkip: false,
+                        resend: agentResendCodeAction.bind(null, d.id),
+                      }
+                    : undefined
+                }
               />
             </div>
           </details>

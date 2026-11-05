@@ -21,6 +21,7 @@ import {
   formatInr,
   outstandingPaise,
   resolveFormLayouts,
+  resolveNotificationSettings,
   type ShipmentStatus,
   TRANSPORT_MODE_LABELS,
   type TransportMode,
@@ -154,7 +155,7 @@ export class BiltiesService {
     });
     if (!bilty) throw new NotFoundException('Bilty not found');
     const profile = await this.settings.ensureDefaults(tenantId);
-    return this.toDto(bilty, profile.ewayBillThresholdPaise);
+    return this.toDto(bilty, profile);
   }
 
   async create(user: CurrentUserContext, input: BiltyInput): Promise<BiltyDto> {
@@ -250,7 +251,7 @@ export class BiltiesService {
             },
             tx,
           );
-          return this.toDto(bilty, profile.ewayBillThresholdPaise);
+          return this.toDto(bilty, profile);
         },
         { timeout: 30_000 },
       );
@@ -319,7 +320,7 @@ export class BiltiesService {
           },
           tx,
         );
-        return this.toDto(updated, prepared.profile.ewayBillThresholdPaise);
+        return this.toDto(updated, prepared.profile);
       },
       { timeout: 30_000 },
     );
@@ -380,7 +381,7 @@ export class BiltiesService {
         tx,
       );
       const profile = await this.settings.ensureDefaults(user.tenantId, tx);
-      return this.toDto(updated, profile.ewayBillThresholdPaise);
+      return this.toDto(updated, profile);
     });
   }
 
@@ -683,7 +684,11 @@ export class BiltiesService {
     };
   }
 
-  private toDto(b: BiltyRow, ewayThresholdPaise: number): BiltyDto {
+  private toDto(
+    b: BiltyRow,
+    profile: { ewayBillThresholdPaise: number; notificationSettings: unknown },
+  ): BiltyDto {
+    const ewayThresholdPaise = profile.ewayBillThresholdPaise;
     const warnings: string[] = [];
     const declared = num(b.declaredValuePaise);
     if (
@@ -816,6 +821,8 @@ export class BiltiesService {
         deliveredWithBalanceDue: b.deliveredWithBalanceDue,
         podRequired: b.destinationStation?.podRequired ?? false,
         podPhotos: b._count.photos,
+        otpRequired: resolveNotificationSettings(profile.notificationSettings).deliveryOtp,
+        otpSentAt: b.deliveryOtpSentAt?.toISOString() ?? null,
       },
       warnings,
     };

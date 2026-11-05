@@ -58,6 +58,27 @@ export function NotificationsForm({
             </span>
           </span>
         </label>
+        <label className="flex items-start gap-2 text-sm text-slate-800">
+          <input
+            type="checkbox"
+            name="deliveryOtp"
+            defaultChecked={settings.deliveryOtp}
+            disabled={off}
+            className="mt-0.5 h-4 w-4"
+          />
+          <span>
+            Deliver only with a code
+            <span className="block text-xs text-slate-500">
+              When a parcel is ready for collection or out for delivery, the consignee gets a
+              4-digit code (by WhatsApp, SMS, or a voice call if neither reaches them). Delivering
+              needs that code. Agents can’t skip it; ops or an admin can, with a note, which is
+              recorded.
+            </span>
+            {errors.deliveryOtp ? (
+              <span className="mt-1 block text-sm text-red-600">{errors.deliveryOtp}</span>
+            ) : null}
+          </span>
+        </label>
         <label className="block max-w-xs text-sm font-medium text-slate-700">
           Language
           <select name="language" defaultValue={settings.language} disabled={off} className={input}>

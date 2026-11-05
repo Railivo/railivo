@@ -14,6 +14,7 @@ import {
   cancelCollectionAction,
   deliverAction,
   deliveryStepAction,
+  resendCodeAction,
 } from '@/app/admin/deliveries/actions';
 import {
   CancelPaymentButton,
@@ -178,6 +179,15 @@ export async function DeliveryAndPayments({ bilty, user }: { bilty: BiltyDto; us
             podPhotos={d.podPhotos}
             photos={{ biltyId: bilty.id }}
             checklists={checklists?.DELIVERED}
+            otp={
+              d.otpRequired
+                ? {
+                    sentAt: d.otpSentAt,
+                    canSkip: canFull,
+                    resend: resendCodeAction.bind(null, bilty.id),
+                  }
+                : undefined
+            }
           />
         </div>
       ) : null}

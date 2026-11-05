@@ -27,6 +27,8 @@ export interface Actor {
   superAdmin?: boolean;
   /** Workflow checklist ticks sent with the action ("<ruleId>:<item>"). */
   confirmed?: string[];
+  /** Steps made on the way to another (e.g. ready, during a delivery) send no messages. */
+  quiet?: boolean;
 }
 
 /**
@@ -98,7 +100,7 @@ export class ShipmentEventsService {
     await this.checkRules(tx, actor, bilty.id, bilty.number, to);
     // The consignor and consignee hear about it (docs/PLAN.md 5.9), only if the step stands.
     const event = NOTIFICATION_EVENT_FOR_STATUS[to];
-    if (event) await this.notifications.queue(tx, actor.tenantId, bilty.id, event);
+    if (event && !actor.quiet) await this.notifications.queue(tx, actor.tenantId, bilty.id, event);
   }
 
   /** Workflow rules for a step (docs/PLAN.md 9d, 3F-3). System changes are not checked. */

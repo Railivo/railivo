@@ -13,6 +13,7 @@ import {
   type DeliverInput,
   type DeliveryListItem,
   deliveryProblems,
+  indianMobile,
   outstandingPaise,
   type ShipmentStatus,
 } from '@railivo/shared';
@@ -22,6 +23,7 @@ import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
 import { nextReceiptNumber, refreshInvoiceStatus } from '../invoices/billing';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { type Actor, ShipmentEventsService } from '../shipments/shipment-events.service';
 
@@ -94,6 +96,7 @@ export class DeliveriesService {
     private readonly audit: AuditService,
     private readonly events: ShipmentEventsService,
     private readonly postings: PostingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /* ---------- Lists ---------- */
@@ -130,6 +133,7 @@ export class DeliveriesService {
       // To Pay with money still to collect; compared column-to-column below.
       due: { paymentType: 'TO_PAY', status: { notIn: ['CANCELLED'] }, balancePaise: { gt: 0 } },
     };
+    const otpRequired = await this.notifications.deliveryOtpOn(base.tenantId as string);
     const rows = await this.prisma.bilty.findMany({
       where: {
         ...base,
@@ -171,6 +175,8 @@ export class DeliveriesService {
         agentName: b.destinationStation?.agents.map((a) => a.agent.name).join(', ') || null,
         podRequired: b.destinationStation?.podRequired ?? false,
         podPhotos: b._count.photos,
+        otpRequired,
+        otpSentAt: b.deliveryOtpSentAt?.toISOString() ?? null,
       }));
   }
 
@@ -206,6 +212,17 @@ export class DeliveriesService {
   }
 
   async deliver(user: CurrentUserContext, id: string, input: DeliverInput, source: Source) {
+    const otpRequired = await this.notifications.deliveryOtpOn(user.tenantId);
+    const canSkipOtp = source === 'OFFICE' && can(user.permissions, 'deliveries', 'FULL');
+    if (otpRequired && !input.withoutOtp && input.otp) {
+      const wrong = await this.notifications.checkDeliveryCode(user.tenantId, id, input.otp);
+      if (wrong) {
+        throw new BadRequestException({
+          message: 'Validation failed',
+          issues: [{ path: 'otp', message: wrong }],
+        });
+      }
+    }
     await this.prisma.$transaction(
       async (tx) => {
         const actor = await this.events.actorFor(user, source, tx);
@@ -225,6 +242,8 @@ export class DeliveriesService {
           }),
           input,
           canOverride: source === 'OFFICE' && can(user.permissions, 'deliveries', 'FULL'),
+          otpRequired,
+          canSkipOtp,
         });
         if (problems.length) throw new BadRequestException(problems[0]?.message);
 
@@ -235,7 +254,8 @@ export class DeliveriesService {
         // A bilty still with the agent goes through ready/out first, as the status rules require.
         if (current.status === 'RECEIVED_AT_DESTINATION') {
           const next = bilty.deliveryType === 'DOOR' ? 'OUT_FOR_DELIVERY' : 'READY_FOR_COLLECTION';
-          await this.events.transition(tx, actor, bilty, next);
+          // On the way to delivered: no "ready" message, and no new code.
+          await this.events.transition(tx, { ...actor, quiet: true }, bilty, next);
           current = { status: next };
         }
         const outstanding = outstandingPaise(
@@ -256,8 +276,24 @@ export class DeliveriesService {
             receiverMobile: input.receiverMobile ?? null,
             deliveryNote: input.note ?? null,
             deliveredWithBalanceDue: bilty.paymentType === 'TO_PAY' && outstanding > 0,
+            // The code has done its job.
+            deliveryOtpHash: null,
           },
         );
+        if (otpRequired && input.withoutOtp) {
+          // Only ops or an admin get here (deliveryProblems), always with a note.
+          await this.audit.record(
+            {
+              tenantId: user.tenantId,
+              actorUserId: user.userId,
+              action: 'bilty.delivered_without_code',
+              entityType: 'Bilty',
+              entityId: id,
+              data: toJson({ number: bilty.number, note: input.note ?? null }),
+            },
+            tx,
+          );
+        }
         await this.audit.record(
           {
             tenantId: user.tenantId,
@@ -278,6 +314,57 @@ export class DeliveriesService {
       },
       { timeout: 20_000 },
     );
+  }
+
+  /**
+   * Sends the consignee a new delivery code (the old one stops working), e.g. the message was
+   * lost. At most three times an hour per bilty.
+   */
+  async resendCode(user: CurrentUserContext, id: string, source: Source) {
+    await this.prisma.$transaction(async (tx) => {
+      const actor = await this.events.actorFor(user, source, tx);
+      const bilty = await this.findForAction(tx, user, actor, id);
+      if (!(await this.notifications.deliveryOtpOn(user.tenantId, tx))) {
+        throw new BadRequestException(
+          'Delivery codes are switched off in Settings → Notifications',
+        );
+      }
+      if (bilty.status !== 'READY_FOR_COLLECTION' && bilty.status !== 'OUT_FOR_DELIVERY') {
+        throw new BadRequestException(
+          'Mark it ready for collection or out for delivery first; that sends the code',
+        );
+      }
+      if (!indianMobile(bilty.consigneeMobile)) {
+        throw new BadRequestException(
+          'The consignee has no valid mobile on this bilty, so a code can’t be sent. Ops or an admin can deliver without it.',
+        );
+      }
+      const recent = await tx.notificationMessage.count({
+        where: {
+          biltyId: id,
+          event: { in: ['READY_FOR_COLLECTION', 'OUT_FOR_DELIVERY'] },
+          recipient: 'CONSIGNEE',
+          createdAt: { gte: new Date(Date.now() - 60 * 60_000) },
+        },
+      });
+      if (recent >= 3) {
+        throw new BadRequestException(
+          'A code was sent three times in the last hour. Try again later.',
+        );
+      }
+      await this.notifications.queue(tx, user.tenantId, id, bilty.status, { codeOnly: true });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'bilty.delivery_code_sent',
+          entityType: 'Bilty',
+          entityId: id,
+          data: toJson({ number: bilty.number, source }),
+        },
+        tx,
+      );
+    });
   }
 
   /* ---------- Collections ---------- */

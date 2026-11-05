@@ -183,6 +183,7 @@ export function DeliverForm({
   podPhotos = 0,
   photos,
   checklists,
+  otp,
 }: {
   action: Action;
   who: 'office' | 'agent';
@@ -198,8 +199,21 @@ export function DeliverForm({
   photos?: { biltyId: string; upload?: PhotoUpload };
   /** The company's checklists to tick before delivering. */
   checklists?: WorkflowChecklistDto[];
+  /** Delivery needs the code sent to the consignee (docs/PLAN.md 5.6). */
+  otp?: {
+    sentAt: string | null;
+    /** Ops or an admin in the office: may deliver without the code, saying why. */
+    canSkip: boolean;
+    /** Sends the consignee a new code. */
+    resend: Action;
+  };
 }) {
   const [state, formAction] = useActionState<FormState, FormData>(action, {});
+  const [resendState, resendAction] = useActionState<FormState, FormData>(
+    otp?.resend ?? (async () => ({})),
+    {},
+  );
+  const [skipCode, setSkipCode] = useState(false);
   const due = outstandingPaise > 0;
   if (state.success) {
     return (
@@ -272,6 +286,62 @@ export function DeliverForm({
             </label>
           ) : null}
           <FieldError state={state} name="allowBalanceDue" />
+        </fieldset>
+      ) : null}
+      {otp ? (
+        <fieldset className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
+          <legend className="px-1 text-sm font-semibold text-slate-800">Delivery code</legend>
+          <p className="text-sm text-slate-600">
+            {otp.sentAt
+              ? `Sent to the consignee ${new Date(otp.sentAt).toLocaleString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}. Ask the receiver for it.`
+              : 'No code sent yet. Mark it ready for collection or out for delivery, which sends the consignee a code.'}
+          </p>
+          {skipCode ? null : (
+            <TextField
+              label="Code from the consignee"
+              name="otp"
+              inputMode="numeric"
+              placeholder="4 digits"
+              state={state}
+            />
+          )}
+          {resendState.error || resendState.success ? <FormAlert state={resendState} /> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <WithHint hint="Sends the consignee a new code by WhatsApp, SMS or a voice call. The earlier code stops working. Up to three times an hour.">
+              <button
+                type="submit"
+                formAction={resendAction}
+                formNoValidate
+                className={buttonClass('secondary')}
+              >
+                Send a new code
+              </button>
+            </WithHint>
+            {otp.canSkip ? (
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  name="withoutOtp"
+                  checked={skipCode}
+                  onChange={(e) => setSkipCode(e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  Deliver without the code
+                  <span className="block text-xs text-slate-500">
+                    Office only, after speaking to the agent and the customer. Say why in the note;
+                    it is recorded.
+                  </span>
+                </span>
+              </label>
+            ) : null}
+          </div>
         </fieldset>
       ) : null}
       <WorkflowChecklists lists={checklists} />
