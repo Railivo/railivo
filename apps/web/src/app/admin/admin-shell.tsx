@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand';
+import { ThemeToggle } from '@/components/theme';
 import { logoutAction } from './actions';
 import { activeFor, matchScore, type NavSection, visibleSections } from './nav-config';
 
@@ -174,10 +175,12 @@ function UserMenu({ name, role }: { name: string; role: string }) {
 export function AdminShell({
   user,
   canCreateBilty,
+  theme,
   children,
 }: {
   user: { name: string; role: string; permissions: Permissions };
   canCreateBilty: boolean;
+  theme: 'light' | 'dark';
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -207,6 +210,7 @@ export function AdminShell({
                 <Plus className="size-4" strokeWidth={2.5} /> Bilty
               </Link>
             ) : null}
+            <ThemeToggle initial={theme} />
             <UserMenu name={user.name} role={user.role} />
           </div>
         </div>
