@@ -65,6 +65,13 @@ export default async function TaskRulesPage() {
               {r.assigneeUser?.name ?? r.assigneeRole?.name ?? 'everyone'}, due in {r.dueInHours} h,{' '}
               {TASK_PRIORITY_LABELS[r.priority].toLowerCase()} priority
             </p>
+            {r.escalateAfterHours ? (
+              <p className="mt-1 text-sm text-slate-600">
+                <span className="font-semibold text-ink">Still open</span> {r.escalateAfterHours} h
+                after it is due: goes to{' '}
+                {r.escalateToUser?.name ?? r.escalateToRole?.name ?? 'nobody'}
+              </p>
+            ) : null}
             <p className="mt-3 text-xs font-semibold text-brand-700">{r.openTasks} open now</p>
           </Link>
         ))}

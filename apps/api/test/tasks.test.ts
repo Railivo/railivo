@@ -171,6 +171,55 @@ describe('task rules', () => {
     expect((await admin.delete(`/task-rules/${standard.id}`)).status).toBe(400);
     expect((await admin.delete(`/task-rules/${rule.body.id}`)).status).toBe(204);
   });
+
+  it('moves a task still open past its time up to the escalation role, once', async () => {
+    const accounts = await as('acc@naad.example', roles.ACCOUNTS as string);
+    const base = {
+      name: 'Load it today',
+      trigger: 'WAITING_FOR_LOAD',
+      conditions: { minAgeHours: 0 },
+      assigneeRoleId: roles.OPS,
+      dueInHours: 1,
+    };
+    // An escalation needs someone to go to.
+    expect((await admin.post('/task-rules', { ...base, escalateAfterHours: 2 })).status).toBe(400);
+    const rule = await admin.post('/task-rules', {
+      ...base,
+      escalateAfterHours: 2,
+      escalateToRoleId: roles.ACCOUNTS,
+    });
+    expect(rule.status, JSON.stringify(rule.body)).toBe(201);
+    expect(rule.body.escalateToRole.id).toBe(roles.ACCOUNTS);
+
+    const b = await bilty();
+    const title = `Put ${b.number} on a load`;
+    const mine = (c: typeof accounts | typeof ops) =>
+      c.get('/office-tasks').then((r) => r.body.find((t: { title: string }) => t.title === title));
+    expect(await mine(accounts)).toBeUndefined();
+    expect((await mine(ops))?.escalatedAt).toBeNull();
+
+    // Not yet 2 hours past due: stays put. Then the due time slips 3 hours into the past.
+    await ops.get('/office-tasks');
+    expect(await mine(accounts)).toBeUndefined();
+    await prisma.task.updateMany({
+      where: { ruleId: rule.body.id },
+      data: { dueAt: new Date(Date.now() - 3 * 3_600_000) },
+    });
+    const moved = await mine(accounts);
+    expect(moved).toMatchObject({ priority: 'HIGH', escalatedAt: expect.any(String) });
+    expect(moved.assigneeRole.id).toBe(roles.ACCOUNTS);
+
+    // Once only, and editing the rule doesn't pull an escalated task back.
+    await accounts.get('/office-tasks');
+    await admin.put(`/task-rules/${rule.body.id}`, {
+      ...base,
+      escalateAfterHours: 2,
+      escalateToRoleId: roles.ACCOUNTS,
+      priority: 'LOW',
+    });
+    expect((await mine(accounts))?.priority).toBe('HIGH');
+    expect(await prisma.auditLog.count({ where: { action: 'task.escalated' } })).toBe(1);
+  });
 });
 
 describe('manual tasks', () => {

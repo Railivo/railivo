@@ -1347,6 +1347,8 @@ model Task {
   createdAt       DateTime     @default(now())
   completedAt     DateTime?
   completedByName String?
+  /// Moved up to the rule's escalation role or person because it stayed open past its time.
+  escalatedAt     DateTime?
 
   tenant       Tenant      @relation(fields: [tenantId], references: [id])
   assigneeRole AccessRole? @relation(fields: [assigneeRoleId], references: [id], onDelete: SetNull)
@@ -1359,22 +1361,26 @@ model Task {
 
 /// "When [trigger] and [conditions], create a task for [role / person], due in [hours]".
 model TaskRule {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  tenantId       String       @db.Uuid
-  name           String
-  enabled        Boolean      @default(true)
-  trigger        String
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  tenantId           String       @db.Uuid
+  name               String
+  enabled            Boolean      @default(true)
+  trigger            String
   /// { minAgeHours, branchIds, modes, paymentTypes, minAmountPaise }
-  conditions     Json
-  assigneeRoleId String?      @db.Uuid
-  assigneeUserId String?      @db.Uuid
-  dueInHours     Int
-  priority       TaskPriority @default(NORMAL)
-  titleTemplate  String?
+  conditions         Json
+  assigneeRoleId     String?      @db.Uuid
+  assigneeUserId     String?      @db.Uuid
+  dueInHours         Int
+  priority           TaskPriority @default(NORMAL)
+  titleTemplate      String?
+  /// Still open this many hours after it is due: hand it to escalateTo… (null: never).
+  escalateAfterHours Int?
+  escalateToRoleId   String?      @db.Uuid
+  escalateToUserId   String?      @db.Uuid
   /// Set for the rules every company starts with, so they are created only once.
-  builtInKey     String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  builtInKey         String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   tenant       Tenant      @relation(fields: [tenantId], references: [id])
   assigneeRole AccessRole? @relation(fields: [assigneeRoleId], references: [id], onDelete: SetNull)

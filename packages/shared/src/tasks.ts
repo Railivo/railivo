@@ -150,31 +150,56 @@ function blank(value: unknown) {
 }
 const optionalId = () => z.preprocess((v) => (v === '' ? null : v), z.uuid().nullable().optional());
 
-export const taskRuleInputSchema = z.object({
-  name: z.string().trim().min(2, 'Give the rule a name').max(80),
-  enabled: z.boolean().default(true),
-  trigger: z.enum(TASK_TRIGGER_KEYS as [TaskTrigger, ...TaskTrigger[]]),
-  conditions: ruleConditionsSchema.default({
-    minAgeHours: 0,
-    branchIds: [],
-    modes: [],
-    paymentTypes: [],
-    minAmountPaise: 0,
-  }),
-  /** Who gets the task: a role, a person, or nobody (everyone with tasks access sees it). */
-  assigneeRoleId: optionalId(),
-  assigneeUserId: optionalId(),
-  /** Due this many hours after the task is created. */
-  dueInHours: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 90)
-    .default(4),
-  priority: z.enum(TASK_PRIORITIES).default('NORMAL'),
-  /** "{ref}" is replaced with the bilty / load / agent. Blank uses the trigger's default. */
-  titleTemplate: z.preprocess(blank, z.string().trim().max(120).optional()),
-});
+export const taskRuleInputSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Give the rule a name').max(80),
+    enabled: z.boolean().default(true),
+    trigger: z.enum(TASK_TRIGGER_KEYS as [TaskTrigger, ...TaskTrigger[]]),
+    conditions: ruleConditionsSchema.default({
+      minAgeHours: 0,
+      branchIds: [],
+      modes: [],
+      paymentTypes: [],
+      minAmountPaise: 0,
+    }),
+    /** Who gets the task: a role, a person, or nobody (everyone with tasks access sees it). */
+    assigneeRoleId: optionalId(),
+    assigneeUserId: optionalId(),
+    /** Due this many hours after the task is created. */
+    dueInHours: z
+      .number()
+      .int()
+      .min(0)
+      .max(24 * 90)
+      .default(4),
+    priority: z.enum(TASK_PRIORITIES).default('NORMAL'),
+    /** "{ref}" is replaced with the bilty / load / agent. Blank uses the trigger's default. */
+    titleTemplate: z.preprocess(blank, z.string().trim().max(120).optional()),
+    /**
+     * Escalation (docs/decisions/0029-task-escalation.md): a task still open this many hours after
+     * it is due moves to the role or person below, at high priority. Empty: never.
+     */
+    escalateAfterHours: z.preprocess(
+      (v) => (v === '' || v === null ? undefined : v),
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(24 * 30)
+        .optional(),
+    ),
+    escalateToRoleId: optionalId(),
+    escalateToUserId: optionalId(),
+  })
+  .superRefine((r, ctx) => {
+    if (r.escalateAfterHours && !r.escalateToRoleId && !r.escalateToUserId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['escalateToRoleId'],
+        message: 'Choose who an overdue task goes to',
+      });
+    }
+  });
 export type TaskRuleInput = z.infer<typeof taskRuleInputSchema>;
 
 /** The rules every company starts with: the task lists Railivo had before rules were editable. */
@@ -368,12 +393,16 @@ export interface TaskDto {
   createdAt: string;
   completedAt: string | null;
   completedByName: string | null;
+  /** Moved up to a manager because it stayed open past its time. */
+  escalatedAt: string | null;
 }
 
 export interface TaskRuleDto extends TaskRuleInput {
   id: string;
   assigneeRole: { id: string; name: string } | null;
   assigneeUser: { id: string; name: string } | null;
+  escalateToRole: { id: string; name: string } | null;
+  escalateToUser: { id: string; name: string } | null;
   openTasks: number;
   createdAt: string;
 }

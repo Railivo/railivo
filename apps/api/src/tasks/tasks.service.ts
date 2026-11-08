@@ -3,6 +3,8 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  type OnModuleDestroy,
+  type OnModuleInit,
 } from '@nestjs/common';
 import {
   AT_DESTINATION_STATUSES,
@@ -91,12 +93,18 @@ export function toTaskDto(t: TaskRow, now = new Date()): TaskDto {
     createdAt: t.createdAt.toISOString(),
     completedAt: t.completedAt?.toISOString() ?? null,
     completedByName: t.completedByName,
+    escalatedAt: t.escalatedAt?.toISOString() ?? null,
   };
 }
 
+/** How often every company's rule tasks and escalations are brought up to date, outside tests. */
+const SWEEP_EVERY_MS = 5 * 60_000;
+
 /** Office tasks and the rules that create them (docs/PLAN.md 9c, 9d). */
 @Injectable()
-export class TasksService {
+export class TasksService implements OnModuleInit, OnModuleDestroy {
+  private sweepTimer: NodeJS.Timeout | null = null;
+
   private lastSync = new Map<string, number>();
 
   constructor(
@@ -106,6 +114,30 @@ export class TasksService {
   ) {}
 
   /* ---------- Tasks ---------- */
+
+  /**
+   * Rule tasks and escalations also run on a timer, so an overdue task moves up to its manager
+   * even when nobody has the task list open (decision 0029).
+   */
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    this.sweepTimer = setInterval(() => {
+      this.sweep().catch((error) => console.error('Task sweep failed', error));
+    }, SWEEP_EVERY_MS);
+    this.sweepTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  async sweep() {
+    const tenants = await this.prisma.tenant.findMany({
+      where: { isActive: true },
+      select: { id: true },
+    });
+    for (const t of tenants) await this.sync(t.id, true);
+  }
 
   async list(user: CurrentUserContext, view: 'mine' | 'all' | 'done'): Promise<TaskDto[]> {
     await this.sync(user.tenantId);
@@ -368,18 +400,19 @@ export class TasksService {
       include: ruleInclude,
       orderBy: { createdAt: 'asc' },
     });
-    return rules.map((r) => this.ruleDto(r));
+    return this.ruleDtos(rules);
   }
 
   async createRule(user: CurrentUserContext, input: TaskRuleInput): Promise<TaskRuleDto> {
     await this.assertAssignee(user.tenantId, input.assigneeRoleId, input.assigneeUserId);
+    await this.assertAssignee(user.tenantId, input.escalateToRoleId, input.escalateToUserId);
     const rule = await this.prisma.taskRule.create({
       data: { tenantId: user.tenantId, ...this.ruleData(input) },
       include: ruleInclude,
     });
     await this.auditRule(user, 'task_rule.created', rule.id, input);
     this.lastSync.delete(user.tenantId);
-    return this.ruleDto(rule);
+    return (await this.ruleDtos([rule]))[0] as TaskRuleDto;
   }
 
   async updateRule(
@@ -390,6 +423,7 @@ export class TasksService {
     const before = await this.prisma.taskRule.findFirst({ where: { id, tenantId: user.tenantId } });
     if (!before) throw new NotFoundException('Rule not found');
     await this.assertAssignee(user.tenantId, input.assigneeRoleId, input.assigneeUserId);
+    await this.assertAssignee(user.tenantId, input.escalateToRoleId, input.escalateToUserId);
     const rule = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.taskRule.update({
         where: { id },
@@ -407,8 +441,9 @@ export class TasksService {
           },
         });
       } else {
+        // Escalated tasks stay with whoever they were escalated to.
         await tx.task.updateMany({
-          where: { ruleId: id, status: 'OPEN' },
+          where: { ruleId: id, status: 'OPEN', escalatedAt: null },
           data: {
             assigneeRoleId: input.assigneeRoleId ?? null,
             assigneeUserId: input.assigneeUserId ?? null,
@@ -420,7 +455,7 @@ export class TasksService {
     });
     await this.auditRule(user, 'task_rule.updated', id, input);
     this.lastSync.delete(user.tenantId);
-    return this.ruleDto(rule);
+    return (await this.ruleDtos([rule]))[0] as TaskRuleDto;
   }
 
   async deleteRule(user: CurrentUserContext, id: string): Promise<void> {
@@ -449,10 +484,38 @@ export class TasksService {
       dueInHours: input.dueInHours,
       priority: input.priority,
       titleTemplate: input.titleTemplate ?? null,
+      escalateAfterHours: input.escalateAfterHours ?? null,
+      escalateToRoleId: input.escalateAfterHours ? (input.escalateToRoleId ?? null) : null,
+      escalateToUserId: input.escalateAfterHours ? (input.escalateToUserId ?? null) : null,
     };
   }
 
-  private ruleDto(r: RuleRow): TaskRuleDto {
+  /** Rules as shown, with the names of who overdue tasks go to. */
+  private async ruleDtos(rules: RuleRow[]): Promise<TaskRuleDto[]> {
+    const roleIds = rules.map((r) => r.escalateToRoleId).filter((x): x is string => !!x);
+    const userIds = rules.map((r) => r.escalateToUserId).filter((x): x is string => !!x);
+    const [roles, users] = await Promise.all([
+      roleIds.length
+        ? this.prisma.accessRole.findMany({
+            where: { id: { in: roleIds } },
+            select: { id: true, name: true },
+          })
+        : [],
+      userIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, name: true },
+          })
+        : [],
+    ]);
+    return rules.map((r) => ({
+      ...this.ruleDto(r),
+      escalateToRole: roles.find((x) => x.id === r.escalateToRoleId) ?? null,
+      escalateToUser: users.find((x) => x.id === r.escalateToUserId) ?? null,
+    }));
+  }
+
+  private ruleDto(r: RuleRow): Omit<TaskRuleDto, 'escalateToRole' | 'escalateToUser'> {
     return {
       id: r.id,
       name: r.name,
@@ -464,6 +527,9 @@ export class TasksService {
       dueInHours: r.dueInHours,
       priority: r.priority,
       titleTemplate: r.titleTemplate ?? undefined,
+      escalateAfterHours: r.escalateAfterHours ?? undefined,
+      escalateToRoleId: r.escalateToRoleId,
+      escalateToUserId: r.escalateToUserId,
       assigneeRole: r.assigneeRole,
       assigneeUser: r.assigneeUser,
       openTasks: r._count.tasks,
@@ -559,6 +625,49 @@ export class TasksService {
       await this.prisma.task.updateMany({
         where: { id: { in: resolved } },
         data: { status: 'DONE', completedAt: now, completedByName: 'Railivo (work done)' },
+      });
+    }
+    await this.escalate(tenantId, rule, now);
+  }
+
+  /**
+   * A rule task still open escalateAfterHours past its due time moves to the rule's escalation
+   * role or person at high priority, once, and the move is audited (decision 0029).
+   */
+  private async escalate(tenantId: string, rule: TaskRule, now: Date) {
+    if (!rule.escalateAfterHours || (!rule.escalateToRoleId && !rule.escalateToUserId)) return;
+    const late = await this.prisma.task.findMany({
+      where: {
+        ruleId: rule.id,
+        status: 'OPEN',
+        escalatedAt: null,
+        dueAt: { lt: new Date(now.getTime() - rule.escalateAfterHours * 3_600_000) },
+      },
+      select: { id: true, title: true, assigneeRoleId: true, assigneeUserId: true },
+    });
+    for (const t of late) {
+      // Only one escalation per task, even if two sweeps overlap.
+      const { count } = await this.prisma.task.updateMany({
+        where: { id: t.id, escalatedAt: null },
+        data: {
+          escalatedAt: now,
+          priority: 'HIGH',
+          assigneeRoleId: rule.escalateToRoleId,
+          assigneeUserId: rule.escalateToUserId,
+        },
+      });
+      if (count !== 1) continue;
+      await this.audit.record({
+        tenantId,
+        action: 'task.escalated',
+        entityType: 'Task',
+        entityId: t.id,
+        data: {
+          title: t.title,
+          rule: rule.name,
+          from: { roleId: t.assigneeRoleId, userId: t.assigneeUserId },
+          to: { roleId: rule.escalateToRoleId, userId: rule.escalateToUserId },
+        },
       });
     }
   }

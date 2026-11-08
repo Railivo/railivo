@@ -84,6 +84,11 @@ export function TaskCard({
               <Repeat className="size-3.5" /> {TASK_REPEAT_LABELS[task.repeat]}
             </span>
           ) : null}
+          {task.escalatedAt && open ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 font-semibold text-red-700">
+              Escalated {when(task.escalatedAt)}
+            </span>
+          ) : null}
           <span>
             For {task.assigneeUser?.name ?? task.assigneeRole?.name ?? 'everyone'}
             {task.rule ? ` · from rule "${task.rule.name}"` : ''}

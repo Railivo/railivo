@@ -7,6 +7,15 @@ import { adminSend } from '@/lib/admin';
 import { readRupees } from '@/lib/amounts';
 import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
 
+/** "role:<id>" or "user:<id>" from a person-or-role picker. */
+function pick(form: FormData, name: string) {
+  const v = text(form, name);
+  return {
+    roleId: v.startsWith('role:') ? v.slice(5) : null,
+    userId: v.startsWith('user:') ? v.slice(5) : null,
+  };
+}
+
 /** "role:<id>" or "user:<id>" from the assignee picker. */
 function assignee(form: FormData) {
   const v = text(form, 'assignee');
@@ -82,6 +91,9 @@ export async function saveRuleAction(
     dueInHours: hours('dueInHours'),
     priority: text(form, 'priority') || 'NORMAL',
     titleTemplate: text(form, 'titleTemplate'),
+    escalateAfterHours: text(form, 'escalateAfterHours'),
+    escalateToRoleId: pick(form, 'escalateTo').roleId,
+    escalateToUserId: pick(form, 'escalateTo').userId,
   });
   if (!parsed.success) {
     return {
