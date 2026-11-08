@@ -234,3 +234,194 @@ html[data-splash="seen"] .splash {
     display: none;
   }
 }
+
+/* ---------- Dark theme (docs/decisions/0026-dark-theme.md) ---------- */
+
+/*
+ * The signed-in areas (admin and agent) carry data-theme; prints, shared links and the public
+ * site never do, so documents always print light. Dark swaps ink and white, turns the warm greys
+ * around, and darkens the tinted notices, so pages need no changes of their own.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-white: #221f1b;
+  --color-ink: #f4f0e8;
+  --color-ink-soft: #e6e2db;
+  --color-canvas: #12100d;
+
+  --color-slate-50: #1a1714;
+  --color-slate-100: #24201c;
+  --color-slate-200: #34302a;
+  --color-slate-300: #4a443c;
+  --color-slate-400: #7d756a;
+  --color-slate-500: #a39b90;
+  --color-slate-600: #c4bdb2;
+  --color-slate-700: #d9d3ca;
+  --color-slate-800: #ebe7e0;
+  --color-slate-900: #f7f4ef;
+
+  --color-brand-50: #2f1a0e;
+  --color-brand-100: #3d200f;
+  --color-brand-200: #6b3214;
+  --color-brand-700: #fb9a5c;
+  --color-brand-800: #fdb787;
+  --color-brand-900: #fed2b0;
+
+  --color-rail: #9ed4bd;
+  --color-rail-soft: #17302a;
+  --color-mustard-soft: #3a3013;
+
+  --color-red-50: #3a1515;
+  --color-red-100: #4a1b1b;
+  --color-red-200: #6e2626;
+  --color-red-600: #f88a8a;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-amber-50: #33270c;
+  --color-amber-200: #6b5214;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-green-50: #10291c;
+  --color-green-700: #86efac;
+  --color-green-800: #bbf7d0;
+  --color-green-900: #dcfce7;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --shadow-float: 0 12px 32px -10px rgb(0 0 0 / 0.8);
+}
+
+/* The warm glow behind the app, in the dark. */
+.theme-root[data-theme="dark"],
+html[data-theme="dark"] body {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(1200px 500px at 0% -10%, #3a1f10 0%, transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, #1d2a24 0%, transparent 55%);
+  background-attachment: fixed;
+  color: var(--color-ink);
+}
+
+/* ---------- The light / dark switch: a knob in a lit, inset track ---------- */
+
+.theme-switch {
+  --w: 5.75rem;
+  --h: 2.5rem;
+  --knob: 2rem;
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  flex-shrink: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  /* Light: a cool, frosted track sunk into the surface. */
+  background: linear-gradient(180deg, #93a5c0 0%, #b3c1d6 55%, #c9d3e2 100%);
+  box-shadow:
+    inset 0 3px 6px rgb(52 66 92 / 0.45),
+    inset 0 -1px 1px rgb(255 255 255 / 0.8),
+    0 1px 0 rgb(255 255 255 / 0.9);
+  transition:
+    background 0.45s ease,
+    box-shadow 0.45s ease;
+}
+
+.theme-switch:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 3px;
+}
+
+.theme-switch-label {
+  position: absolute;
+  top: 50%;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transform: translateY(-50%) skewX(-6deg);
+  transition:
+    opacity 0.35s ease,
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.theme-switch-light {
+  left: 0.75rem;
+  color: #ffffff;
+  text-shadow:
+    0 0 4px rgb(255 255 255 / 0.95),
+    0 0 10px rgb(150 200 255 / 0.9),
+    0 0 18px rgb(120 170 255 / 0.6);
+}
+
+.theme-switch-dark {
+  right: 0.8rem;
+  color: #ffd2a3;
+  opacity: 0;
+  text-shadow:
+    0 0 4px rgb(255 160 70 / 0.95),
+    0 0 10px rgb(255 120 30 / 0.85),
+    0 0 18px rgb(255 100 0 / 0.55);
+}
+
+.theme-switch-knob {
+  position: absolute;
+  top: calc((var(--h) - var(--knob)) / 2);
+  left: calc(var(--w) - var(--knob) - (var(--h) - var(--knob)) / 2);
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: 999px;
+  /* A raised puck: lit from above, its side visible below, its shadow on the track. */
+  background: radial-gradient(circle at 40% 30%, #f4f6fa 0%, #d6dce7 55%, #b7c1d1 100%);
+  box-shadow:
+    inset 0 2px 2px rgb(255 255 255 / 0.9),
+    inset 0 -3px 4px rgb(90 105 135 / 0.35),
+    0 4px 0 #9aa7bc,
+    0 8px 14px rgb(40 52 75 / 0.45);
+  transition:
+    left 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.45s ease,
+    box-shadow 0.45s ease;
+}
+
+.theme-switch[aria-checked="true"] {
+  /* Dark: a charcoal track with an orange rim of light. */
+  background: linear-gradient(180deg, #121115 0%, #23212a 60%, #2c2a33 100%);
+  box-shadow:
+    inset 0 3px 7px rgb(0 0 0 / 0.75),
+    inset 0 0 0 1px rgb(255 130 40 / 0.55),
+    inset 0 0 10px rgb(255 110 20 / 0.35),
+    0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+.theme-switch[aria-checked="true"] .theme-switch-knob {
+  left: calc((var(--h) - var(--knob)) / 2);
+  background: radial-gradient(circle at 40% 30%, #4a4852 0%, #2b2a31 60%, #1b1a1f 100%);
+  box-shadow:
+    inset 0 2px 2px rgb(255 255 255 / 0.12),
+    inset 0 -3px 4px rgb(0 0 0 / 0.5),
+    0 4px 0 #0d0c10,
+    0 8px 14px rgb(0 0 0 / 0.7);
+}
+
+.theme-switch[aria-checked="true"] .theme-switch-light {
+  opacity: 0;
+  transform: translateY(-50%) translateX(-6px) skewX(-6deg);
+}
+
+.theme-switch[aria-checked="true"] .theme-switch-dark {
+  opacity: 1;
+}
+
+.theme-switch:not([aria-checked="true"]) .theme-switch-dark {
+  transform: translateY(-50%) translateX(6px) skewX(-6deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch,
+  .theme-switch-knob,
+  .theme-switch-label {
+    transition: none;
+  }
+}

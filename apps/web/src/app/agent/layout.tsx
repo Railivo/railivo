@@ -4,18 +4,20 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
 import { Logo, Splash } from '@/components/brand';
+import { ThemeRoot, ThemeToggle } from '@/components/theme';
 import { adminFetch } from '@/lib/admin';
 import { requireAgentUser } from '@/lib/session';
+import { currentTheme } from '@/lib/theme';
 import { AgentNav } from './agent-nav';
 
 export const metadata: Metadata = { title: { default: 'Agent', template: '%s · Railivo Agent' } };
 
 export default async function AgentLayout({ children }: { children: React.ReactNode }) {
-  const { user } = await requireAgentUser();
+  const [{ user }, theme] = await Promise.all([requireAgentUser(), currentTheme()]);
   // Loading agents (docs/PLAN.md 5.5a) also get the Hub page.
   const hubs = await adminFetch<HubDto[]>('/agent/hub').catch(() => [] as HubDto[]);
   return (
-    <div className="min-h-dvh">
+    <ThemeRoot theme={theme}>
       <Splash />
       <header className="sticky top-0 z-30 px-3 pt-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-full border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl">
@@ -23,6 +25,7 @@ export default async function AgentLayout({ children }: { children: React.ReactN
             <Logo size={30} />
           </Link>
           <div className="flex items-center gap-1">
+            <ThemeToggle initial={theme} />
             <span className="hidden max-w-40 truncate px-2 text-sm font-medium text-ink/70 sm:block">
               {user.name}
             </span>
@@ -47,6 +50,6 @@ export default async function AgentLayout({ children }: { children: React.ReactN
       </header>
       <main className="mx-auto max-w-3xl px-4 pt-6 pb-28">{children}</main>
       <AgentNav loadingAgent={hubs.length > 0} />
-    </div>
+    </ThemeRoot>
   );
 }
