@@ -74,6 +74,11 @@ export function RuleForm({
   const info = TASK_TRIGGERS[trigger];
   const shows = (c: string) => (info.conditions as readonly string[]).includes(c);
   const cond = rule?.conditions;
+  const escalateTo = rule?.escalateToUserId
+    ? `user:${rule.escalateToUserId}`
+    : rule?.escalateToRoleId
+      ? `role:${rule.escalateToRoleId}`
+      : '';
   const assigned = rule?.assigneeUserId
     ? `user:${rule.assigneeUserId}`
     : rule?.assigneeRoleId
@@ -235,6 +240,54 @@ export function RuleForm({
             placeholder={info.title}
             hint="{ref} becomes the bilty, load or agent. Leave blank for the standard title."
           />
+        </section>
+
+        <section className="space-y-3 rounded-2xl bg-canvas p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            If it is still open
+          </p>
+          <p className="text-sm text-slate-500">
+            Optional. A task still open this long after it is due moves to a manager, at high
+            priority, once. Leave the hours empty for no escalation.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-medium text-slate-700">
+              Hours past due
+              <input
+                name="escalateAfterHours"
+                type="number"
+                min={1}
+                defaultValue={rule?.escalateAfterHours ?? ''}
+                placeholder="e.g. 24"
+                className={inputClass}
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700">
+              Then it goes to
+              <select name="escalateTo" defaultValue={escalateTo} className={inputClass}>
+                <option value="">Choose…</option>
+                <optgroup label="Role">
+                  {assignees.roles.map((r) => (
+                    <option key={r.id} value={`role:${r.id}`}>
+                      {r.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Person">
+                  {assignees.users.map((u) => (
+                    <option key={u.id} value={`user:${u.id}`}>
+                      {u.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              {state.fieldErrors?.escalateToRoleId ? (
+                <span className="mt-1 block text-sm text-red-600">
+                  {state.fieldErrors.escalateToRoleId}
+                </span>
+              ) : null}
+            </label>
+          </div>
         </section>
 
         <div className="flex flex-wrap items-center gap-2">
