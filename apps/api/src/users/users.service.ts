@@ -58,6 +58,7 @@ function toUserDto(u: UserRow): UserDto {
     branchIds: u.branchIds,
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
+    twoStepEnabled: Boolean(u.totpEnabledAt),
     agent: u.agent,
     lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString(),

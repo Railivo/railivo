@@ -1,6 +1,7 @@
 'use server';
 
 import { passwordResetSchema, userCreateSchema, userUpdateSchema } from '@railivo/shared';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
 import { checkbox, errorState, type FormState, readGrid, text, zodFieldErrors } from '@/lib/forms';
@@ -55,4 +56,31 @@ export async function resetPasswordAction(
     success:
       'Password reset. They have been logged out and must set their own password at next login.',
   };
+}
+
+/** For someone who lost their phone and recovery codes; they set it up again at next sign-in. */
+export async function resetTwoStepAction(id: string): Promise<FormState> {
+  try {
+    await adminSend(`/users/${id}/two-step/reset`, 'POST');
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath(`/admin/settings/users/${id}`);
+  return {
+    success:
+      'Two-step sign-in reset. They have been signed out and set it up again at next sign-in.',
+  };
+}
+
+/** Whether admin staff must use two-step sign-in. */
+export async function saveSecurityAction(_prev: FormState, form: FormData): Promise<FormState> {
+  try {
+    await adminSend('/settings/security', 'PUT', {
+      twoStepRequired: checkbox(form, 'twoStepRequired'),
+    });
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath('/admin/settings/users');
+  return { success: 'Saved. Staff are asked at their next sign-in, or within 15 minutes.' };
 }

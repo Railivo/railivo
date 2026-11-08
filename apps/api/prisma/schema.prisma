@@ -84,6 +84,15 @@ model User {
   isActive            Boolean   @default(true)
   /// Set when an admin creates the account or resets the password; cleared when the user sets their own.
   mustChangePassword  Boolean   @default(false)
+  /// Two-step sign-in (decision 0027): the authenticator secret, encrypted; set once a code is confirmed.
+  totpSecret          String?
+  /// A secret being set up, not yet confirmed with a code.
+  totpPendingSecret   String?
+  totpEnabledAt       DateTime?
+  /// The last time step a code was used for, so a code can't be used twice.
+  totpLastStep        Int?
+  /// One-time recovery codes, hashed; each is removed when used.
+  recoveryCodeHashes  String[]  @default([])
   /// For agent and station-staff logins: the agent they work for. They only see that agent's stations.
   agentId             String?   @db.Uuid
   /// What they can do (docs/PLAN.md section 9b). Null for super admins, and for users from before
@@ -390,6 +399,8 @@ model CompanyProfile {
   formLayouts            Json?
   /// Customer notifications: on/off, language, steps and wording (docs/PLAN.md 5.9); empty means off.
   notificationSettings   Json?
+  /// Admin staff must use two-step sign-in (decision 0027).
+  twoStepRequired        Boolean  @default(false)
   /// Logo and letterhead images in private storage (decision 0018).
   logoKey                String?
   logoType               String?

@@ -87,6 +87,8 @@ export interface UserDto {
   branchIds: string[];
   isActive: boolean;
   mustChangePassword: boolean;
+  /** Two-step sign-in is set up (decision 0027). */
+  twoStepEnabled: boolean;
   agent: { id: string; name: string } | null;
   lastLoginAt: string | null;
   createdAt: string;

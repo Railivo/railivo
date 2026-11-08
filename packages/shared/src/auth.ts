@@ -26,6 +26,8 @@ export interface AuthUser {
   agentId: string | null;
   /** The user must set their own password before doing anything else. */
   mustChangePassword: boolean;
+  /** Two-step sign-in (docs/PLAN.md 10): set up or not, and whether they must set it up now. */
+  twoStep: { enabled: boolean; setupRequired: boolean };
   /** Their role, e.g. "Operations"; null for super admins. */
   roleId: string | null;
   roleName: string | null;
@@ -46,4 +48,71 @@ export interface AuthTokens {
 
 export interface LoginResponse extends AuthTokens {
   user: AuthUser;
+}
+
+/* ---------- Two-step sign-in (docs/decisions/0027-two-step-sign-in.md) ---------- */
+
+/** A code from an authenticator app (6 digits) or a one-time recovery code (xxxx-xxxx). */
+const signInCode = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(\d{6}|[a-z0-9]{4}-?[a-z0-9]{4})$/, 'Enter the 6-digit code from your app');
+
+export const twoStepCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code from your app'),
+});
+export type TwoStepCodeInput = z.infer<typeof twoStepCodeSchema>;
+
+/** The second step of signing in: the challenge from the first step, and a code. */
+export const twoStepLoginSchema = z.object({
+  challenge: z.string().min(20).max(2000),
+  code: signInCode,
+});
+export type TwoStepLoginInput = z.infer<typeof twoStepLoginSchema>;
+
+export const twoStepDisableSchema = z.object({
+  password: z.string().min(1).max(200),
+  code: signInCode,
+});
+export type TwoStepDisableInput = z.infer<typeof twoStepDisableSchema>;
+
+/** Whether admin staff must use two-step sign-in (Settings → Users). */
+export const securitySettingsSchema = z.object({ twoStepRequired: z.boolean() });
+export type SecuritySettings = z.infer<typeof securitySettingsSchema>;
+
+/** The password was right; a code is needed to finish signing in. */
+export interface TwoStepChallenge {
+  twoStepRequired: true;
+  /** Short-lived; proves the password was right, nothing more. */
+  challenge: string;
+}
+export type LoginResult = LoginResponse | TwoStepChallenge;
+
+export function isTwoStepChallenge(r: LoginResult): r is TwoStepChallenge {
+  return 'twoStepRequired' in r && r.twoStepRequired === true;
+}
+
+export interface TwoStepStatus {
+  enabled: boolean;
+  /** The company requires it and it isn't set up: nothing else works until it is. */
+  setupRequired: boolean;
+  /** The company requires it of admin staff. */
+  companyRequires: boolean;
+  recoveryCodesLeft: number;
+}
+
+/** Shown once while setting up: the secret for the authenticator app, also as a link for a QR code. */
+export interface TwoStepSetupDto {
+  secret: string;
+  uri: string;
+}
+
+/** Set up: a fresh session and recovery codes, shown once. */
+export interface TwoStepEnabledDto {
+  session: LoginResponse;
+  recoveryCodes: string[];
 }

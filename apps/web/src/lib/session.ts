@@ -47,6 +47,8 @@ export function safeNextPath(next: string | null | undefined, fallback = '/admin
 /** Where a user lands after logging in, based on their roles. */
 export function homePathFor(user: AuthUser): string {
   if (user.mustChangePassword) return '/account/password';
+  // Admin staff whose company requires two-step sign-in set it up first (decision 0027).
+  if (user.twoStep?.setupRequired) return '/account/two-step';
   if (hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) return '/admin';
   if (user.agentId && hasAnyRole(user.roles, AGENT_AREA_ROLES)) return '/agent';
   return '/no-access';
@@ -82,7 +84,11 @@ export const requireUser = cache(async (returnTo = '/admin') => {
 /** The logged-in admin-panel user; anyone else is sent to their own area. */
 export const requireAdminUser = cache(async () => {
   const session = await requireUser('/admin');
-  if (session.user.mustChangePassword || !hasAnyRole(session.user.roles, ADMIN_PANEL_ROLES)) {
+  if (
+    session.user.mustChangePassword ||
+    session.user.twoStep?.setupRequired ||
+    !hasAnyRole(session.user.roles, ADMIN_PANEL_ROLES)
+  ) {
     redirect(homePathFor(session.user));
   }
   return session;
@@ -92,7 +98,12 @@ export const requireAdminUser = cache(async () => {
 export const requireAgentUser = cache(async () => {
   const session = await requireUser('/agent');
   const { user } = session;
-  if (user.mustChangePassword || !user.agentId || !hasAnyRole(user.roles, AGENT_AREA_ROLES)) {
+  if (
+    user.mustChangePassword ||
+    user.twoStep?.setupRequired ||
+    !user.agentId ||
+    !hasAnyRole(user.roles, AGENT_AREA_ROLES)
+  ) {
     redirect(homePathFor(user));
   }
   return session;

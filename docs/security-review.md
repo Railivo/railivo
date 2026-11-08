@@ -25,7 +25,7 @@ First review: 2026-11-06. Repeat before go-live and after any change to sign-in,
 
 ## Before go-live (needs decisions or accounts)
 
-1. **Two-step sign-in for admin staff.** The plan (section 10) calls for email, password and a second factor for admins. It is not built yet; it should be before real data goes in.
+1. **Two-step sign-in for admin staff:** built (decision 0027). Switch on "Admin staff must use two-step sign-in" in Settings → Users before real data goes in.
 2. **Hosting set-up** (milestone 5):
    - secrets in the host's secret store;
    - HTTPS only;

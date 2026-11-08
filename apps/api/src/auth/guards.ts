@@ -17,7 +17,13 @@ import {
 } from '@railivo/shared';
 import type { Request } from 'express';
 import type { AccessTokenPayload, CurrentUserContext } from './auth.types';
-import { IS_PUBLIC_KEY, PERMISSIONS_KEY, type PermissionCheck, ROLES_KEY } from './decorators';
+import {
+  IS_PUBLIC_KEY,
+  PERMISSIONS_KEY,
+  type PermissionCheck,
+  ROLES_KEY,
+  TWO_STEP_SETUP_KEY,
+} from './decorators';
 
 type AuthedRequest = Request & { user?: CurrentUserContext };
 
@@ -42,6 +48,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
+    let setupOnly = false;
     try {
       const payload = await this.jwt.verifyAsync<AccessTokenPayload>(token);
       // Tokens from before permissions existed carry none; the client must refresh.
@@ -54,10 +61,21 @@ export class JwtAuthGuard implements CanActivate {
         permissions: payload.roles.includes('SUPER_ADMIN') ? FULL_ACCESS : payload.perms,
         branchIds: payload.br ?? [],
       };
-      return true;
+      setupOnly = payload.tsu === true;
     } catch {
       throw new UnauthorizedException();
     }
+    // Admin staff whose company requires two-step sign-in can only set it up until they have.
+    if (
+      setupOnly &&
+      !this.reflector.getAllAndOverride<boolean>(TWO_STEP_SETUP_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
+      throw new ForbiddenException('Set up two-step sign-in first (Account → Two-step sign-in)');
+    }
+    return true;
   }
 }
 
