@@ -19,6 +19,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomFieldValues } from '@/components/custom-field-values';
+import { JourneyLine } from '@/components/journey-line';
 import { PhotoGrid, PhotoUploader } from '@/components/photos';
 import { SharePanel } from '@/components/share-panel';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
@@ -197,6 +198,14 @@ View, print or save the bilty:`}
             ) : null}
           </>
         }
+      />
+
+      <JourneyLine
+        status={bilty.status}
+        deliveryType={bilty.deliveryType}
+        events={events}
+        from={bilty.originCity}
+        to={bilty.destinationCity}
       />
 
       {created ? (

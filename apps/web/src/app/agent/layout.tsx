@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
 import { Logo, Splash } from '@/components/brand';
+import { PageTransition } from '@/components/motion';
 import { ThemeRoot, ThemeToggle } from '@/components/theme';
 import { adminFetch } from '@/lib/admin';
 import { requireAgentUser } from '@/lib/session';
@@ -48,7 +49,9 @@ export default async function AgentLayout({ children }: { children: React.ReactN
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 pt-6 pb-28">{children}</main>
+      <main className="mx-auto max-w-3xl px-4 pt-6 pb-28">
+        <PageTransition>{children}</PageTransition>
+      </main>
       <AgentNav loadingAgent={hubs.length > 0} />
     </ThemeRoot>
   );

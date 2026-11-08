@@ -16,6 +16,7 @@ import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { AreaChart, compactInr } from '@/components/area-chart';
 import { CountUp } from '@/components/count-up';
+import { Tilt } from '@/components/motion';
 import { Card } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { requireAdminUser } from '@/lib/session';
@@ -72,23 +73,25 @@ function Tile({
   i: number;
 }) {
   return (
-    <Link
-      href={href}
-      className={`rise group flex flex-col justify-between rounded-3xl p-5 shadow-soft transition hover:-translate-y-0.5 hover:shadow-float ${TONES[tone]}`}
-      style={order(i)}
-    >
-      <div className="flex items-start justify-between">
-        <span className="grid size-10 place-items-center rounded-full bg-black/10">{icon}</span>
-        <ArrowUpRight className="size-5 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-      </div>
-      <div className="mt-5">
-        <p className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          <CountUp value={value} kind={kind} />
-        </p>
-        <p className="mt-1 text-sm font-medium opacity-75">{label}</p>
-        {note ? <p className="mt-1 text-xs font-semibold opacity-90">{note}</p> : null}
-      </div>
-    </Link>
+    <Tilt className="rounded-3xl">
+      <Link
+        href={href}
+        className={`rise group flex h-full flex-col justify-between rounded-3xl p-5 shadow-soft transition-shadow hover:shadow-float ${TONES[tone]}`}
+        style={order(i)}
+      >
+        <div className="flex items-start justify-between">
+          <span className="grid size-10 place-items-center rounded-full bg-black/10">{icon}</span>
+          <ArrowUpRight className="size-5 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+        </div>
+        <div className="mt-5">
+          <p className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+            <CountUp value={value} kind={kind} />
+          </p>
+          <p className="mt-1 text-sm font-medium opacity-75">{label}</p>
+          {note ? <p className="mt-1 text-xs font-semibold opacity-90">{note}</p> : null}
+        </div>
+      </Link>
+    </Tilt>
   );
 }
 
