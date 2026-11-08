@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api';
 import { requireAdminUser } from '@/lib/session';
 import { loadUserFormData } from '../form-data';
 import { ResetPasswordForm } from '../reset-password-form';
+import { ResetTwoStepButton } from '../security-forms';
 import { UserForm } from '../user-form';
 
 export const metadata: Metadata = { title: 'Edit user' };
@@ -49,6 +50,13 @@ export default async function EditUserPage({ params }: { params: Promise<{ id: s
       ) : null}
       <UserForm user={target} {...data} />
       <ResetPasswordForm id={target.id} />
+      {target.twoStepEnabled && target.id !== me.id && can(me.permissions, 'users', 'FULL') ? (
+        <section className="mt-6 max-w-md">
+          <h2 className="mb-2 font-semibold text-slate-900">Two-step sign-in</h2>
+          <p className="mb-3 text-sm text-slate-500">On for this person.</p>
+          <ResetTwoStepButton id={target.id} />
+        </section>
+      ) : null}
     </div>
   );
 }

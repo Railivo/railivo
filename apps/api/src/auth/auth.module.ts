@@ -5,6 +5,7 @@ import { ENV, Env } from '../config/env';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard, PermissionsGuard, RolesGuard } from './guards';
+import { SecurityController } from './security.controller';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { JwtAuthGuard, PermissionsGuard, RolesGuard } from './guards';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, SecurityController],
   providers: [
     AuthService,
     // Order matters: authenticate first, then check roles, then permissions.

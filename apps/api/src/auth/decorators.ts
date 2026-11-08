@@ -7,6 +7,10 @@ export const IS_PUBLIC_KEY = 'isPublic';
 /** Route can be called without logging in. Every other route requires a valid access token. */
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
 
+export const TWO_STEP_SETUP_KEY = 'twoStepSetup';
+/** Open to someone who must still set up two-step sign-in (decision 0027). */
+export const TwoStepSetupAllowed = () => SetMetadata(TWO_STEP_SETUP_KEY, true);
+
 export const ROLES_KEY = 'roles';
 /** Route requires the user to hold at least one of these roles. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);

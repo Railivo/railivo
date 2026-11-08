@@ -1,17 +1,25 @@
-import { type BranchDto, PERMISSION_AREAS, type UserDto } from '@railivo/shared';
+import {
+  type BranchDto,
+  PERMISSION_AREAS,
+  type SecuritySettings,
+  type UserDto,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Badge, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { userCan } from '@/lib/session';
+import { TwoStepRequirementForm } from './security-forms';
 
 export const metadata: Metadata = { title: 'Users' };
 
 export default async function UsersPage() {
-  const [users, branches, canEdit] = await Promise.all([
+  const [users, branches, canEdit, canFull, security] = await Promise.all([
     adminFetch<UserDto[]>('/users'),
     adminFetch<BranchDto[]>('/branches'),
     userCan('users', 'EDIT'),
+    userCan('users', 'FULL'),
+    adminFetch<SecuritySettings>('/settings/security'),
   ]);
   const branchCode = new Map(branches.map((b) => [b.id, b.code]));
   return (
@@ -31,6 +39,9 @@ export default async function UsersPage() {
           canEdit ? <LinkButton href="/admin/settings/users/new">Add user</LinkButton> : null
         }
       />
+      <div className="mb-4">
+        <TwoStepRequirementForm required={security.twoStepRequired} canChange={canFull} />
+      </div>
       <Table>
         <thead>
           <tr>
@@ -81,6 +92,9 @@ export default async function UsersPage() {
                   ) : (
                     <Badge tone="green">Active</Badge>
                   )}
+                  {u.twoStepEnabled ? (
+                    <span className="mt-1 block text-xs text-green-700">Two-step on</span>
+                  ) : null}
                 </Td>
                 <Td className="text-right">
                   <Link
