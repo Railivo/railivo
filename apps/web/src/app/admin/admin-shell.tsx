@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand';
+import { PageTransition } from '@/components/motion';
 import { ThemeToggle } from '@/components/theme';
 import { logoutAction } from './actions';
 import { activeFor, matchScore, type NavSection, visibleSections } from './nav-config';
@@ -223,7 +224,9 @@ export function AdminShell({
         <div className="md:hidden">
           <Dock section={active?.section ?? sections[0]} pathname={pathname} search={search} />
         </div>
-        <main className="min-w-0 flex-1 pt-6 pb-28 md:pb-12">{children}</main>
+        <main className="min-w-0 flex-1 pt-6 pb-28 md:pb-12">
+          <PageTransition>{children}</PageTransition>
+        </main>
       </div>
     </div>
   );

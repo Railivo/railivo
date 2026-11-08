@@ -45,8 +45,9 @@ export function PageHeader({
 }
 
 const buttonStyles = {
-  primary: 'bg-ink text-white shadow-float hover:bg-ink-soft',
-  brand: 'bg-brand-600 text-white shadow-soft hover:bg-brand-700',
+  // A pressable edge (decision 0028): lifted at rest, pushed in when pressed.
+  primary: 'btn-3d bg-ink text-white hover:bg-ink-soft',
+  brand: 'btn-3d bg-brand-600 text-white hover:bg-brand-700',
   secondary: 'border border-slate-200 bg-white text-ink shadow-soft hover:border-slate-300',
   danger: 'border border-red-200 bg-white text-red-700 hover:bg-red-50',
 } as const;
