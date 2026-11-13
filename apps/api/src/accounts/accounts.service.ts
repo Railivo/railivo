@@ -60,6 +60,7 @@ const DEFAULT_LEDGERS: { name: string; group: LedgerGroup; systemKey?: string }[
   { name: 'Round off', group: 'INDIRECT_EXPENSE', systemKey: 'ROUND_OFF' },
   { name: 'Agent service charges', group: 'DIRECT_EXPENSE', systemKey: 'AGENT_COMMISSION' },
   { name: 'Loading charges', group: 'DIRECT_EXPENSE', systemKey: 'LOADING_CHARGES' },
+  { name: 'Lease charges', group: 'DIRECT_EXPENSE', systemKey: 'LEASE_CHARGES' },
   { name: 'Walk-in customers', group: 'CUSTOMER', systemKey: 'WALK_IN' },
   { name: 'Capital account', group: 'CAPITAL', systemKey: 'CAPITAL' },
   { name: 'Suspense', group: 'SUSPENSE', systemKey: 'SUSPENSE' },

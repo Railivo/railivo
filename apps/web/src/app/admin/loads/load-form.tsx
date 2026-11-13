@@ -75,7 +75,7 @@ export function LoadForm({
               hint="The load number uses this branch."
             />
           )}
-          <div className="hidden sm:block" />
+          {booking === 'LEASE' ? null : <div className="hidden sm:block" />}
           {started && load ? (
             <div className="text-sm">
               <input type="hidden" name="originStationId" value={load.originStation.id} />
@@ -163,14 +163,30 @@ export function LoadForm({
             </div>
           </fieldset>
           {booking === 'LEASE' ? (
-            <SelectField
-              label="Leaseholder"
-              name="leaseholderId"
-              state={state}
-              defaultValue={load?.leaseholder?.id}
-              emptyLabel="None / not known"
-              options={leaseholders.map((l) => ({ value: l.id, label: l.name }))}
-            />
+            <>
+              <SelectField
+                label="Leaseholder"
+                name="leaseholderId"
+                state={state}
+                defaultValue={load?.leaseholder?.id}
+                emptyLabel="None / not known"
+                options={leaseholders.map((l) => ({ value: l.id, label: l.name }))}
+              />
+              <SelectField
+                label="Lease"
+                name="leaseId"
+                hint="The leased space this load uses; it counts towards that lease's capacity on the departure date"
+                state={state}
+                defaultValue={load?.leaseId}
+                emptyLabel="Not on a particular lease"
+                options={leaseholders.flatMap((h) =>
+                  h.leases.map((l) => ({
+                    value: l.id,
+                    label: `${h.name} · ${l.trainNumber}${l.compartment ? ` ${l.compartment}` : ''}${l.capacityKg ? ` · ${l.capacityKg} kg` : ''}`,
+                  })),
+                )}
+              />
+            </>
           ) : (
             <TextField
               label="Railway freight paid (₹)"

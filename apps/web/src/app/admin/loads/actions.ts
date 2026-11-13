@@ -53,6 +53,7 @@ export async function saveLoadAction(
     departureDate: text(form, 'departureDate'),
     bookingType: railway ? 'RAILWAY' : 'LEASE',
     leaseholderId: railway ? '' : text(form, 'leaseholderId'),
+    leaseId: railway ? '' : text(form, 'leaseId'),
     railwayFreightPaise: freight.paise,
     originAgentId: text(form, 'originAgentId'),
     destinationAgentId: text(form, 'destinationAgentId'),

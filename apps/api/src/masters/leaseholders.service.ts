@@ -1,11 +1,20 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { LeaseDto, LeaseholderDto, LeaseholderInput, LeaseInput } from '@railivo/shared';
+import type {
+  LeaseCalendarDto,
+  LeaseDto,
+  LeaseholderDto,
+  LeaseholderInput,
+  LeaseInput,
+} from '@railivo/shared';
+import { branchScope } from '../access/access.service';
 import { AuditService } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertStationsInTenant, leaseInclude, toLeaseDto } from './mappers';
+
+const istDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const leaseholderInclude = {
   viaAgent: { select: { id: true, name: true } },
@@ -239,6 +248,97 @@ export class LeaseholdersService {
         tx,
       );
     });
+  }
+
+  /**
+   * Lease space by day (decision 0032): for each lease valid in the window, the chargeable weight
+   * of bilties on loads using it, by the load's departure date (else the day it was made).
+   * Branch-limited people count their branches' loads only.
+   */
+  async calendar(
+    user: CurrentUserContext,
+    from: string,
+    dayCount: number,
+  ): Promise<LeaseCalendarDto> {
+    const start = new Date(`${from}T00:00:00Z`);
+    const days = Array.from({ length: dayCount }, (_, i) =>
+      new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10),
+    );
+    const last = new Date(`${days[days.length - 1]}T00:00:00Z`);
+    const leases = await this.prisma.lease.findMany({
+      where: {
+        tenantId: user.tenantId,
+        leaseholder: { isActive: true },
+        AND: [
+          { OR: [{ validFrom: null }, { validFrom: { lte: last } }] },
+          { OR: [{ validTo: null }, { validTo: { gte: start } }] },
+        ],
+      },
+      include: { ...leaseInclude, leaseholder: { select: { id: true, name: true } } },
+      orderBy: [{ trainNumber: 'asc' }, { compartment: 'asc' }],
+    });
+    const loads = leases.length
+      ? await this.prisma.load.findMany({
+          where: {
+            tenantId: user.tenantId,
+            leaseId: { in: leases.map((l) => l.id) },
+            status: { not: 'CANCELLED' },
+            ...branchScope(user.branchIds),
+            OR: [
+              { departureDate: { gte: start, lte: last } },
+              {
+                departureDate: null,
+                createdAt: {
+                  gte: new Date(start.getTime() - 86_400_000),
+                  lt: new Date(last.getTime() + 2 * 86_400_000),
+                },
+              },
+            ],
+          },
+          select: {
+            leaseId: true,
+            departureDate: true,
+            createdAt: true,
+            bilties: {
+              where: { status: { not: 'CANCELLED' } },
+              select: { chargeableWeightGrams: true },
+            },
+          },
+        })
+      : [];
+    const booked = new Map<string, { grams: number; loads: number }>();
+    for (const l of loads) {
+      const day = l.departureDate
+        ? l.departureDate.toISOString().slice(0, 10)
+        : istDay(l.createdAt);
+      const key = `${l.leaseId}|${day}`;
+      const cell = booked.get(key) ?? { grams: 0, loads: 0 };
+      cell.grams += l.bilties.reduce((sum, b) => sum + b.chargeableWeightGrams, 0);
+      cell.loads += 1;
+      booked.set(key, cell);
+    }
+    const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+    return {
+      from,
+      days,
+      rows: leases.map((lease) => {
+        const validFrom = iso(lease.validFrom);
+        const validTo = iso(lease.validTo);
+        return {
+          lease: toLeaseDto(lease),
+          leaseholder: lease.leaseholder,
+          days: days.map((date) => {
+            const cell = booked.get(`${lease.id}|${date}`);
+            return {
+              date,
+              bookedGrams: cell?.grams ?? 0,
+              loads: cell?.loads ?? 0,
+              outside: (!!validFrom && date < validFrom) || (!!validTo && date > validTo),
+            };
+          }),
+        };
+      }),
+    };
   }
 
   private async assertAgentInTenant(

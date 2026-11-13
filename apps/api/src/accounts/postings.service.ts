@@ -15,6 +15,7 @@ export const POSTING_SOURCES = [
   'LOADING_CHARGE',
   'LOADING_PAYMENT',
   'NOTE',
+  'LOAD_LEASE',
 ] as const;
 export type PostingSource = (typeof POSTING_SOURCES)[number];
 
@@ -171,6 +172,13 @@ export class PostingsService {
           return (
             await this.prisma.biltyNote.findMany({ where: { tenantId: t }, select: { id: true } })
           ).map((r) => r.id);
+        case 'LOAD_LEASE':
+          return (
+            await this.prisma.load.findMany({
+              where: { tenantId: t, leaseholderId: { not: null } },
+              select: { id: true },
+            })
+          ).map((r) => r.id);
       }
     };
     const counts = { posted: 0, reversed: 0, unchanged: 0 };
@@ -206,7 +214,46 @@ export class PostingsService {
         return this.loadingPayment(tx, tenantId, id);
       case 'NOTE':
         return this.note(tx, tenantId, id);
+      case 'LOAD_LEASE':
+        return this.loadLease(tx, tenantId, id);
     }
+  }
+
+  /**
+   * A load on a leaseholder's lease owes them its MR amount (decision 0032): lease charges are an
+   * expense, the leaseholder is owed. Paying them is an ordinary payment voucher to their ledger.
+   */
+  private async loadLease(tx: Db, tenantId: string, id: string): Promise<Wanted | null> {
+    const l = await tx.load.findFirst({ where: { id, tenantId } });
+    if (
+      !l ||
+      l.status === 'CANCELLED' ||
+      l.bookingType !== 'LEASE' ||
+      !l.leaseholderId ||
+      !l.mrAmountPaise ||
+      l.mrAmountPaise <= 0
+    ) {
+      return null;
+    }
+    const holder = await tx.leaseholder.findFirst({
+      where: { id: l.leaseholderId, tenantId },
+      select: { name: true },
+    });
+    const day = l.departureDate ?? l.loadedAt ?? l.createdAt;
+    return {
+      type: 'JOURNAL',
+      date: isoDate(day),
+      narration: `Lease for ${l.number}${l.trainNumber ? `, train ${l.trainNumber}` : ''}, ${holder?.name ?? 'leaseholder'}`,
+      reference: l.mrNumber,
+      branchId: l.branchId,
+      lines: [
+        dr(await this.sys(tx, tenantId, 'LEASE_CHARGES'), l.mrAmountPaise),
+        cr(
+          (await this.accounts.ledgerFor(tx, tenantId, { leaseholderId: l.leaseholderId })).id,
+          l.mrAmountPaise,
+        ),
+      ],
+    };
   }
 
   private sys(tx: Db, tenantId: string, key: string) {
