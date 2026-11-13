@@ -207,6 +207,26 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * A message to a staff member, such as the task digest (decision 0034). The key makes it
+   * once-only: a second message with the same key is skipped. Returns whether it was queued.
+   */
+  async queueStaff(m: {
+    tenantId: string;
+    userId: string;
+    mobile: string;
+    event: string;
+    language: string;
+    body: string;
+    dedupeKey: string;
+  }): Promise<boolean> {
+    const { count } = await this.prisma.notificationMessage.createMany({
+      data: [{ ...m, recipient: 'STAFF' }],
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
   /* ----- Sending ----- */
 
   /** Sends what is due. Runs every few seconds; tests call it directly. */

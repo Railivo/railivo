@@ -5,6 +5,7 @@ import {
   notificationSettingsSchema,
   renderTemplate,
   resolveNotificationSettings,
+  staffDigestText,
   templateProblems,
 } from './notifications';
 
@@ -59,5 +60,31 @@ describe('notifications', () => {
     expect(indianMobile('09876543210')).toBe('9876543210');
     expect(indianMobile('12345')).toBeNull();
     expect(indianMobile(null)).toBeNull();
+  });
+});
+
+describe('staff task digest', () => {
+  it('greets by first name, counts tasks, and adds the link when known', () => {
+    const v = {
+      name: 'Asha  Mehta',
+      open: 5,
+      overdue: 2,
+      dueToday: 1,
+      link: 'https://x.test/admin/tasks',
+    };
+    expect(staffDigestText('en', v)).toBe(
+      'Good morning Asha. You have 5 open tasks: 2 overdue, 1 due today. https://x.test/admin/tasks',
+    );
+    expect(staffDigestText('en', { ...v, open: 1, link: null })).toBe(
+      'Good morning Asha. You have 1 open task: 2 overdue, 1 due today.',
+    );
+    expect(staffDigestText('hi', v)).toContain('नमस्ते Asha');
+  });
+
+  it('is off by default at 9 am, and keeps the hour in the morning', () => {
+    expect(resolveNotificationSettings({}).staffDigest).toEqual({ enabled: false, hour: 9 });
+    expect(
+      notificationSettingsSchema.safeParse({ staffDigest: { enabled: true, hour: 14 } }).success,
+    ).toBe(false);
   });
 });

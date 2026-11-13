@@ -32,6 +32,10 @@ export async function saveNotificationsAction(
     enabled: checkbox(form, 'enabled'),
     deliveryOtp: checkbox(form, 'deliveryOtp'),
     language: text(form, 'language') || 'en',
+    staffDigest: {
+      enabled: checkbox(form, 'staffDigest'),
+      hour: text(form, 'staffDigestHour') || '9',
+    },
     events,
     templates,
   });

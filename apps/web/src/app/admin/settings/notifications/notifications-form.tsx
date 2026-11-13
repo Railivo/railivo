@@ -8,6 +8,7 @@ import {
   NOTIFICATION_LANGUAGES,
   NOTIFICATION_PLACEHOLDERS,
   type NotificationSettingsDto,
+  STAFF_DIGEST_HOURS,
 } from '@railivo/shared';
 import { useActionState } from 'react';
 import { FormAlert, SubmitButton } from '@/components/form';
@@ -88,6 +89,44 @@ export function NotificationsForm({
               </option>
             ))}
           </select>
+        </label>
+      </Panel>
+
+      <Panel title="Morning task digest for staff">
+        <label className="flex items-start gap-2 text-sm text-slate-800">
+          <input
+            type="checkbox"
+            name="staffDigest"
+            defaultChecked={settings.staffDigest.enabled}
+            disabled={off}
+            className="mt-0.5 h-4 w-4"
+          />
+          <span>
+            Send each person their tasks every morning
+            <span className="block text-xs text-slate-500">
+              One message a day to everyone in the office with a mobile on their login and at least
+              one open task: how many are open, overdue and due today, with a link to the task list.
+              Separate from customer messages.
+            </span>
+          </span>
+        </label>
+        <label className="block max-w-xs text-sm font-medium text-slate-700">
+          Send at
+          <select
+            name="staffDigestHour"
+            defaultValue={String(settings.staffDigest.hour)}
+            disabled={off}
+            className={input}
+          >
+            {STAFF_DIGEST_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {h}:00 am
+              </option>
+            ))}
+          </select>
+          {errors['staffDigest.hour'] ? (
+            <span className="mt-1 block text-sm text-red-600">{errors['staffDigest.hour']}</span>
+          ) : null}
         </label>
       </Panel>
 

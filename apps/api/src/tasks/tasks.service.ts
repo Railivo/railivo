@@ -1,18 +1,22 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  ADMIN_PANEL_ROLES,
   AT_DESTINATION_STATUSES,
   can,
   DEFAULT_TASK_RULES,
+  indianMobile,
   nextDue,
   type RuleConditions,
   ruleConditionsSchema,
+  staffDigestText,
   TASK_TRIGGERS,
   type TaskDto,
   type TaskInput,
@@ -25,8 +29,12 @@ import {
 import { AccessService } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { ENV, type Env } from '../config/env';
 import type { Prisma, TaskRule } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+
+const istDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const taskInclude = {
   assigneeRole: { select: { id: true, name: true } },
@@ -111,6 +119,8 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly access: AccessService,
+    private readonly notifications: NotificationsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /* ---------- Tasks ---------- */
@@ -136,7 +146,10 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
       where: { isActive: true },
       select: { id: true },
     });
-    for (const t of tenants) await this.sync(t.id, true);
+    for (const t of tenants) {
+      await this.sync(t.id, true);
+      await this.queueDigests(t.id);
+    }
   }
 
   async list(user: CurrentUserContext, view: 'mine' | 'all' | 'done'): Promise<TaskDto[]> {
@@ -158,24 +171,76 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
   /** Counts and the most urgent few, for the dashboard. */
   async summary(user: CurrentUserContext) {
     await this.sync(user.tenantId);
-    const visible = await this.visibleWhere(user, 'mine');
     const now = new Date();
-    const endOfDay = new Date(
-      `${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}T23:59:59.999+05:30`,
-    );
-    const open = { ...visible, status: 'OPEN' as const };
-    const [count, overdue, dueToday, top] = await Promise.all([
-      this.prisma.task.count({ where: open }),
-      this.prisma.task.count({ where: { ...open, dueAt: { lt: now } } }),
-      this.prisma.task.count({ where: { ...open, dueAt: { gte: now, lte: endOfDay } } }),
+    const visible = await this.visibleWhere(user, 'mine');
+    const [counts, top] = await Promise.all([
+      this.counts(user, now),
       this.prisma.task.findMany({
-        where: open,
+        where: { ...visible, status: 'OPEN' },
         include: taskInclude,
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { priority: 'desc' }],
         take: 6,
       }),
     ]);
-    return { open: count, overdue, dueToday, top: top.map((t) => toTaskDto(t, now)) };
+    return { ...counts, top: top.map((t) => toTaskDto(t, now)) };
+  }
+
+  /** A person's open tasks: all, overdue, and due by the end of today (India time). */
+  private async counts(user: CurrentUserContext, now: Date) {
+    const visible = await this.visibleWhere(user, 'mine');
+    const endOfDay = new Date(`${istDay(now)}T23:59:59.999+05:30`);
+    const open = { ...visible, status: 'OPEN' as const };
+    const [count, overdue, dueToday] = await Promise.all([
+      this.prisma.task.count({ where: open }),
+      this.prisma.task.count({ where: { ...open, dueAt: { lt: now } } }),
+      this.prisma.task.count({ where: { ...open, dueAt: { gte: now, lte: endOfDay } } }),
+    ]);
+    return { open: count, overdue, dueToday };
+  }
+
+  /**
+   * The morning task digest (decision 0034): once a day, from the company's chosen hour until
+   * noon, each active office user with a mobile on their login and at least one open task gets
+   * their counts by message. Once only per person per day, even with several servers.
+   */
+  async queueDigests(tenantId: string, now = new Date()): Promise<number> {
+    const settings = await this.notifications.getSettings(tenantId);
+    const { enabled, hour } = settings.staffDigest;
+    const hourNow = Number(
+      now.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }),
+    );
+    if (!enabled || hourNow < hour || hourNow >= 12) return 0;
+    const day = istDay(now);
+    const users = await this.prisma.user.findMany({
+      where: {
+        tenantId,
+        isActive: true,
+        phone: { not: null },
+        roles: { hasSome: [...ADMIN_PANEL_ROLES] },
+      },
+    });
+    const link = this.env.PUBLIC_WEB_URL
+      ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/admin/tasks`
+      : null;
+    let queued = 0;
+    for (const u of users) {
+      const mobile = indianMobile(u.phone);
+      if (!mobile) continue;
+      const access = await this.access.resolve(u);
+      const counts = await this.counts({ userId: u.id, tenantId, roles: u.roles, ...access }, now);
+      if (!counts.open) continue;
+      const sent = await this.notifications.queueStaff({
+        tenantId,
+        userId: u.id,
+        mobile,
+        event: 'TASK_DIGEST',
+        language: settings.language,
+        body: staffDigestText(settings.language, { name: u.name, ...counts, link }),
+        dedupeKey: `task-digest:${u.id}:${day}`,
+      });
+      if (sent) queued++;
+    }
+    return queued;
   }
 
   async create(user: CurrentUserContext, input: TaskInput): Promise<TaskDto> {
