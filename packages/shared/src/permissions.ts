@@ -271,6 +271,9 @@ export const BUILT_IN_ROLES: readonly BuiltInRole[] = [
  */
 export const PORTAL_PERMISSIONS: Permissions = p({ bilties: 'VIEW' });
 
+/** Leaseholder logins (decision 0041): view loads, limited by the API to their own leases. */
+export const LEASEHOLDER_PERMISSIONS: Permissions = p({ loads: 'VIEW' });
+
 /**
  * The account type stored on the user for a role. It decides which area they log in to;
  * the role's permissions decide what they can do there.

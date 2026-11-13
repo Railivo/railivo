@@ -75,6 +75,7 @@ export function toAuthUser(
     roles: user.roles,
     agentId: user.agentId,
     partyId: user.partyId,
+    leaseholderId: user.leaseholderId,
     mustChangePassword: user.mustChangePassword,
     twoStep: { enabled: Boolean(user.totpEnabledAt), setupRequired: twoStepSetupRequired },
     roleId: access.role?.id ?? null,

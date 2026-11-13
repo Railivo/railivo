@@ -7,6 +7,7 @@ import {
   type AuthUser,
   can,
   hasAnyRole,
+  LEASEHOLDER_AREA_ROLES,
   type PermissionArea,
   PORTAL_ROLES,
 } from '@railivo/shared';
@@ -53,6 +54,7 @@ export function homePathFor(user: AuthUser): string {
   if (hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) return '/admin';
   if (user.agentId && hasAnyRole(user.roles, AGENT_AREA_ROLES)) return '/agent';
   if (user.partyId && hasAnyRole(user.roles, PORTAL_ROLES)) return '/portal';
+  if (user.leaseholderId && hasAnyRole(user.roles, LEASEHOLDER_AREA_ROLES)) return '/leaseholder';
   return '/no-access';
 }
 
@@ -116,6 +118,20 @@ export const requirePortalUser = cache(async () => {
   const session = await requireUser('/portal');
   const { user } = session;
   if (user.mustChangePassword || !user.partyId || !hasAnyRole(user.roles, PORTAL_ROLES)) {
+    redirect(homePathFor(user));
+  }
+  return session;
+});
+
+/** The logged-in leaseholder (decision 0041); anyone else is sent to their own area. */
+export const requireLeaseholderUser = cache(async () => {
+  const session = await requireUser('/leaseholder');
+  const { user } = session;
+  if (
+    user.mustChangePassword ||
+    !user.leaseholderId ||
+    !hasAnyRole(user.roles, LEASEHOLDER_AREA_ROLES)
+  ) {
     redirect(homePathFor(user));
   }
   return session;

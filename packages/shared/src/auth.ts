@@ -26,6 +26,8 @@ export interface AuthUser {
   agentId: string | null;
   /** The customer record a portal login belongs to (decision 0038). */
   partyId: string | null;
+  /** The leaseholder a partner login belongs to (decision 0041). */
+  leaseholderId: string | null;
   /** The user must set their own password before doing anything else. */
   mustChangePassword: boolean;
   /** Two-step sign-in (docs/PLAN.md 10): set up or not, and whether they must set it up now. */

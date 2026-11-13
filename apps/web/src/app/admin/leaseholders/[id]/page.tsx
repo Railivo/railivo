@@ -1,4 +1,4 @@
-import { type AgentDto, formatInr, type LeaseholderDto } from '@railivo/shared';
+import { type AgentDto, formatInr, type LeaseholderDto, type PortalUserDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,6 +8,8 @@ import { Badge, EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/comp
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { customFieldsFor } from '@/lib/custom-fields';
+import { userCan } from '@/lib/session';
+import { PortalLogins } from '../../parties/[id]/portal-logins';
 import { DeleteLeaseButton } from '../delete-lease-button';
 import { LeaseholderForm } from '../leaseholder-form';
 
@@ -31,6 +33,10 @@ export default async function LeaseholderPage({ params }: { params: Promise<{ id
       throw error;
     }),
     adminFetch<AgentDto[]>('/agents'),
+  ]);
+  const [logins, canManage] = await Promise.all([
+    adminFetch<PortalUserDto[]>(`/leaseholders/${id}/logins`).catch(() => [] as PortalUserDto[]),
+    userCan('users', 'EDIT'),
   ]);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -117,6 +123,7 @@ export default async function LeaseholderPage({ params }: { params: Promise<{ id
           </Table>
         )}
       </section>
+      <PortalLogins owner={{ kind: 'LEASEHOLDER', id }} users={logins} canManage={canManage} />
       <DocumentsSection
         ownerType="LEASEHOLDER"
         ownerId={id}
