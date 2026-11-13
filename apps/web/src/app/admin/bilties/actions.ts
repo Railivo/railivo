@@ -1,6 +1,7 @@
 'use server';
 
 import {
+  type AgreedRateDto,
   type BiltyDto,
   biltyCancelSchema,
   biltyInputSchema,
@@ -12,6 +13,22 @@ import {
 import { redirect } from 'next/navigation';
 import { adminFetch, adminSend } from '@/lib/admin';
 import { errorState, type FormState, zodFieldErrors } from '@/lib/forms';
+
+/** The billed customer's agreed rate for this route from an accepted quotation, or null. */
+export async function agreedRateAction(q: {
+  partyId: string;
+  mode: string;
+  date: string;
+  originStationId: string;
+  destinationStationId: string;
+  originCity: string;
+  destinationCity: string;
+}): Promise<AgreedRateDto | null> {
+  const query = new URLSearchParams(q);
+  return adminFetch<{ rate: AgreedRateDto | null }>(`/quotations/agreed-rate?${query}`)
+    .then((r) => r.rate)
+    .catch(() => null);
+}
 
 /** The rail rate in the master for a station pair, or null if there is none. */
 export async function railRateAction(

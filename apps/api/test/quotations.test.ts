@@ -174,3 +174,50 @@ describe('quotations', () => {
     ).toContain(q.number);
   });
 });
+
+describe('customer rate cards', () => {
+  it('finds the customer’s agreed rate for a route on a date, from accepted quotes only', async () => {
+    const party = (await admin.post('/parties', { name: 'Credit Shipper' })).body;
+    const other = (await admin.post('/parties', { name: 'Someone Else' })).body;
+    const q = (await quote({ partyId: party.id, validUntil: '2026-12-31' })).body;
+    const ask = (extra: Record<string, string> = {}) => {
+      const query = new URLSearchParams({
+        partyId: party.id,
+        mode: 'RAIL',
+        date: '2026-11-01',
+        originStationId: st.RJT as string,
+        destinationStationId: st.HWH as string,
+        ...extra,
+      });
+      return admin
+        .get(`/quotations/agreed-rate?${query}`)
+        .then((r) => ({ ...r, body: r.body.rate }));
+    };
+    // Not accepted yet: nothing agreed.
+    expect((await ask()).body).toBeNull();
+    await admin.post(`/quotations/${q.id}/status`, { status: 'ACCEPTED' });
+
+    const found = (await ask()).body;
+    expect(found).toMatchObject({
+      number: q.number,
+      rateBasis: 'PER_KG',
+      ratePerKgPaise: 1600,
+      minChargePaise: 50_000,
+      validUntil: '2026-12-31',
+    });
+    expect((await ask({ destinationStationId: st.DEE as string })).body).toMatchObject({
+      rateBasis: 'FIXED',
+      fixedAmountPaise: 300_000,
+    });
+    // Another customer, another mode, before the quote or after it ends: nothing.
+    expect((await ask({ partyId: other.id })).body).toBeNull();
+    expect((await ask({ mode: 'ROAD' })).body).toBeNull();
+    expect((await ask({ date: '2026-10-01' })).body).toBeNull();
+    expect((await ask({ date: '2027-01-02' })).body).toBeNull();
+
+    // The bilty uses it as before.
+    const b = await bilty({ quotationLineId: found.lineId, biltyDate: '2026-11-01' });
+    expect(b.status, JSON.stringify(b.body)).toBe(201);
+    expect(b.body.ratePerKgPaise).toBe(1600);
+  });
+});
