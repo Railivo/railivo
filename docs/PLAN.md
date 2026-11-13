@@ -326,7 +326,7 @@ Each transition records the time, who made it, location and optional photos. Eac
 - **Agents**: each agent is linked to the stations they work. A station is *active* when at least one agent works it.
 - **Routes**: a route is an origin station → destination station pair with a rate. A route is **bookable** when it has an active rate and an agent at both stations. Today most routes start from Rajkot (RJT), with a few return routes into Rajkot; admins add more as the network grows.
 - **Pincodes** (from milestone 6, for online booking): every Indian pincode is mapped to its nearest active station, with flags for *pickup available*, *door delivery available*, and pickup charge zone.
-- **Leases**: reference records of leaseholders' tenders, found through IREPS, contacts, WhatsApp groups or agents: train number, route, compartment type, lease amount, validity, contacts, and which agent connects to the leaseholder. Space on a train is confirmed by the agent when a load is booked, not tracked live.
+- **Leases**: reference records of leaseholders' tenders, found through IREPS, contacts, WhatsApp groups or agents: train number, route, compartment type, lease amount, validity, contacts, and which agent connects to the leaseholder. Space on a train is confirmed by the agent when a load is booked, not tracked live. *Built (decision 0032):* a load can name its lease; **Lease space** shows the weight booked on each lease by day against its capacity (a guide, not a block); a lease load with an MR amount posts what the leaseholder is owed to their ledger.
 - **When something isn't serviceable**, the customer sees why (for example "we don't serve this route yet") and the nearest alternative, not an error.
 
 ## 8. Master data (managed by admins)

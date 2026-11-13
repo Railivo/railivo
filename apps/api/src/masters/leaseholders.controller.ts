@@ -8,9 +8,11 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
+  type LeaseCalendarDto,
   type LeaseDto,
   type LeaseholderDto,
   type LeaseholderInput,
@@ -23,6 +25,9 @@ import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { LeaseholdersService } from './leaseholders.service';
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
 @Controller()
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('masters:VIEW', 'loads:EDIT')
@@ -32,6 +37,22 @@ export class LeaseholdersController {
   @Get('leaseholders')
   list(@CurrentUser() user: CurrentUserContext): Promise<LeaseholderDto[]> {
     return this.leaseholders.list(user.tenantId);
+  }
+
+  /** Lease space by day: booked weight against each lease's capacity (decision 0032). */
+  @Get('leases/calendar')
+  @Can('loads:VIEW')
+  calendar(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('from') from?: string,
+    @Query('days') days?: string,
+  ): Promise<LeaseCalendarDto> {
+    const n = Number(days);
+    return this.leaseholders.calendar(
+      user,
+      from && DATE.test(from) ? from : today(),
+      Number.isInteger(n) && n >= 1 && n <= 31 ? n : 14,
+    );
   }
 
   @Get('leaseholders/:id')

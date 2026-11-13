@@ -259,3 +259,31 @@ export interface RateImportPreview {
   skipped: { lineNumber: number; text: string; reason: string }[];
   warnings: string[];
 }
+
+/** One day of a lease: weight booked on loads using it that day (decision 0032). */
+export interface LeaseCalendarDay {
+  date: string;
+  bookedGrams: number;
+  loads: number;
+  /** Outside the lease's valid dates. */
+  outside: boolean;
+}
+
+export interface LeaseCalendarRow {
+  lease: LeaseDto;
+  leaseholder: { id: string; name: string };
+  days: LeaseCalendarDay[];
+}
+
+/** Lease space by day: what is booked on each lease against its capacity. */
+export interface LeaseCalendarDto {
+  from: string;
+  days: string[];
+  rows: LeaseCalendarRow[];
+}
+
+/** Share of a lease's capacity a day's bookings use, or null when capacity isn't known. */
+export function leaseUsePercent(bookedGrams: number, capacityKg: number | null): number | null {
+  if (!capacityKg || capacityKg <= 0) return null;
+  return Math.round((bookedGrams / (capacityKg * 1000)) * 100);
+}

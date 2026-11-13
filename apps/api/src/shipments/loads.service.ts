@@ -13,6 +13,7 @@ import {
   type LoadStatus,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { CustomFieldsService, storedValues } from '../custom-fields/custom-fields.service';
@@ -53,6 +54,7 @@ export class LoadsService {
     private readonly events: ShipmentEventsService,
     private readonly customFields: CustomFieldsService,
     private readonly hubs: HubsService,
+    private readonly postings: PostingsService,
   ) {}
 
   /* ---------- Reading ---------- */
@@ -189,6 +191,13 @@ export class LoadsService {
             },
             include: loadInclude,
           });
+          // What the leaseholder is owed for this load, in the accounts book (decision 0032).
+          await this.postings.sync(
+            tx,
+            { tenantId: user.tenantId, userId: user.userId },
+            'LOAD_LEASE',
+            load.id,
+          );
           await this.audit.record(
             {
               tenantId: user.tenantId,
@@ -250,6 +259,13 @@ export class LoadsService {
           data: { vehicleNumber: updated.trainNumber },
         });
       }
+      // What the leaseholder is owed for this load, in the accounts book (decision 0032).
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOAD_LEASE',
+        updated.id,
+      );
       await this.audit.record(
         {
           tenantId: user.tenantId,
@@ -430,6 +446,13 @@ export class LoadsService {
         data: { status: 'CANCELLED' },
         include: loadInclude,
       });
+      // What the leaseholder is owed for this load, in the accounts book (decision 0032).
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOAD_LEASE',
+        updated.id,
+      );
       await this.audit.record(
         {
           tenantId: user.tenantId,
@@ -484,6 +507,13 @@ export class LoadsService {
         include: loadInclude,
       });
       await this.auditMove(tx, actor, load, 'load.loaded', { reportedBy, note });
+      // What the leaseholder is owed for this load, in the accounts book (decision 0032).
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'LOAD_LEASE',
+        updated.id,
+      );
       return this.toDto(updated, tx);
     });
   }
@@ -754,6 +784,8 @@ export class LoadsService {
       if (input.leaseholderId && lease.leaseholderId !== input.leaseholderId) {
         throw new BadRequestException('That lease belongs to a different leaseholder');
       }
+      // Picking a lease is enough: its leaseholder is the one owed.
+      input.leaseholderId = lease.leaseholderId;
     }
   }
 

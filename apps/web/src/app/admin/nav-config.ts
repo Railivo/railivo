@@ -8,6 +8,7 @@ import {
   BookText,
   Building2,
   Calculator,
+  CalendarRange,
   ClipboardList,
   ClipboardPenLine,
   Contact,
@@ -129,6 +130,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Bilties sent by road to a loading hub (e.g. Ahmedabad) until they are on a train',
         href: '/admin/dispatches',
         icon: Send,
+        need: [['loads', 'VIEW']],
+      },
+      {
+        label: 'Lease space',
+        hint: 'Weight booked on each train lease by day, against its capacity, so you see which leases have room',
+        href: '/admin/loads/lease-space',
+        icon: CalendarRange,
         need: [['loads', 'VIEW']],
       },
       {
