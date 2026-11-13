@@ -12,6 +12,7 @@ import {
   type PaymentType,
   type PortalBiltyDto,
   type PortalBiltyRow,
+  type PortalBookAgainDto,
   type PortalOverviewDto,
   type PortalStage,
   type PortalUserCreatedDto,
@@ -232,6 +233,46 @@ export class PortalService {
       take: 200,
     });
     return rows.map((b) => this.row(b, party.id));
+  }
+
+  /**
+   * A bilty they sent, to book the same again (decision 0047): stations, goods and receiver.
+   * Only bilties where they are the consignor, and only rail ones with both stations.
+   */
+  async biltyAgain(user: CurrentUserContext, id: string): Promise<PortalBookAgainDto> {
+    const party = await this.myParty(user);
+    const b = await this.prisma.bilty.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        consignorPartyId: party.id,
+        status: { not: 'CANCELLED' },
+      },
+      select: {
+        originStationId: true,
+        destinationStationId: true,
+        packages: true,
+        actualWeightGrams: true,
+        contents: true,
+        declaredValuePaise: true,
+        consigneeName: true,
+        consigneeMobile: true,
+      },
+    });
+    if (!b) throw new NotFoundException('Bilty not found');
+    return {
+      originStationId: b.originStationId,
+      destinationStationId: b.destinationStationId,
+      packages: b.packages,
+      weightGrams: b.actualWeightGrams,
+      goods: b.contents,
+      declaredValuePaise: b.declaredValuePaise == null ? null : Number(b.declaredValuePaise),
+      pickup: false,
+      pickupAddress: null,
+      pickupPincode: null,
+      receiverName: b.consigneeName,
+      receiverMobile: b.consigneeMobile,
+    };
   }
 
   async bilty(user: CurrentUserContext, id: string): Promise<PortalBiltyDto> {

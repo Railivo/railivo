@@ -235,6 +235,15 @@ export class PortalController {
     );
   }
 
+  /** A bilty they sent, to book it again (decision 0047). */
+  @Get('bilties/:id/again')
+  biltyAgain(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalBookAgainDto> {
+    return this.portal.biltyAgain(user, id);
+  }
+
   @Get('bilties/:id')
   bilty(
     @CurrentUser() user: CurrentUserContext,

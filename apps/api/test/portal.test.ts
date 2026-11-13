@@ -143,6 +143,16 @@ describe('customer portal', () => {
     // Other customers' and cancelled bilties don't exist for them.
     expect((await customer.get(`/portal/bilties/${notMine.id}`)).status).toBe(404);
     expect((await customer.get(`/portal/bilties/${cancelled.id}`)).status).toBe(404);
+    // Book again from what they sent; not from what they received or another's.
+    expect((await customer.get(`/portal/bilties/${sent.id}/again`)).body).toMatchObject({
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      packages: 3,
+      weightGrams: 30_000,
+      receiverName: 'Kolkata Buyer',
+    });
+    expect((await customer.get(`/portal/bilties/${received.id}/again`)).status).toBe(404);
+    expect((await customer.get(`/portal/bilties/${notMine.id}/again`)).status).toBe(404);
     expect((await customer.get('/portal/bilties?stage=IN_TRANSIT')).body).toEqual([]);
 
     // Nothing of the office or agent areas.
