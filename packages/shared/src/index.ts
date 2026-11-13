@@ -22,6 +22,7 @@ export * from './numbering';
 export * from './permissions';
 export * from './photos';
 export * from './print-layouts';
+export * from './quick-bilty';
 export * from './quotations';
 export * from './rate-chart';
 export * from './report-layouts';

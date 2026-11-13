@@ -41,6 +41,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from 'react';
@@ -348,6 +349,8 @@ export interface BiltyFormProps {
   quoted?: QuotedRate;
   /** The company's form layout (Settings → Form layout). */
   layout?: BiltyFormLayout;
+  /** Quick bilty (decision 0033): the cursor starts on packages, and saving opens the print. */
+  quick?: boolean;
 }
 
 /** The agreed rate of one quotation route (docs/PLAN.md 5.11). */
@@ -408,7 +411,15 @@ export function BiltyForm({
   template,
   quoted,
   layout,
+  quick = false,
 }: BiltyFormProps) {
+  const packagesInput = useRef<HTMLInputElement>(null);
+  // Quick bilty: what usually changes is the count and weight, so start there.
+  useEffect(() => {
+    if (!quick) return;
+    packagesInput.current?.focus();
+    packagesInput.current?.select();
+  }, [quick]);
   const fl = layout ?? STANDARD_LAYOUT;
   const shown = (key: BiltyFormField) => !fl.fields[key].hidden;
   /** The company's name for a field, or `fallback`; "(required)" when it must be filled in. */
@@ -1112,6 +1123,7 @@ export function BiltyForm({
         <div className="grid gap-4 sm:grid-cols-4">
           <Field label="Packages" error={allErrors.packages}>
             <input
+              ref={packagesInput}
               inputMode="numeric"
               value={packages}
               onChange={(e) => setPackages(e.target.value)}
@@ -1668,6 +1680,7 @@ export function BiltyForm({
   return (
     <form action={action} className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <input type="hidden" name="payload" value={payload} />
+      {quick ? <input type="hidden" name="quick" value="1" /> : null}
 
       <div className="min-w-0 space-y-6">
         <FormAlert state={state} />
@@ -1777,10 +1790,12 @@ export function BiltyForm({
               hint={
                 editing
                   ? 'Saves your corrections. The bilty number stays the same.'
-                  : 'Saves the bilty and gives it the next number for this branch and mode. You can print it straight away.'
+                  : quick
+                    ? 'Saves the bilty with the next number and opens the print dialog. Press Enter in any box to do this.'
+                    : 'Saves the bilty and gives it the next number for this branch and mode. You can print it straight away.'
               }
             >
-              {editing ? 'Save changes' : 'Create bilty'}
+              {editing ? 'Save changes' : quick ? 'Create and print' : 'Create bilty'}
             </SubmitButton>
             <Link
               href={bilty ? `/admin/bilties/${bilty.id}` : '/admin/bilties'}

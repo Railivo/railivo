@@ -45,6 +45,7 @@ import {
   Wallet,
   Warehouse,
   Workflow,
+  Zap,
 } from 'lucide-react';
 
 /**
@@ -110,6 +111,13 @@ export const SECTIONS: NavSection[] = [
         href: '/admin/bilties',
         icon: FileText,
         need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Quick bilty',
+        hint: 'Counter booking for a returning customer: type their mobile or GSTIN, check packages and weight, Enter prints',
+        href: '/admin/bilties/new/quick',
+        icon: Zap,
+        need: [['bilties', 'EDIT']],
       },
       {
         label: 'Quotations',

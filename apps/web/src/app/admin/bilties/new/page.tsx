@@ -41,9 +41,9 @@ function quotedRate(q: QuotationDto, lineId: string, parties: PartyDto[]): Quote
 export default async function NewBiltyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; quotation?: string; line?: string }>;
+  searchParams: Promise<{ from?: string; quotation?: string; line?: string; quick?: string }>;
 }) {
-  const { from, quotation, line } = await searchParams;
+  const { from, quotation, line, quick } = await searchParams;
   const [data, template, quote] = await Promise.all([
     loadBiltyFormData(),
     // "New bilty like this": start from an earlier bilty.
@@ -60,15 +60,17 @@ export default async function NewBiltyPage({
   return (
     <>
       <PageHeader
-        title="New bilty"
+        title={template && quick ? 'Quick bilty' : 'New bilty'}
         description={
-          template
-            ? `A copy of ${template.number}: check the date, invoice and e-way bill.`
-            : quoted
-              ? `From quotation ${quoted.number}, at the agreed rate. Fill in the consignee, goods and weight.`
-              : quote
-                ? `${quote.number} is not accepted or has no such route, so this bilty uses normal rates.`
-                : undefined
+          template && quick
+            ? `Like ${template.number} for ${template.consignor.name}. Check packages and weight, then press Enter to save and print.`
+            : template
+              ? `A copy of ${template.number}: check the date, invoice and e-way bill.`
+              : quoted
+                ? `From quotation ${quoted.number}, at the agreed rate. Fill in the consignee, goods and weight.`
+                : quote
+                  ? `${quote.number} is not accepted or has no such route, so this bilty uses normal rates.`
+                  : undefined
         }
         back={
           quote
@@ -77,7 +79,7 @@ export default async function NewBiltyPage({
         }
       />
       {ready ? (
-        <BiltyForm {...data} template={template} quoted={quoted} />
+        <BiltyForm {...data} template={template} quoted={quoted} quick={!!template && !!quick} />
       ) : (
         <EmptyState title="Set up a branch first">
           Bilties are issued from a branch, under its GSTIN.{' '}
