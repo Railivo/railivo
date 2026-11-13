@@ -223,6 +223,17 @@ describe('requirements', () => {
     });
     expect((await ops.get('/requirements?status=NEW')).body).toHaveLength(1);
     expect((await ops.get('/requirements?status=DECLINED')).body).toHaveLength(0);
+
+    // Found by customer, number or mobile however it is typed, and by where it came from.
+    const found = async (q: string) =>
+      (await ops.get(`/requirements?${q}`)).body.map((x: { id: string }) => x.id);
+    expect(await found('search=patel')).toEqual([r.id]);
+    expect(await found(`search=${encodeURIComponent(r.number.toLowerCase())}`)).toEqual([r.id]);
+    expect(await found(`search=${encodeURIComponent('+91 98765 43210')}`)).toEqual([r.id]);
+    expect(await found('search=brass')).toEqual([r.id]);
+    expect(await found('search=nobody')).toEqual([]);
+    expect(await found('source=PHONE')).toEqual([r.id]);
+    expect(await found('source=WEBSITE')).toEqual([]);
   });
 
   it('tells the leaseholder about new work, when messages are on', async () => {

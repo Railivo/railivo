@@ -1,13 +1,15 @@
 import {
   REQUIREMENT_SOURCE_LABELS,
+  REQUIREMENT_SOURCES,
   REQUIREMENT_STATUS_LABELS,
   REQUIREMENT_STATUSES,
   type RequirementDto,
+  type RequirementSource,
   type RequirementStatus,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { EmptyState, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
+import { EmptyState, LinkButton, PageHeader, SearchForm, Table, Td, Th } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { formatDateTime, formatDay } from '@/lib/dates';
@@ -26,14 +28,23 @@ const EMPTY: Record<RequirementStatus, string> = {
 export default async function RequirementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; source?: string }>;
 }) {
-  const { status: asked } = await searchParams;
+  const { status: asked, q, source: askedSource } = await searchParams;
+  const source = REQUIREMENT_SOURCES.includes(askedSource as RequirementSource)
+    ? (askedSource as RequirementSource)
+    : undefined;
   const status: RequirementStatus = REQUIREMENT_STATUSES.includes(asked as RequirementStatus)
     ? (asked as RequirementStatus)
     : 'NEW';
   const [rows, canEdit] = await Promise.all([
-    adminFetch<RequirementDto[]>(`/requirements?status=${status}`),
+    adminFetch<RequirementDto[]>(
+      `/requirements?${new URLSearchParams({
+        status,
+        ...(q ? { search: q } : {}),
+        ...(source ? { source } : {}),
+      })}`,
+    ),
     userCan('bilties', 'EDIT'),
   ]);
   return (
@@ -49,7 +60,7 @@ export default async function RequirementsPage({
         {REQUIREMENT_STATUSES.map((s) => (
           <Link
             key={s}
-            href={`/admin/requirements?status=${s}`}
+            href={`/admin/requirements?${new URLSearchParams({ status: s, ...(q ? { q } : {}), ...(source ? { source } : {}) })}`}
             aria-current={s === status ? 'page' : undefined}
             className={`rounded-full px-3 py-1 text-sm font-medium ${
               s === status
@@ -61,7 +72,34 @@ export default async function RequirementsPage({
           </Link>
         ))}
       </div>
-      {rows.length === 0 ? (
+      <SearchForm defaultValue={q} placeholder="Number, customer, mobile or goods">
+        <input type="hidden" name="status" value={status} />
+        <select
+          name="source"
+          defaultValue={source ?? ''}
+          aria-label="Came by"
+          className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm shadow-soft"
+        >
+          <option value="">Came by: any</option>
+          {REQUIREMENT_SOURCES.map((x) => (
+            <option key={x} value={x}>
+              {REQUIREMENT_SOURCE_LABELS[x]}
+            </option>
+          ))}
+        </select>
+      </SearchForm>
+      {rows.length === 0 && (q || source) ? (
+        <EmptyState title="Nothing matches">
+          Try another word, or{' '}
+          <Link
+            href={`/admin/requirements?status=${status}`}
+            className="font-medium text-brand-700"
+          >
+            clear the search
+          </Link>
+          .
+        </EmptyState>
+      ) : rows.length === 0 ? (
         <EmptyState title={`No ${REQUIREMENT_STATUS_LABELS[status].toLowerCase()} requirements`}>
           {EMPTY[status]}
         </EmptyState>
