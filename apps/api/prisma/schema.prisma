@@ -1767,10 +1767,15 @@ model SavedReport {
 model NotificationMessage {
   id            String    @id @default(uuid(7)) @db.Uuid
   tenantId      String    @db.Uuid
-  biltyId       String    @db.Uuid
+  /// The bilty a customer message is about; empty for staff messages such as the task digest.
+  biltyId       String?   @db.Uuid
+  /// The staff member a staff message goes to (decision 0034).
+  userId        String?   @db.Uuid
+  /// Makes a message once-only, e.g. one task digest per person per day.
+  dedupeKey     String?   @unique
   /// NotificationEvent, e.g. LOADED.
   event         String
-  /// CONSIGNOR or CONSIGNEE.
+  /// CONSIGNOR, CONSIGNEE or STAFF.
   recipient     String
   /// 10-digit Indian mobile.
   mobile        String
@@ -1791,9 +1796,10 @@ model NotificationMessage {
   createdAt     DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
-  bilty  Bilty  @relation(fields: [biltyId], references: [id])
+  bilty  Bilty? @relation(fields: [biltyId], references: [id], onDelete: Restrict)
 
   @@index([status, nextAttemptAt])
+  @@index([tenantId, userId])
   @@index([tenantId, biltyId])
 }
 

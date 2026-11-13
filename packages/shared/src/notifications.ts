@@ -216,6 +216,17 @@ export const notificationSettingsSchema = z
         ),
       )
       .default({}),
+    /**
+     * A morning message to each staff member with their open, overdue and due-today tasks
+     * (decision 0034). Separate from customer messages; needs the person's mobile on their login.
+     */
+    staffDigest: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Hour of the day in India time, from 6 to 11 in the morning. */
+        hour: z.coerce.number().int().min(6, 'From 6 am').max(11, 'Until 11 am').default(9),
+      })
+      .default({ enabled: false, hour: 9 }),
   })
   .superRefine((s, ctx) => {
     if (s.deliveryOtp && !s.enabled) {
@@ -237,6 +248,7 @@ export interface NotificationSettings {
   templates: Record<NotificationEvent, Record<NotificationLanguage, string>>;
   /** Which of those the company wrote itself. */
   customised: Record<NotificationEvent, NotificationLanguage[]>;
+  staffDigest: { enabled: boolean; hour: number };
 }
 
 export interface NotificationSettingsDto extends NotificationSettings {
@@ -266,7 +278,30 @@ export function resolveNotificationSettings(stored: unknown): NotificationSettin
     events,
     templates,
     customised,
+    staffDigest: s.staffDigest,
   };
+}
+
+/** The hours a company can choose for the staff task digest. */
+export const STAFF_DIGEST_HOURS = [6, 7, 8, 9, 10, 11] as const;
+
+export interface StaffDigestValues {
+  name: string;
+  open: number;
+  overdue: number;
+  dueToday: number;
+  /** Where to open the task list, when the server knows its web address. */
+  link: string | null;
+}
+
+/** The staff task digest, in the company's language (decision 0034). */
+export function staffDigestText(language: NotificationLanguage, v: StaffDigestValues): string {
+  const first = v.name.trim().split(/\s+/)[0] || v.name;
+  const lines =
+    language === 'hi'
+      ? `नमस्ते ${first}। आज आपके ${v.open} काम खुले हैं: ${v.overdue} समय से पीछे, ${v.dueToday} आज पूरे करने हैं।`
+      : `Good morning ${first}. You have ${v.open} open ${v.open === 1 ? 'task' : 'tasks'}: ${v.overdue} overdue, ${v.dueToday} due today.`;
+  return v.link ? `${lines} ${v.link}` : lines;
 }
 
 /** One message on a bilty's log. */

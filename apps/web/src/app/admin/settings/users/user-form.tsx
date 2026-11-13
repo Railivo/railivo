@@ -84,6 +84,7 @@ export function UserForm({ user, roles, agents, branches, actor }: UserFormProps
             label="Mobile"
             name="phone"
             type="tel"
+            hint="Also where their morning task digest goes, when Settings → Notifications has it on"
             state={state}
             defaultValue={user?.phone}
           />
