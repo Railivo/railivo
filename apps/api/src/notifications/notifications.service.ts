@@ -227,6 +227,27 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     return count === 1;
   }
 
+  /**
+   * A message to a partner, such as a leaseholder told about new work (decision 0043), inside the
+   * step's transaction so a refused step sends nothing. Once only by its key.
+   */
+  async queuePartner(
+    tx: Prisma.TransactionClient,
+    m: {
+      tenantId: string;
+      mobile: string;
+      event: string;
+      language: string;
+      body: string;
+      dedupeKey: string;
+    },
+  ): Promise<void> {
+    await tx.notificationMessage.createMany({
+      data: [{ ...m, recipient: 'LEASEHOLDER' }],
+      skipDuplicates: true,
+    });
+  }
+
   /* ----- Sending ----- */
 
   /** Sends what is due. Runs every few seconds; tests call it directly. */

@@ -8,6 +8,7 @@ type Client = Awaited<ReturnType<typeof loginAs>>;
 let app: NestExpressApplication;
 let prisma: PrismaService;
 let ops: Client;
+let admin: Client;
 let branchId: string;
 let st: Record<string, string>;
 let holderId: string;
@@ -24,7 +25,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetDatabase(prisma);
   const naad = await prisma.tenant.create({ data: { slug: 'naad', name: 'Naad Logistics' } });
-  const admin = await loginAs(app, prisma, naad, ['ADMIN']);
+  admin = await loginAs(app, prisma, naad, ['ADMIN']);
   ops = await loginAs(app, prisma, naad, ['OPS']);
   branchId = (
     await admin.post('/branches', { code: 'RJT', name: 'Rajkot', city: 'Rajkot', stateCode: '24' })
@@ -205,5 +206,47 @@ describe('requirements', () => {
     });
     expect((await ops.get('/requirements?status=NEW')).body).toHaveLength(1);
     expect((await ops.get('/requirements?status=DECLINED')).body).toHaveLength(0);
+  });
+
+  it('tells the leaseholder about new work, when messages are on', async () => {
+    const r = (await ops.post('/requirements', asked())).body;
+    const messages = () =>
+      prisma.notificationMessage.findMany({ where: { recipient: 'LEASEHOLDER' } });
+
+    // Messages off (the default): nothing is queued.
+    await ops.post(`/requirements/${r.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: holderId,
+    });
+    expect(await messages()).toHaveLength(0);
+
+    expect((await admin.put('/settings/notifications', { enabled: true })).status).toBe(200);
+    await ops.post(`/requirements/${r.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: holderId,
+    });
+    let sent = await messages();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      mobile: '9800000001',
+      event: 'LEASEHOLDER_WORK',
+      biltyId: null,
+    });
+    expect(sent[0]?.body).toContain(r.number);
+    expect(sent[0]?.body).toContain('RJT → HWH');
+    // Never the customer.
+    for (const secret of ['Patel', '9876543210', 'Industrial Estate']) {
+      expect(sent[0]?.body).not.toContain(secret);
+    }
+
+    // To an agent: not this message. Back to the leaseholder: a new one.
+    await ops.post(`/requirements/${r.id}/assign`, { assigneeType: 'AGENT', assigneeId: agentId });
+    expect(await messages()).toHaveLength(1);
+    await ops.post(`/requirements/${r.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: holderId,
+    });
+    sent = await messages();
+    expect(sent).toHaveLength(2);
   });
 });

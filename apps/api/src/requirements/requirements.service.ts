@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   calculateFreight,
   canMoveRequirement,
   financialYear,
+  indianMobile,
+  leaseholderWorkText,
   mobilesMatch,
   type PortalBookingInput,
   type PortalRequestDto,
@@ -19,6 +21,7 @@ import {
   type RequirementSheetDto,
   type RequirementSource,
   type RequirementStatus,
+  resolveNotificationSettings,
   type StationRef,
   type TransportMode,
   type WorkResponseInput,
@@ -26,8 +29,10 @@ import {
 import { assertBranchAllowed } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { ENV, type Env } from '../config/env';
 import { Prisma } from '../generated/prisma/client';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -49,6 +54,8 @@ export class RequirementsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly notifications: NotificationsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async list(user: CurrentUserContext, status?: RequirementStatus): Promise<RequirementDto[]> {
@@ -346,6 +353,7 @@ export class RequirementsService {
       const before = await this.find(tx, user, id);
       this.assertMove(before.status as RequirementStatus, 'ASSIGNED');
       const assignee = await this.assignee(tx, user.tenantId, input.assigneeType, input.assigneeId);
+      const assignedAt = new Date();
       await tx.requirement.update({
         where: { id },
         data: {
@@ -353,7 +361,7 @@ export class RequirementsService {
           assigneeType: input.assigneeType,
           assigneeId: assignee.id,
           assigneeName: assignee.name,
-          assignedAt: new Date(),
+          assignedAt,
           assignedByName: await this.me(tx, user),
           shareContact: input.shareContact,
           assignNote: input.note ?? null,
@@ -369,8 +377,56 @@ export class RequirementsService {
         type: input.assigneeType,
         shareContact: input.shareContact,
       });
+      if (input.assigneeType === 'LEASEHOLDER') {
+        await this.tellLeaseholder(tx, user.tenantId, before, assignee, assignedAt);
+      }
     });
     return this.get(user, id);
+  }
+
+  /**
+   * A message to the leaseholder that work was given to them (decision 0043): only when the
+   * company has messages on and the leaseholder has a mobile; never any customer detail. Once per
+   * assignment.
+   */
+  private async tellLeaseholder(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    r: {
+      id: string;
+      number: string;
+      originStationId: string | null;
+      destinationStationId: string | null;
+      originCity: string | null;
+      destinationCity: string | null;
+      wantedBy: Date | null;
+    },
+    holder: { name: string; phone: string | null },
+    assignedAt: Date,
+  ) {
+    const mobile = indianMobile(holder.phone);
+    if (!mobile) return;
+    const profile = await this.settings.ensureDefaults(tenantId, tx);
+    const settings = resolveNotificationSettings(profile.notificationSettings);
+    if (!settings.enabled) return;
+    const stations = await this.stations(tx, [r.originStationId, r.destinationStationId]);
+    const web = this.env.PUBLIC_WEB_URL?.replace(/\/$/, '');
+    await this.notifications.queuePartner(tx, {
+      tenantId,
+      mobile,
+      event: 'LEASEHOLDER_WORK',
+      language: settings.language,
+      body: leaseholderWorkText(settings.language, {
+        company: profile.brandName ?? profile.legalName,
+        number: r.number,
+        route: this.route(r, stations),
+        wantedBy: r.wantedBy
+          ? r.wantedBy.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+          : null,
+        link: web ? `${web}/leaseholder` : null,
+      }),
+      dedupeKey: `lease-work:${r.id}:${assignedAt.getTime()}`,
+    });
   }
 
   /** Takes it back from the assignee, to give to someone else later. */
@@ -578,11 +634,11 @@ export class RequirementsService {
       type === 'LEASEHOLDER'
         ? await tx.leaseholder.findFirst({
             where: { id, tenantId, isActive: true },
-            select: { id: true, name: true },
+            select: { id: true, name: true, phone: true },
           })
         : await tx.agent.findFirst({
             where: { id, tenantId, isActive: true },
-            select: { id: true, name: true },
+            select: { id: true, name: true, phone: true },
           });
     if (!found) {
       throw new NotFoundException(

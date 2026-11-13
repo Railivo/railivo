@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NOTIFICATION_TEMPLATES,
   indianMobile,
+  leaseholderWorkText,
   notificationSettingsSchema,
   renderTemplate,
   resolveNotificationSettings,
@@ -86,5 +87,24 @@ describe('staff task digest', () => {
     expect(
       notificationSettingsSchema.safeParse({ staffDigest: { enabled: true, hour: 14 } }).success,
     ).toBe(false);
+  });
+});
+
+describe('leaseholder work message', () => {
+  it('names the work, route and date, and adds the link when known', () => {
+    const v = {
+      company: 'Naad Logistics',
+      number: 'NL/REQ/26-27/0007',
+      route: 'RJT → HWH',
+      wantedBy: '15 Nov',
+      link: 'https://x.test/leaseholder',
+    };
+    expect(leaseholderWorkText('en', v)).toBe(
+      'Naad Logistics: new work for you, NL/REQ/26-27/0007, RJT → HWH, by 15 Nov. Please accept or give it back. https://x.test/leaseholder',
+    );
+    expect(leaseholderWorkText('en', { ...v, wantedBy: null, link: null })).toBe(
+      'Naad Logistics: new work for you, NL/REQ/26-27/0007, RJT → HWH. Please accept or give it back.',
+    );
+    expect(leaseholderWorkText('hi', v)).toContain('नया काम NL/REQ/26-27/0007');
   });
 });
