@@ -1,4 +1,4 @@
-import type { BiltyDto, PartyDto, QuotationDto } from '@railivo/shared';
+import type { BiltyDto, PartyDto, QuotationDto, RequirementDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EmptyState, PageHeader } from '@/components/ui';
@@ -41,10 +41,16 @@ function quotedRate(q: QuotationDto, lineId: string, parties: PartyDto[]): Quote
 export default async function NewBiltyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; quotation?: string; line?: string; quick?: string }>;
+  searchParams: Promise<{
+    from?: string;
+    quotation?: string;
+    line?: string;
+    quick?: string;
+    requirement?: string;
+  }>;
 }) {
-  const { from, quotation, line, quick } = await searchParams;
-  const [data, template, quote] = await Promise.all([
+  const { from, quotation, line, quick, requirement } = await searchParams;
+  const [data, template, quote, asked] = await Promise.all([
     loadBiltyFormData(),
     // "New bilty like this": start from an earlier bilty.
     from && UUID.test(from)
@@ -52,6 +58,12 @@ export default async function NewBiltyPage({
       : Promise.resolve(undefined),
     quotation && UUID.test(quotation)
       ? adminFetch<QuotationDto>(`/quotations/${quotation}`).catch(() => undefined)
+      : Promise.resolve(undefined),
+    // "Create bilty" on a requirement (decision 0036): only one that is still open.
+    requirement && UUID.test(requirement)
+      ? adminFetch<RequirementDto>(`/requirements/${requirement}`)
+          .then((r) => (r.status === 'NEW' || r.status === 'ASSIGNED' ? r : undefined))
+          .catch(() => undefined)
       : Promise.resolve(undefined),
   ]);
   const quoted = quote && line ? quotedRate(quote, line, data.parties) : undefined;
@@ -70,16 +82,28 @@ export default async function NewBiltyPage({
                 ? `From quotation ${quoted.number}, at the agreed rate. Fill in the consignee, goods and weight.`
                 : quote
                   ? `${quote.number} is not accepted or has no such route, so this bilty uses normal rates.`
-                  : undefined
+                  : asked
+                    ? `For requirement ${asked.number} from ${asked.customerName}. Saving books the requirement.`
+                    : requirement
+                      ? 'That requirement is already booked or declined, so this is an ordinary bilty.'
+                      : undefined
         }
         back={
           quote
             ? { href: `/admin/quotations/${quote.id}`, label: quote.number }
-            : { href: '/admin/bilties', label: 'Bilties' }
+            : asked
+              ? { href: `/admin/requirements/${asked.id}`, label: asked.number }
+              : { href: '/admin/bilties', label: 'Bilties' }
         }
       />
       {ready ? (
-        <BiltyForm {...data} template={template} quoted={quoted} quick={!!template && !!quick} />
+        <BiltyForm
+          {...data}
+          template={template}
+          quoted={quoted}
+          quick={!!template && !!quick}
+          requirement={template || quoted ? undefined : asked}
+        />
       ) : (
         <EmptyState title="Set up a branch first">
           Bilties are issued from a branch, under its GSTIN.{' '}

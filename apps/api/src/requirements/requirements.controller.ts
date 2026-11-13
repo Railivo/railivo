@@ -1,0 +1,117 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  ADMIN_PANEL_ROLES,
+  REQUIREMENT_STATUSES,
+  type RequirementAssignInput,
+  type RequirementDeclineInput,
+  type RequirementDto,
+  type RequirementInput,
+  type RequirementStatus,
+  requirementAssignSchema,
+  requirementDeclineSchema,
+  requirementInputSchema,
+} from '@railivo/shared';
+import type { CurrentUserContext } from '../auth/auth.types';
+import { Can, CurrentUser, Roles } from '../auth/decorators';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { RequirementsService } from './requirements.service';
+
+/** Requirements (decision 0036): who can book bilties handles them. */
+@Controller('requirements')
+@Roles(...ADMIN_PANEL_ROLES)
+@Can('bilties:VIEW')
+export class RequirementsController {
+  constructor(private readonly requirements: RequirementsService) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('status') status?: string,
+  ): Promise<RequirementDto[]> {
+    return this.requirements.list(
+      user,
+      REQUIREMENT_STATUSES.includes(status as RequirementStatus)
+        ? (status as RequirementStatus)
+        : undefined,
+    );
+  }
+
+  @Get(':id')
+  get(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementDto> {
+    return this.requirements.get(user, id);
+  }
+
+  @Post()
+  @Can('bilties:EDIT')
+  create(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(requirementInputSchema)) body: RequirementInput,
+  ): Promise<RequirementDto> {
+    return this.requirements.create(user, body);
+  }
+
+  @Put(':id')
+  @Can('bilties:EDIT')
+  update(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(requirementInputSchema)) body: RequirementInput,
+  ): Promise<RequirementDto> {
+    return this.requirements.update(user, id, body);
+  }
+
+  @Post(':id/assign')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  assign(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(requirementAssignSchema)) body: RequirementAssignInput,
+  ): Promise<RequirementDto> {
+    return this.requirements.assign(user, id, body);
+  }
+
+  @Post(':id/release')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  release(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementDto> {
+    return this.requirements.release(user, id);
+  }
+
+  @Post(':id/decline')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  decline(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(requirementDeclineSchema)) body: RequirementDeclineInput,
+  ): Promise<RequirementDto> {
+    return this.requirements.decline(user, id, body.reason);
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  reopen(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementDto> {
+    return this.requirements.reopen(user, id);
+  }
+}

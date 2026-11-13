@@ -19,6 +19,7 @@ import {
   HandCoins,
   Handshake,
   Images,
+  Inbox,
   Landmark,
   LayoutDashboard,
   LayoutList,
@@ -110,6 +111,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Every bilty (LR): create, search, print and follow each shipment',
         href: '/admin/bilties',
         icon: FileText,
+        need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Requirements',
+        hint: 'Every request to move goods lands here first: assign it to a leaseholder or agent, then book it',
+        href: '/admin/requirements',
+        icon: Inbox,
         need: [['bilties', 'VIEW']],
       },
       {

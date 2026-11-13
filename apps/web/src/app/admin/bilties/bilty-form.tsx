@@ -26,6 +26,7 @@ import {
   type PaymentType,
   paiseToRupeesInput,
   type RateBasis,
+  type RequirementDto,
   type RiskType,
   resolveBiltyFormLayout,
   type StationRef,
@@ -351,6 +352,8 @@ export interface BiltyFormProps {
   layout?: BiltyFormLayout;
   /** Quick bilty (decision 0033): the cursor starts on packages, and saving opens the print. */
   quick?: boolean;
+  /** Booked from this requirement (decision 0036): it fills the route, customer and goods. */
+  requirement?: RequirementDto;
 }
 
 /** The agreed rate of one quotation route (docs/PLAN.md 5.11). */
@@ -412,6 +415,7 @@ export function BiltyForm({
   quoted,
   layout,
   quick = false,
+  requirement,
 }: BiltyFormProps) {
   const packagesInput = useRef<HTMLInputElement>(null);
   // Quick bilty: what usually changes is the count and weight, so start there.
@@ -443,6 +447,8 @@ export function BiltyForm({
   const quote = bilty ? quotedFromBilty(bilty) : (quoted ?? agreed);
   // A new bilty from a quotation starts on its route; an edit keeps what was saved.
   const q = src ? undefined : quoted;
+  // A new bilty from a requirement starts with what the customer asked for.
+  const rq = src || q ? undefined : requirement;
   // Stations added from this form join the list straight away.
   const [stationList, setStationList] = useState(stations);
   const editing = Boolean(bilty);
@@ -453,10 +459,13 @@ export function BiltyForm({
   );
   const errors = state.fieldErrors ?? {};
 
-  const [branchId, setBranchId] = useState(src?.branch.id ?? q?.branchId ?? branches[0]?.id ?? '');
+  const [branchId, setBranchId] = useState(
+    src?.branch.id ?? q?.branchId ?? rq?.branch?.id ?? branches[0]?.id ?? '',
+  );
   const [mode, setMode] = useState<TransportMode>(
     src?.mode ??
       q?.mode ??
+      enabledModes.find((m) => m.mode === rq?.mode)?.mode ??
       enabledModes.find((m) => m.mode === start.mode)?.mode ??
       enabledModes[0]?.mode ??
       'RAIL',
@@ -465,32 +474,51 @@ export function BiltyForm({
     bilty?.biltyDate ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
   );
   const [originStationId, setOriginStationId] = useState(
-    src?.originStation?.id ?? q?.originStationId ?? '',
+    src?.originStation?.id ?? q?.originStationId ?? rq?.originStation?.id ?? '',
   );
   const [destinationStationId, setDestinationStationId] = useState(
-    src?.destinationStation?.id ?? q?.destinationStationId ?? '',
+    src?.destinationStation?.id ?? q?.destinationStationId ?? rq?.destinationStation?.id ?? '',
   );
   const [originCity, setOriginCity] = useState(
     src
       ? src.mode !== 'RAIL'
         ? src.originCity
         : ''
-      : q?.mode !== 'RAIL'
-        ? (q?.originCity ?? '')
-        : '',
+      : q
+        ? q.mode !== 'RAIL'
+          ? q.originCity
+          : ''
+        : rq && rq.mode !== 'RAIL'
+          ? (rq.originCity ?? '')
+          : '',
   );
   const [destinationCity, setDestinationCity] = useState(
     src
       ? src.mode !== 'RAIL'
         ? src.destinationCity
         : ''
-      : q?.mode !== 'RAIL'
-        ? (q?.destinationCity ?? '')
-        : '',
+      : q
+        ? q.mode !== 'RAIL'
+          ? q.destinationCity
+          : ''
+        : rq && rq.mode !== 'RAIL'
+          ? (rq.destinationCity ?? '')
+          : '',
   );
   const [vehicleNumber, setVehicleNumber] = useState(src?.vehicleNumber ?? '');
 
-  const [consignor, setConsignor] = useState(q?.customer ?? toPartyState(src?.consignor));
+  const [consignor, setConsignor] = useState(
+    q?.customer ??
+      (rq
+        ? {
+            partyId: null,
+            name: rq.customerName,
+            address: rq.pickupAddress ?? '',
+            gstin: '',
+            mobile: rq.customerMobile ?? '',
+          }
+        : toPartyState(src?.consignor)),
+  );
   const [consignee, setConsignee] = useState(toPartyState(src?.consignee));
   const [deliveryAddress, setDeliveryAddress] = useState(src?.deliveryAddress ?? '');
 
@@ -499,12 +527,13 @@ export function BiltyForm({
   const [declaredValue, setDeclaredValue] = useState(rupeesInput(bilty?.declaredValuePaise));
   const [ewayBillNumber, setEwayBillNumber] = useState(bilty?.ewayBillNumber ?? '');
 
-  const [packages, setPackages] = useState(String(src?.packages ?? '1'));
+  const [packages, setPackages] = useState(String(src?.packages ?? rq?.packages ?? '1'));
   const [packing, setPacking] = useState(src?.packing ?? '');
-  const [contents, setContents] = useState(src?.contents ?? '');
-  const [actualKg, setActualKg] = useState(src ? gramsToKgInput(src.actualWeightGrams) : '');
+  const [contents, setContents] = useState(src?.contents ?? rq?.goods ?? '');
+  const rqKg = rq?.weightGrams ? gramsToKgInput(rq.weightGrams) : '';
+  const [actualKg, setActualKg] = useState(src ? gramsToKgInput(src.actualWeightGrams) : rqKg);
   const [chargeableKg, setChargeableKg] = useState(
-    src ? gramsToKgInput(src.chargeableWeightGrams) : '',
+    src ? gramsToKgInput(src.chargeableWeightGrams) : rqKg,
   );
   const [chargeableTouched, setChargeableTouched] = useState(
     src ? src.chargeableWeightGrams !== Math.ceil(src.actualWeightGrams / 1000) * 1000 : false,
@@ -892,6 +921,7 @@ export function BiltyForm({
           ? (quote?.fixedAmountPaise ?? null)
           : readRupees(fixedAmount).paise,
     quotationLineId: quoteApplies ? (quote?.lineId ?? null) : null,
+    requirementId: rq?.id ?? null,
     charges: charges.map((c, i) => ({
       chargeTypeId: c.chargeTypeId,
       name: c.name,

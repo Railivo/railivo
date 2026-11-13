@@ -1,0 +1,209 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import { createTestApp, loginAs, resetDatabase } from './helpers';
+
+type Client = Awaited<ReturnType<typeof loginAs>>;
+let app: NestExpressApplication;
+let prisma: PrismaService;
+let ops: Client;
+let branchId: string;
+let st: Record<string, string>;
+let holderId: string;
+let agentId: string;
+
+beforeAll(async () => {
+  ({ app, prisma } = await createTestApp());
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  await resetDatabase(prisma);
+  const naad = await prisma.tenant.create({ data: { slug: 'naad', name: 'Naad Logistics' } });
+  const admin = await loginAs(app, prisma, naad, ['ADMIN']);
+  ops = await loginAs(app, prisma, naad, ['OPS']);
+  branchId = (
+    await admin.post('/branches', { code: 'RJT', name: 'Rajkot', city: 'Rajkot', stateCode: '24' })
+  ).body.id;
+  st = {};
+  for (const code of ['RJT', 'HWH'])
+    st[code] = (await admin.post('/stations', { code, name: code, cityName: code })).body.id;
+  holderId = (
+    await admin.post('/leaseholders', {
+      name: 'Shree Leasing',
+      source: 'IREPS',
+      phone: '9800000001',
+    })
+  ).body.id;
+  agentId = (
+    await admin.post('/agents', { name: 'RJT Agent', phone: '9800000002', stationIds: [st.RJT] })
+  ).body.id;
+});
+
+const open = (token: string) => request(app.getHttpServer()).get(`/public/share/${token}`);
+
+const asked = (extra: Record<string, unknown> = {}) => ({
+  source: 'PHONE',
+  mode: 'RAIL',
+  originStationId: st.RJT,
+  destinationStationId: st.HWH,
+  customerName: 'Patel Traders',
+  customerMobile: '9876543210',
+  packages: 6,
+  weightGrams: 80_000,
+  goods: 'Brass fittings',
+  pickup: true,
+  pickupAddress: '12 Industrial Estate, Rajkot',
+  wantedBy: '2026-11-15',
+  ...extra,
+});
+
+const biltyFrom = (requirementId: string) =>
+  ops.post('/bilties', {
+    branchId,
+    mode: 'RAIL',
+    biltyDate: '2026-11-13',
+    originStationId: st.RJT,
+    destinationStationId: st.HWH,
+    consignor: { name: 'Patel Traders', mobile: '9876543210' },
+    consignee: { name: 'Receiver' },
+    packages: 6,
+    actualWeightGrams: 80_000,
+    chargeableWeightGrams: 80_000,
+    rateBasis: 'FIXED',
+    fixedAmountPaise: 160_000,
+    paymentType: 'PAID',
+    deliveryType: 'STATION',
+    riskType: 'OWNER',
+    requirementId,
+  });
+
+const openTasks = async () =>
+  ((await ops.get('/office-tasks?view=all')).body as { title: string }[]).map((t) => t.title);
+
+describe('requirements', () => {
+  it('lands with the office, goes to a leaseholder or agent, and ends as a bilty', async () => {
+    expect((await ops.post('/requirements', asked({ originStationId: null }))).status).toBe(400);
+    const made = await ops.post('/requirements', asked());
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const r = made.body;
+    expect(r).toMatchObject({ status: 'NEW', route: 'RJT → HWH', assignee: null });
+    expect(r.number).toMatch(/\/REQ\/\d{2}-\d{2}\/0001$/);
+    // Someone in the office is told to take it.
+    expect(await openTasks()).toContain(`Assign requirement ${r.number}`);
+    // Nothing to share until it is assigned.
+    expect((await ops.post('/share-links', { kind: 'REQUIREMENT', id: r.id })).status).toBe(400);
+
+    // To the leaseholder, without the customer.
+    let res = await ops.post(`/requirements/${r.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: holderId,
+      note: 'Space on 22957?',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'ASSIGNED',
+      shareContact: false,
+      assignee: { type: 'LEASEHOLDER', name: 'Shree Leasing', mobile: '9800000001' },
+    });
+    expect(await openTasks()).not.toContain(`Assign requirement ${r.number}`);
+    const link = (await ops.post('/share-links', { kind: 'REQUIREMENT', id: r.id })).body;
+    let sheet = (await open(link.token)).body;
+    expect(sheet.requirementSheet).toMatchObject({
+      number: r.number,
+      from: 'RJT · RJT',
+      to: 'HWH · HWH',
+      packages: 6,
+      weightGrams: 80_000,
+      goods: 'Brass fittings',
+      pickup: true,
+      wantedBy: '2026-11-15',
+      assigneeName: 'Shree Leasing',
+      note: 'Space on 22957?',
+      customer: null,
+    });
+    const raw = JSON.stringify(sheet);
+    for (const secret of ['Patel', '9876543210', 'Industrial Estate']) {
+      expect(raw).not.toContain(secret);
+    }
+
+    // Moved to the agent doing the pickup, who needs the customer.
+    await ops.post(`/requirements/${r.id}/assign`, {
+      assigneeType: 'AGENT',
+      assigneeId: agentId,
+      shareContact: true,
+    });
+    sheet = (await open(link.token)).body;
+    expect(sheet.requirementSheet).toMatchObject({
+      assigneeName: 'RJT Agent',
+      customer: {
+        name: 'Patel Traders',
+        mobile: '9876543210',
+        pickupAddress: '12 Industrial Estate, Rajkot',
+      },
+    });
+
+    // Taken back: the link stops; given again, then booked.
+    expect((await ops.post(`/requirements/${r.id}/release`)).body.status).toBe('NEW');
+    expect((await open(link.token)).status).toBe(404);
+    await ops.post(`/requirements/${r.id}/assign`, { assigneeType: 'AGENT', assigneeId: agentId });
+    const bilty = await biltyFrom(r.id);
+    expect(bilty.status, JSON.stringify(bilty.body)).toBe(201);
+    res = await ops.get(`/requirements/${r.id}`);
+    expect(res.body).toMatchObject({
+      status: 'BOOKED',
+      bilty: { id: bilty.body.id, number: bilty.body.number },
+    });
+
+    // Once only: a second bilty from it is refused and not made.
+    expect((await biltyFrom(r.id)).status).toBe(400);
+    expect(await prisma.bilty.count()).toBe(1);
+    expect((await ops.post(`/requirements/${r.id}/decline`, { reason: 'Too late' })).status).toBe(
+      400,
+    );
+    expect((await ops.put(`/requirements/${r.id}`, asked())).status).toBe(400);
+
+    const actions = (
+      await prisma.auditLog.findMany({ where: { entityId: r.id }, orderBy: { createdAt: 'asc' } })
+    ).map((a) => a.action);
+    expect(actions.filter((a) => a.startsWith('requirement.'))).toEqual([
+      'requirement.created',
+      'requirement.assigned',
+      'requirement.assigned',
+      'requirement.released',
+      'requirement.assigned',
+      'requirement.booked',
+    ]);
+  });
+
+  it('declines with a reason, and can be reopened', async () => {
+    const r = (await ops.post('/requirements', asked({ pickup: false, pickupAddress: '' }))).body;
+    expect((await ops.post(`/requirements/${r.id}/decline`, { reason: '' })).status).toBe(400);
+    const declined = await ops.post(`/requirements/${r.id}/decline`, {
+      reason: 'No space this week',
+    });
+    expect(declined.body).toMatchObject({
+      status: 'DECLINED',
+      declineReason: 'No space this week',
+    });
+    expect(
+      (
+        await ops.post(`/requirements/${r.id}/assign`, {
+          assigneeType: 'AGENT',
+          assigneeId: agentId,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await biltyFrom(r.id)).status).toBe(400);
+    expect((await ops.post(`/requirements/${r.id}/reopen`)).body).toMatchObject({
+      status: 'NEW',
+      declineReason: null,
+    });
+    expect((await ops.get('/requirements?status=NEW')).body).toHaveLength(1);
+    expect((await ops.get('/requirements?status=DECLINED')).body).toHaveLength(0);
+  });
+});

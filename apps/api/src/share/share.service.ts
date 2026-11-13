@@ -23,6 +23,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { PhotosService } from '../photos/photos.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuotationsService } from '../quotations/quotations.service';
+import { RequirementsService } from '../requirements/requirements.service';
 import { SettingsService } from '../settings/settings.service';
 import { LoadsService } from '../shipments/loads.service';
 
@@ -32,6 +33,7 @@ const ENTITY: Record<ShareKind, string> = {
   LOAD: 'Load',
   QUOTATION: 'Quotation',
   LEASE_LOAD: 'Load',
+  REQUIREMENT: 'Requirement',
 };
 
 function hash(token: string) {
@@ -80,6 +82,7 @@ export class ShareService {
     private readonly customFields: CustomFieldsService,
     private readonly quotations: QuotationsService,
     private readonly photos: PhotosService,
+    private readonly requirements: RequirementsService,
   ) {}
 
   async create(user: CurrentUserContext, input: ShareLinkInput): Promise<ShareLinkDto> {
@@ -163,8 +166,13 @@ export class ShareService {
     let bilties: BiltyDto[] = [];
     let quotation: PublicShareDto['quotation'] = null;
     let leaseSheet: LeaseSheetDto | null = null;
+    let requirementSheet: PublicShareDto['requirementSheet'] = null;
     try {
-      if (link.kind === 'LEASE_LOAD') {
+      if (link.kind === 'REQUIREMENT') {
+        // Only while it is assigned: once booked, declined or taken back, the link stops.
+        requirementSheet = await this.requirements.sheet(tenantId, link.entityId);
+        if (!requirementSheet) throw new NotFoundException(NOT_FOUND);
+      } else if (link.kind === 'LEASE_LOAD') {
         leaseSheet = await this.leaseSheet(tenantId, link.entityId);
       } else if (link.kind === 'BILTY') {
         bilties = [await this.bilties.get(tenantId, link.entityId)];
@@ -207,6 +215,7 @@ export class ShareService {
       quotation,
       photos,
       leaseSheet,
+      requirementSheet,
     };
   }
 
@@ -286,6 +295,13 @@ export class ShareService {
   /** The sharer must be able to see the record, within their branches. */
   private async assertCanSee(user: CurrentUserContext, kind: ShareKind, id: string) {
     const area = kind === 'LOAD' || kind === 'LEASE_LOAD' ? 'loads' : 'bilties';
+    if (kind === 'REQUIREMENT') {
+      if (!can(user.permissions, 'bilties', 'VIEW')) {
+        throw new ForbiddenException('You cannot share this');
+      }
+      await this.requirements.assertShareable(user, id);
+      return;
+    }
     if (!can(user.permissions, area, 'VIEW')) throw new ForbiddenException('You cannot share this');
     const where = { id, tenantId: user.tenantId, ...branchScope(user.branchIds) };
     if (kind === 'LEASE_LOAD') {

@@ -27,6 +27,7 @@ export * from './quotations';
 export * from './rate-chart';
 export * from './report-layouts';
 export * from './reports';
+export * from './requirements';
 export * from './roles';
 export * from './share';
 export * from './statuses';

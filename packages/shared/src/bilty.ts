@@ -451,6 +451,8 @@ export const biltyInputSchema = z
     hideAmounts: z.boolean().default(false),
     /** Made from this quotation route: its agreed rate is used (docs/PLAN.md 5.11). */
     quotationLineId: nullableId(),
+    /** Booked from this requirement (decision 0036); it becomes Booked with the bilty. */
+    requirementId: nullableId(),
   })
   .superRefine((b, ctx) => {
     const issue = (path: string, message: string) =>
