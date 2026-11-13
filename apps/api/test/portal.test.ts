@@ -1,0 +1,174 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import { createTestApp, loginAs, resetDatabase } from './helpers';
+
+type Client = Awaited<ReturnType<typeof loginAs>>;
+let app: NestExpressApplication;
+let prisma: PrismaService;
+let admin: Client;
+let ops: Client;
+let branchId: string;
+let st: Record<string, string>;
+let patel: { id: string; name: string };
+let other: { id: string; name: string };
+
+beforeAll(async () => {
+  ({ app, prisma } = await createTestApp());
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  await resetDatabase(prisma);
+  const naad = await prisma.tenant.create({ data: { slug: 'naad', name: 'Naad Logistics' } });
+  admin = await loginAs(app, prisma, naad, ['ADMIN']);
+  ops = await loginAs(app, prisma, naad, ['OPS']);
+  branchId = (
+    await admin.post('/branches', { code: 'RJT', name: 'Rajkot', city: 'Rajkot', stateCode: '24' })
+  ).body.id;
+  st = {};
+  for (const code of ['RJT', 'HWH'])
+    st[code] = (await admin.post('/stations', { code, name: code, cityName: code })).body.id;
+  patel = (await admin.post('/parties', { name: 'Patel Traders', mobile: '9876543210' })).body;
+  other = (await admin.post('/parties', { name: 'Someone Else' })).body;
+});
+
+const bilty = (
+  consignor: { id: string; name: string },
+  consignee: { id?: string; name: string },
+  extra: Record<string, unknown> = {},
+) =>
+  ops.post('/bilties', {
+    branchId,
+    mode: 'RAIL',
+    biltyDate: '2026-11-13',
+    originStationId: st.RJT,
+    destinationStationId: st.HWH,
+    consignor: { partyId: consignor.id, name: consignor.name },
+    consignee: { partyId: consignee.id, name: consignee.name },
+    packages: 3,
+    actualWeightGrams: 30_000,
+    chargeableWeightGrams: 30_000,
+    rateBasis: 'FIXED',
+    fixedAmountPaise: 60_000,
+    paymentType: 'TO_PAY',
+    billTo: 'CONSIGNEE',
+    deliveryType: 'STATION',
+    riskType: 'OWNER',
+    ...extra,
+  });
+
+async function portalLogin(email: string, password: string) {
+  const res = await request(app.getHttpServer())
+    .post('/auth/login')
+    .send({ tenantSlug: 'naad', email, password });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  const token = res.body.accessToken as string;
+  const get = (path: string) =>
+    request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+  return { get, user: res.body.user };
+}
+
+describe('customer portal', () => {
+  it('lets the office give a customer a login, which sees only their own bilties', async () => {
+    // Making logins needs the users area: ops can see the list but not add.
+    expect((await ops.get(`/parties/${patel.id}/portal-users`)).status).toBe(200);
+    expect(
+      (
+        await ops.post(`/parties/${patel.id}/portal-users`, {
+          name: 'Asha',
+          email: 'asha@patel.test',
+        })
+      ).status,
+    ).toBe(403);
+    const made = await admin.post(`/parties/${patel.id}/portal-users`, {
+      name: 'Asha Patel',
+      email: 'Asha@Patel.test',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.user).toMatchObject({
+      email: 'asha@patel.test',
+      isActive: true,
+      mustChangePassword: true,
+    });
+    expect(made.body.temporaryPassword).toMatch(/^[A-Za-z2-9]{12}$/);
+    expect(
+      (
+        await admin.post(`/parties/${patel.id}/portal-users`, {
+          name: 'Another',
+          email: 'asha@patel.test',
+        })
+      ).status,
+    ).toBe(409);
+
+    // Sent by Patel, billed to the receiver; received by Patel, billed to Patel; and not theirs.
+    const sent = (await bilty(patel, { name: 'Kolkata Buyer' })).body;
+    const received = (await bilty(other, patel)).body;
+    const notMine = (await bilty(other, { name: 'Third Party' })).body;
+    const cancelled = (await bilty(patel, { name: 'Gone' })).body;
+    await admin.post(`/bilties/${cancelled.id}/cancel`, { reason: 'Customer cancelled' });
+
+    const customer = await portalLogin('asha@patel.test', made.body.temporaryPassword);
+    expect(customer.user).toMatchObject({ partyId: patel.id, roles: ['BUSINESS_USER'] });
+
+    const overview = (await customer.get('/portal/overview')).body;
+    expect(overview).toMatchObject({
+      customerName: 'Patel Traders',
+      counts: { BOOKED: 2, IN_TRANSIT: 0, DELIVERED: 0 },
+      duePaise: received.totals.balancePaise,
+    });
+    const list = (await customer.get('/portal/bilties')).body;
+    expect(list.map((b: { number: string }) => b.number).sort()).toEqual(
+      [sent.number, received.number].sort(),
+    );
+    expect(list.find((b: { id: string }) => b.id === sent.id)).toMatchObject({
+      direction: 'SENT',
+      otherParty: 'Kolkata Buyer',
+      stage: 'BOOKED',
+      duePaise: 0,
+    });
+    expect((await customer.get(`/portal/bilties/${received.id}`)).body).toMatchObject({
+      direction: 'RECEIVED',
+      consignorName: 'Someone Else',
+      timeline: [{ status: 'LR_GENERATED' }],
+    });
+    // Other customers' and cancelled bilties don't exist for them.
+    expect((await customer.get(`/portal/bilties/${notMine.id}`)).status).toBe(404);
+    expect((await customer.get(`/portal/bilties/${cancelled.id}`)).status).toBe(404);
+    expect((await customer.get('/portal/bilties?stage=IN_TRANSIT')).body).toEqual([]);
+
+    // Nothing of the office or agent areas.
+    for (const path of ['/bilties', '/parties', '/requirements', '/agent/bilties', '/users']) {
+      expect((await customer.get(path)).status, path).toBe(403);
+    }
+    // Office staff aren't portal users.
+    expect((await ops.get('/portal/overview')).status).toBe(403);
+
+    // A reset gives a new password and ends their sessions; switched off, they can't log in.
+    const reset = await admin.post(`/portal-users/${made.body.user.id}/reset-password`);
+    expect(reset.body.temporaryPassword).not.toBe(made.body.temporaryPassword);
+    await admin.post(`/portal-users/${made.body.user.id}/active`, { isActive: false });
+    const blocked = await request(app.getHttpServer()).post('/auth/login').send({
+      tenantSlug: 'naad',
+      email: 'asha@patel.test',
+      password: reset.body.temporaryPassword,
+    });
+    expect(blocked.status).toBe(401);
+    // Staff logins can't be managed from here.
+    const staff = await prisma.user.findFirstOrThrow({ where: { roles: { has: 'OPS' } } });
+    expect((await admin.post(`/portal-users/${staff.id}/reset-password`)).status).toBe(404);
+
+    const actions = (
+      await prisma.auditLog.findMany({ where: { action: { startsWith: 'portal_user.' } } })
+    ).map((a) => a.action);
+    expect(actions.sort()).toEqual([
+      'portal_user.created',
+      'portal_user.disabled',
+      'portal_user.password_reset',
+    ]);
+  });
+});

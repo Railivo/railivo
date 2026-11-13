@@ -16,6 +16,8 @@ import { NotesService } from '../invoices/notes.service';
 import { PartiesController } from '../parties/parties.controller';
 import { PartiesService } from '../parties/parties.service';
 import { PhotosModule } from '../photos/photos.module';
+import { PortalController, PortalUsersController } from '../portal/portal.controller';
+import { PortalService } from '../portal/portal.service';
 import { QuotationsController } from '../quotations/quotations.controller';
 import { QuotationsService } from '../quotations/quotations.service';
 import { PublicBookingController } from '../requirements/public-booking.controller';
@@ -70,10 +72,13 @@ import { BiltiesService } from './bilties.service';
     QuotationsController,
     RequirementsController,
     PublicBookingController,
+    PortalController,
+    PortalUsersController,
   ],
   providers: [
     ApprovalsService,
     RequirementsService,
+    PortalService,
     SettingsService,
     WorkflowService,
     PartiesService,

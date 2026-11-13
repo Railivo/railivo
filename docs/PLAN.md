@@ -89,6 +89,8 @@ The workflow and structure weren't clear enough to finish and release. This plan
 
 *Built first (decision 0037):* **Book a railway parcel** on the website takes stations, pickup or self-drop, goods, sender and receiver, shows a live estimate from the rate master, and sends the request to the office as a Website requirement. The office calls to confirm and books it. The customer checks the request with its number and mobile. Payment online and pincode serviceability come later.
 
+*Customer portal (decision 0038):* the office gives a business customer's people a login from the customer's page (temporary password, shown once). They sign in on the same page as staff and see only their own bilties: tiles for booked, on the train, at destination, delivered and needs attention, what they owe, and each shipment's journey.
+
 ### 5.2 First mile: pickup
 1. Ops (or auto-assignment by area) assigns a driver.
 2. Driver gets the task in the Partner app and the customer gets the driver's name and phone number.

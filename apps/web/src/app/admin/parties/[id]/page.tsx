@@ -1,4 +1,4 @@
-import type { PartyDto } from '@railivo/shared';
+import type { PartyDto, PortalUserDto } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { DocumentsSection } from '@/components/documents-section';
@@ -7,7 +7,9 @@ import { PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { customFieldsFor } from '@/lib/custom-fields';
+import { userCan } from '@/lib/session';
 import { PartyForm } from '../party-form';
+import { PortalLogins } from './portal-logins';
 
 export const metadata: Metadata = { title: 'Edit party' };
 
@@ -18,6 +20,10 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   });
+  const [logins, canManage] = await Promise.all([
+    adminFetch<PortalUserDto[]>(`/parties/${id}/portal-users`).catch(() => [] as PortalUserDto[]),
+    userCan('users', 'EDIT'),
+  ]);
   return (
     <>
       <PageHeader
@@ -26,6 +32,7 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
         actions={<LedgerLink partyId={id} />}
       />
       <PartyForm party={party} fields={fields} />
+      <PortalLogins partyId={id} users={logins} canManage={canManage} />
       <DocumentsSection ownerType="PARTY" ownerId={id} revalidate={`/admin/parties/${id}`} />
     </>
   );

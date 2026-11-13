@@ -45,7 +45,7 @@ export default function HomePage() {
               href="/login"
               className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white shadow-float hover:bg-ink-soft"
             >
-              Staff login
+              Sign in
             </Link>
           </nav>
         </header>

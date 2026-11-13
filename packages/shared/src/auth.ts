@@ -24,6 +24,8 @@ export interface AuthUser {
   roles: Role[];
   /** Set for agent and station-staff logins: the agent whose stations they see. */
   agentId: string | null;
+  /** The customer record a portal login belongs to (decision 0038). */
+  partyId: string | null;
   /** The user must set their own password before doing anything else. */
   mustChangePassword: boolean;
   /** Two-step sign-in (docs/PLAN.md 10): set up or not, and whether they must set it up now. */
