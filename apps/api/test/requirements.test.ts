@@ -182,6 +182,20 @@ describe('requirements', () => {
       'requirement.assigned',
       'requirement.booked',
     ]);
+
+    // The office reads the same story in plain words.
+    const story = (await ops.get(`/requirements/${r.id}/history`)).body.map(
+      (h: { what: string }) => h.what,
+    );
+    expect(story).toEqual([
+      'Taken down',
+      'Given to Shree Leasing',
+      'Private link made to send',
+      'Moved from Shree Leasing to RJT Agent',
+      'Taken back',
+      'Given to RJT Agent',
+      `Booked as bilty ${bilty.body.number}`,
+    ]);
   });
 
   it('declines with a reason, and can be reopened', async () => {

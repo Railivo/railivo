@@ -3,7 +3,9 @@ import {
   ArrowUpRight,
   BadgeIndianRupee,
   CalendarClock,
+  Globe,
   Handshake,
+  Inbox,
   MapPin,
   PackageCheck,
   Plus,
@@ -294,6 +296,32 @@ export default async function DashboardPage() {
               />
             </>
           ) : null}
+        </div>
+      ) : null}
+
+      {d.requests ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Tile
+            label="Requests waiting"
+            value={d.requests.waiting}
+            href="/admin/requirements?status=NEW"
+            icon={<Inbox className="size-5" />}
+            tone={d.requests.waiting ? 'mustard' : 'white'}
+            note={
+              d.requests.unanswered
+                ? `${d.requests.unanswered} not answered by leaseholders or agents`
+                : 'Give each to a leaseholder or agent'
+            }
+            i={7}
+          />
+          <Tile
+            label="Requests booked, 30 days"
+            value={d.requests.last30.booked}
+            href="/admin/requirements?status=BOOKED"
+            icon={<Globe className="size-5" />}
+            note={`of ${d.requests.last30.total} requests, ${d.requests.last30.online} online`}
+            i={8}
+          />
         </div>
       ) : null}
 

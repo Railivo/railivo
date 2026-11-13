@@ -11,16 +11,18 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export default async function PortalBook({
   searchParams,
 }: {
-  searchParams: Promise<{ again?: string }>;
+  searchParams: Promise<{ again?: string; bilty?: string }>;
 }) {
-  const { again } = await searchParams;
+  const { again, bilty } = await searchParams;
   const [stations, places, initial] = await Promise.all([
     adminFetch<StationRef[]>('/portal/stations'),
     adminFetch<PartyAddressDto[]>('/portal/addresses'),
     // "Book again" from one of their requests (decision 0047); a wrong id just starts empty.
     again && UUID.test(again)
       ? adminFetch<PortalBookAgainDto>(`/portal/requests/${again}/again`).catch(() => undefined)
-      : Promise.resolve(undefined),
+      : bilty && UUID.test(bilty)
+        ? adminFetch<PortalBookAgainDto>(`/portal/bilties/${bilty}/again`).catch(() => undefined)
+        : Promise.resolve(undefined),
   ]);
   return (
     <div className="max-w-3xl">

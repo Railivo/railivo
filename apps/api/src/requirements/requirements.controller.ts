@@ -15,6 +15,7 @@ import {
   type RequirementAssignInput,
   type RequirementDeclineInput,
   type RequirementDto,
+  type RequirementHistoryEntry,
   type RequirementInput,
   type RequirementStatus,
   requirementAssignSchema,
@@ -50,6 +51,14 @@ export class RequirementsController {
   @Get('new-count')
   newCount(@CurrentUser() user: CurrentUserContext): Promise<{ count: number }> {
     return this.requirements.newCount(user);
+  }
+
+  @Get(':id/history')
+  history(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementHistoryEntry[]> {
+    return this.requirements.history(user, id);
   }
 
   @Get(':id')

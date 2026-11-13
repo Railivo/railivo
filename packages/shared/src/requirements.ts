@@ -352,3 +352,11 @@ export const workResponseSchema = z
     message: 'Say why, so the office can give it to someone else',
   });
 export type WorkResponseInput = z.infer<typeof workResponseSchema>;
+
+/** One step in a requirement's history, in plain words (decision 0048). */
+export interface RequirementHistoryEntry {
+  at: string;
+  /** Who did it: a person, "Website", or the leaseholder or agent who answered. */
+  who: string;
+  what: string;
+}

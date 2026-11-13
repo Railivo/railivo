@@ -6,7 +6,7 @@ import {
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Card, PageHeader } from '@/components/ui';
+import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
@@ -40,6 +40,16 @@ export default async function PortalShipment({ params }: { params: Promise<{ id:
         title={b.number}
         description={b.route}
         back={{ href: '/portal/shipments', label: 'Shipments' }}
+        actions={
+          b.direction === 'SENT' ? (
+            <LinkButton
+              href={`/portal/book?bilty=${b.id}`}
+              hint="Opens a new booking with this route, goods and receiver filled in"
+            >
+              Book again
+            </LinkButton>
+          ) : null
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card className="p-5">
