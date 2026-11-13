@@ -30,13 +30,14 @@ export class DashboardService {
 
   async get(user: CurrentUserContext): Promise<DashboardData> {
     const today = indiaToday();
-    const [bookings, operations, money, tasks] = await Promise.all([
+    const [bookings, operations, money, tasks, requests] = await Promise.all([
       can(user.permissions, 'bilties', 'VIEW') ? this.bookings(user, today) : null,
       can(user.permissions, 'loads', 'VIEW') ? this.operations(user, today) : null,
       can(user.permissions, 'deliveries', 'VIEW') ? this.money(user, today) : null,
       can(user.permissions, 'tasks', 'VIEW') ? this.tasks.summary(user) : null,
+      can(user.permissions, 'bilties', 'VIEW') ? this.requests(user) : null,
     ]);
-    return { today, bookings, operations, money, tasks };
+    return { today, bookings, operations, money, tasks, requests };
   }
 
   private async bookings(user: CurrentUserContext, today: string) {
@@ -100,6 +101,30 @@ export class DashboardService {
         .sort((a, b) => b.bilties - a.bilties)
         .slice(0, 5),
     };
+  }
+
+  private async requests(user: CurrentUserContext) {
+    // Branch-limited people count their branches' requests and those not yet routed.
+    const mine = {
+      tenantId: user.tenantId,
+      ...(user.branchIds.length
+        ? { OR: [{ branchId: null }, { branchId: { in: [...user.branchIds] } }] }
+        : {}),
+    };
+    const since = new Date(Date.now() - 30 * 86_400_000);
+    const recent = { ...mine, createdAt: { gte: since } };
+    const [waiting, unanswered, total, online, booked] = await Promise.all([
+      this.prisma.requirement.count({ where: { ...mine, status: 'NEW' } }),
+      this.prisma.requirement.count({
+        where: { ...mine, status: 'ASSIGNED', assigneeResponse: null },
+      }),
+      this.prisma.requirement.count({ where: recent }),
+      this.prisma.requirement.count({
+        where: { ...recent, source: { in: ['WEBSITE', 'PORTAL'] } },
+      }),
+      this.prisma.requirement.count({ where: { ...recent, status: 'BOOKED' } }),
+    ]);
+    return { waiting, unanswered, last30: { total, online, booked } };
   }
 
   private async operations(user: CurrentUserContext, today: string) {

@@ -135,6 +135,12 @@ describe('online booking', () => {
     expect(tasks).toContain(`Assign requirement ${made.body.number}`);
     const audit = await prisma.auditLog.findFirst({ where: { action: 'requirement.created' } });
     expect(audit).toMatchObject({ actorUserId: null });
+    // The dashboard counts it as waiting, and as an online request.
+    expect((await ops.get('/dashboard')).body.requests).toEqual({
+      waiting: 1,
+      unanswered: 0,
+      last30: { total: 1, online: 1, booked: 0 },
+    });
   });
 
   it('tells the customer where their request is, only with the right mobile', async () => {

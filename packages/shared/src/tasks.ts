@@ -495,4 +495,13 @@ export interface DashboardData {
     collectedTodayPaise: number;
   } | null;
   tasks: { open: number; overdue: number; dueToday: number; top: TaskDto[] } | null;
+  /** Requests to move goods (decisions 0036, 0037): what waits, and how online booking does. */
+  requests: {
+    /** New, not yet given to anyone. */
+    waiting: number;
+    /** Given to a leaseholder or agent who has not answered. */
+    unanswered: number;
+    /** Last 30 days: all requests, those from the website or portal, and those booked. */
+    last30: { total: number; online: number; booked: number };
+  } | null;
 }
