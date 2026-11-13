@@ -89,7 +89,7 @@ export function SharePanel({
       role="dialog"
       aria-modal="true"
       aria-label={`Share ${title}`}
-      className="fixed inset-0 z-50 grid place-items-end bg-black/30 p-3 sm:place-items-center"
+      className="fixed inset-0 z-50 grid grid-cols-1 place-items-end bg-black/30 p-3 sm:place-items-center"
     >
       <div className="animate-[rise_0.25s_cubic-bezier(0.22,1,0.36,1)] w-full max-w-md rounded-3xl bg-white p-5 shadow-float">
         <div className="flex items-start justify-between gap-3">
