@@ -1,6 +1,7 @@
 import {
   can,
   formatInr,
+  type LeaseholderDto,
   LOAD_BOOKING_TYPE_LABELS,
   type LoadDto,
   type LoadStatus,
@@ -157,9 +158,18 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
   const eligible =
     open && canEdit ? await adminFetch<EligibleBilty[]>(`/loads/${id}/eligible-bilties`) : [];
   const ewayPending = load.bilties.filter((b) => b.ewayBillNumber && !b.ewayUpdatedAt);
-  const [links, photos] = await Promise.all([
+  const onLease = load.bookingType === 'LEASE' && !!load.leaseholder;
+  const [links, photos, leaseLinks, holder] = await Promise.all([
     adminFetch<ShareLinkDto[]>(`/share-links?kind=LOAD&id=${id}`).catch(() => [] as ShareLinkDto[]),
     adminFetch<PhotoDto[]>(`/photos?loadId=${id}`).catch(() => [] as PhotoDto[]),
+    onLease
+      ? adminFetch<ShareLinkDto[]>(`/share-links?kind=LEASE_LOAD&id=${id}`).catch(
+          () => [] as ShareLinkDto[],
+        )
+      : Promise.resolve([] as ShareLinkDto[]),
+    onLease && load.leaseholder
+      ? adminFetch<LeaseholderDto>(`/leaseholders/${load.leaseholder.id}`).catch(() => null)
+      : Promise.resolve(null),
   ]);
   const agents = [
     load.destinationAgent
@@ -206,6 +216,26 @@ ${photos.length ? `Manifest, every LR and ${photos.length} load photo${photos.le
                 revalidate={`/admin/loads/${id}`}
                 buttonLabel="Send to agent"
                 primary
+              />
+            ) : null}
+            {onLease && load.leaseholder && load.bilties.length && load.status !== 'CANCELLED' ? (
+              <SharePanel
+                kind="LEASE_LOAD"
+                id={id}
+                title={`Load ${load.number} for ${load.leaseholder.name}`}
+                message={`${load.number} · ${load.originStation.code} → ${load.destinationStation?.code ?? 'several'}${load.trainNumber ? ` · Train ${load.trainNumber}` : ''}${load.departureDate ? ` · ${formatDay(load.departureDate)}` : ''} · ${load.totals.packages} pkgs, ${formatKg(load.totals.chargeableWeightGrams)}
+Load details for your lease (no customer details):`}
+                recipients={[
+                  {
+                    label: 'leaseholder',
+                    name: holder?.contactName ?? load.leaseholder.name,
+                    mobile: holder?.phone ?? null,
+                  },
+                ]}
+                links={leaseLinks}
+                revalidate={`/admin/loads/${id}`}
+                buttonLabel="Send to leaseholder"
+                hint="For the leaseholder: the train, date, compartment, MR and each bilty's packages, weight and goods. Consignors, consignees, freight and To Pay are left out."
               />
             ) : null}
             {load.bilties.length ? (

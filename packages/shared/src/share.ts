@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import type { BiltyDto, BranchDto, CompanyProfileDto } from './bilty';
 import type { CustomFieldDto } from './custom-fields';
-import type { LoadDto } from './loads';
+import type { LoadDto, LoadStatus } from './loads';
 import type { PublicPhotoDto } from './photos';
 import type { PrintLayoutsDto } from './print-layouts';
 import type { QuotationDto } from './quotations';
 
 /** Private, expiring links to a bilty or a load (docs/PLAN.md 5.11). */
 
-export const SHARE_KINDS = ['BILTY', 'LOAD', 'QUOTATION'] as const;
+/** LEASE_LOAD: a load's sheet for its leaseholder, without customers or freight (decision 0035). */
+export const SHARE_KINDS = ['BILTY', 'LOAD', 'QUOTATION', 'LEASE_LOAD'] as const;
 export type ShareKind = (typeof SHARE_KINDS)[number];
 
 export const SHARE_DAYS = [7, 30, 90] as const;
@@ -53,6 +54,37 @@ export interface PublicShareDto {
   quotation: QuotationDto | null;
   /** The bilty's photos, or the load's own photos (e.g. of the loaded goods). */
   photos: PublicPhotoDto[];
+  /** For a leaseholder: what they need to load and carry it, and nothing about customers. */
+  leaseSheet: LeaseSheetDto | null;
+}
+
+/**
+ * A load as its leaseholder sees it (decision 0035): train, space and paperwork, and each
+ * bilty's packages and weight. No consignor, consignee, freight or To Pay: the customers stay
+ * the operator's.
+ */
+export interface LeaseSheetDto {
+  number: string;
+  status: LoadStatus;
+  leaseholderName: string;
+  from: string;
+  to: string;
+  trainNumber: string | null;
+  trainName: string | null;
+  departureDate: string | null;
+  compartment: string | null;
+  pwbNumber: string | null;
+  mrNumber: string | null;
+  mrAmountPaise: number | null;
+  totals: { bilties: number; packages: number; chargeableWeightGrams: number };
+  rows: {
+    number: string;
+    to: string;
+    packages: number;
+    chargeableWeightGrams: number;
+    packing: string | null;
+    contents: string | null;
+  }[];
 }
 
 /** "9876543210" or "+91 98765 43210" → "919876543210" for a WhatsApp link; null if unusable. */

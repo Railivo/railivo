@@ -1,8 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   type BiltyDto,
   can,
+  type LeaseSheetDto,
   type PublicShareDto,
   type ShareKind,
   type ShareLinkDto,
@@ -21,7 +27,12 @@ import { SettingsService } from '../settings/settings.service';
 import { LoadsService } from '../shipments/loads.service';
 
 const NOT_FOUND = 'This link has expired or does not exist. Ask the sender for a new one.';
-const ENTITY: Record<ShareKind, string> = { BILTY: 'Bilty', LOAD: 'Load', QUOTATION: 'Quotation' };
+const ENTITY: Record<ShareKind, string> = {
+  BILTY: 'Bilty',
+  LOAD: 'Load',
+  QUOTATION: 'Quotation',
+  LEASE_LOAD: 'Load',
+};
 
 function hash(token: string) {
   return createHash('sha256').update(token).digest('hex');
@@ -151,8 +162,11 @@ export class ShareService {
     let load: PublicShareDto['load'] = null;
     let bilties: BiltyDto[] = [];
     let quotation: PublicShareDto['quotation'] = null;
+    let leaseSheet: LeaseSheetDto | null = null;
     try {
-      if (link.kind === 'BILTY') {
+      if (link.kind === 'LEASE_LOAD') {
+        leaseSheet = await this.leaseSheet(tenantId, link.entityId);
+      } else if (link.kind === 'BILTY') {
         bilties = [await this.bilties.get(tenantId, link.entityId)];
       } else if (link.kind === 'QUOTATION') {
         quotation = await this.quotations.get(tenantId, link.entityId);
@@ -173,7 +187,7 @@ export class ShareService {
     const photos =
       link.kind === 'BILTY'
         ? await this.photos.forShare(tenantId, { biltyId: link.entityId })
-        : link.kind === 'LOAD'
+        : link.kind === 'LOAD' || link.kind === 'LEASE_LOAD'
           ? await this.photos.forShare(tenantId, { loadId: link.entityId })
           : [];
     return {
@@ -192,14 +206,99 @@ export class ShareService {
       bilties: bilties.map((b) => forSharing(b, keys)),
       quotation,
       photos,
+      leaseSheet,
+    };
+  }
+
+  /** The leaseholder's view of a load (decision 0035): no customers, freight or To Pay. */
+  private async leaseSheet(tenantId: string, loadId: string): Promise<LeaseSheetDto> {
+    const l = await this.prisma.load.findFirst({
+      where: { id: loadId, tenantId, bookingType: 'LEASE', status: { not: 'CANCELLED' } },
+      include: {
+        bilties: {
+          where: { status: { not: 'CANCELLED' } },
+          orderBy: { number: 'asc' },
+          select: {
+            number: true,
+            packages: true,
+            chargeableWeightGrams: true,
+            packing: true,
+            contents: true,
+            destinationCity: true,
+            destinationStation: { select: { code: true } },
+          },
+        },
+      },
+    });
+    if (!l?.leaseholderId) throw new NotFoundException(NOT_FOUND);
+    const [holder, lease, stations] = await Promise.all([
+      this.prisma.leaseholder.findFirst({
+        where: { id: l.leaseholderId, tenantId },
+        select: { name: true },
+      }),
+      l.leaseId
+        ? this.prisma.lease.findFirst({
+            where: { id: l.leaseId, tenantId },
+            select: { compartment: true },
+          })
+        : null,
+      this.prisma.station.findMany({
+        where: {
+          id: { in: [l.originStationId, l.destinationStationId].filter((v): v is string => !!v) },
+        },
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
+    const station = (id: string | null) => {
+      const st = stations.find((x) => x.id === id);
+      return st ? `${st.code} · ${st.name}` : null;
+    };
+    const rows = l.bilties.map((b) => ({
+      number: b.number,
+      to: b.destinationStation?.code ?? b.destinationCity ?? '',
+      packages: b.packages,
+      chargeableWeightGrams: b.chargeableWeightGrams,
+      packing: b.packing,
+      contents: b.contents,
+    }));
+    return {
+      number: l.number,
+      status: l.status,
+      leaseholderName: holder?.name ?? '',
+      from: station(l.originStationId) ?? '',
+      to: station(l.destinationStationId) ?? 'Several stations',
+      trainNumber: l.trainNumber,
+      trainName: l.trainName,
+      departureDate: l.departureDate?.toISOString().slice(0, 10) ?? null,
+      compartment: lease?.compartment ?? null,
+      pwbNumber: l.pwbNumber,
+      mrNumber: l.mrNumber,
+      mrAmountPaise: l.mrAmountPaise,
+      totals: {
+        bilties: rows.length,
+        packages: rows.reduce((n, r) => n + r.packages, 0),
+        chargeableWeightGrams: rows.reduce((n, r) => n + r.chargeableWeightGrams, 0),
+      },
+      rows,
     };
   }
 
   /** The sharer must be able to see the record, within their branches. */
   private async assertCanSee(user: CurrentUserContext, kind: ShareKind, id: string) {
-    const area = kind === 'LOAD' ? 'loads' : 'bilties';
+    const area = kind === 'LOAD' || kind === 'LEASE_LOAD' ? 'loads' : 'bilties';
     if (!can(user.permissions, area, 'VIEW')) throw new ForbiddenException('You cannot share this');
     const where = { id, tenantId: user.tenantId, ...branchScope(user.branchIds) };
+    if (kind === 'LEASE_LOAD') {
+      const load = await this.prisma.load.findFirst({
+        where,
+        select: { bookingType: true, leaseholderId: true },
+      });
+      if (!load) throw new NotFoundException('Load not found');
+      if (load.bookingType !== 'LEASE' || !load.leaseholderId) {
+        throw new BadRequestException('Choose the leaseholder on this load first');
+      }
+      return;
+    }
     const found =
       kind === 'BILTY'
         ? await this.prisma.bilty.findFirst({ where, select: { id: true } })
