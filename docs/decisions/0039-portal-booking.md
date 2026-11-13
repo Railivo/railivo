@@ -16,5 +16,5 @@ The customer portal (decision 0038) showed a customer their bilties but not how 
 
 ## Consequences
 
-- A request booked by the office shows in the customer's Shipments through the bilty's party link. "Create bilty" fills the consignor from the request, but the office should pick the existing customer record so the bilty links to it.
+- A request booked by the office shows in the customer's Shipments through the bilty's party link. A requirement carries its customer record (`partyId`), so "Create bilty" fills the consignor already linked to it, and the office requirement page links to the customer.
 - Saved pickup addresses and repeat bookings (like quick bilty, decision 0033) are natural next steps for the portal.
