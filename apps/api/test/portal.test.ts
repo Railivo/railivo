@@ -72,7 +72,9 @@ async function portalLogin(email: string, password: string) {
     request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
   const post = (path: string, body?: object) =>
     request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body);
-  return { get, post, user: res.body.user };
+  const del = (path: string) =>
+    request(app.getHttpServer()).delete(path).set('Authorization', `Bearer ${token}`);
+  return { get, post, del, user: res.body.user };
 }
 
 describe('customer portal', () => {
@@ -243,5 +245,39 @@ describe('customer portal', () => {
       biltyNumber: b.body.number,
     });
     expect((await customer.get(`/portal/bilties/${b.body.id}`)).status).toBe(200);
+  });
+
+  it('keeps pickup places for each customer, seen only by them', async () => {
+    const login = async (party: { id: string }, email: string) => {
+      const made = await admin.post(`/parties/${party.id}/portal-users`, {
+        name: 'Someone',
+        email,
+      });
+      return portalLogin(email, made.body.temporaryPassword);
+    };
+    const customer = await login(patel, 'asha@patel.test');
+    const stranger = await login(other, 'x@else.test');
+
+    const place = { label: 'Rajkot godown', address: '5 Market Yard, Rajkot', pincode: '360001' };
+    expect((await customer.post('/portal/addresses', { ...place, pincode: '12345' })).status).toBe(
+      400,
+    );
+    expect(
+      (await customer.post('/portal/addresses', { ...place, contactMobile: '12345' })).status,
+    ).toBe(400);
+    const made = await customer.post('/portal/addresses', {
+      ...place,
+      contactName: 'Ramesh',
+      contactMobile: '9876500000',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body).toMatchObject({ ...place, contactName: 'Ramesh' });
+    expect((await customer.get('/portal/addresses')).body).toHaveLength(1);
+
+    // Theirs only: another customer neither sees nor removes it.
+    expect((await stranger.get('/portal/addresses')).body).toEqual([]);
+    expect((await stranger.del(`/portal/addresses/${made.body.id}`)).status).toBe(404);
+    expect((await customer.del(`/portal/addresses/${made.body.id}`)).status).toBe(204);
+    expect((await customer.get('/portal/addresses')).body).toEqual([]);
   });
 });

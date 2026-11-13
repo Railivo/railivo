@@ -24,7 +24,14 @@ export default async function PortalHome() {
       <PageHeader
         title={o.customerName}
         description={`Your parcels with ${o.company.name}${o.company.phone ? ` · call ${o.company.phone}` : ''}.`}
-        actions={<LinkButton href="/portal/book">Book a parcel</LinkButton>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <LinkButton href="/portal/addresses" variant="secondary">
+              Saved places
+            </LinkButton>
+            <LinkButton href="/portal/book">Book a parcel</LinkButton>
+          </div>
+        }
       />
       {o.openRequests ? (
         <Link

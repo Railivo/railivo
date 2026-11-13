@@ -1,7 +1,19 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   ADMIN_PANEL_ROLES,
+  type PartyAddressDto,
+  type PartyAddressInput,
   PORTAL_ROLES,
   PORTAL_STAGES,
   type PortalBiltyDto,
@@ -15,6 +27,7 @@ import {
   type PortalUserInput,
   type PublicQuoteDto,
   type PublicQuoteInput,
+  partyAddressInputSchema,
   portalBookingSchema,
   portalUserInputSchema,
   publicQuoteSchema,
@@ -97,6 +110,28 @@ export class PortalController {
     @Body(new ZodValidationPipe(publicQuoteSchema)) q: PublicQuoteInput,
   ): Promise<PublicQuoteDto> {
     return this.requirements.quote(user.tenantId, q);
+  }
+
+  @Get('addresses')
+  addresses(@CurrentUser() user: CurrentUserContext): Promise<PartyAddressDto[]> {
+    return this.portal.addresses(user);
+  }
+
+  @Post('addresses')
+  addAddress(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(partyAddressInputSchema)) body: PartyAddressInput,
+  ): Promise<PartyAddressDto> {
+    return this.portal.addAddress(user, body);
+  }
+
+  @Delete('addresses/:id')
+  @HttpCode(204)
+  async removeAddress(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.portal.removeAddress(user, id);
   }
 
   @Get('requests')
