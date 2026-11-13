@@ -1859,6 +1859,11 @@ model Requirement {
   goods                String?
   pickup               Boolean       @default(false)
   pickupAddress        String?
+  pickupPincode        String?
+  receiverName         String?
+  receiverMobile       String?
+  /// What the customer says the goods are worth.
+  declaredValuePaise   BigInt?
   wantedBy             DateTime?     @db.Date
   notes                String?
   /// LEASEHOLDER or AGENT.

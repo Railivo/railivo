@@ -519,12 +519,24 @@ export function BiltyForm({
           }
         : toPartyState(src?.consignor)),
   );
-  const [consignee, setConsignee] = useState(toPartyState(src?.consignee));
+  const [consignee, setConsignee] = useState(
+    rq?.receiverName
+      ? {
+          partyId: null,
+          name: rq.receiverName,
+          address: '',
+          gstin: '',
+          mobile: rq.receiverMobile ?? '',
+        }
+      : toPartyState(src?.consignee),
+  );
   const [deliveryAddress, setDeliveryAddress] = useState(src?.deliveryAddress ?? '');
 
   const [invoiceNumber, setInvoiceNumber] = useState(bilty?.invoiceNumber ?? '');
   const [invoiceDate, setInvoiceDate] = useState(bilty?.invoiceDate ?? '');
-  const [declaredValue, setDeclaredValue] = useState(rupeesInput(bilty?.declaredValuePaise));
+  const [declaredValue, setDeclaredValue] = useState(
+    rupeesInput(bilty?.declaredValuePaise ?? rq?.declaredValuePaise),
+  );
   const [ewayBillNumber, setEwayBillNumber] = useState(bilty?.ewayBillNumber ?? '');
 
   const [packages, setPackages] = useState(String(src?.packages ?? rq?.packages ?? '1'));

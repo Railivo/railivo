@@ -2,6 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import {
   canMoveRequirement,
   financialYear,
+  mobilesMatch,
+  type PublicBookingDto,
+  type PublicBookingInput,
+  type PublicRequestStatusDto,
+  publicRequestMessage,
   type RequirementAssigneeType,
   type RequirementAssignInput,
   type RequirementDto,
@@ -60,37 +65,126 @@ export class RequirementsService {
   }
 
   async create(user: CurrentUserContext, input: RequirementInput): Promise<RequirementDto> {
+    const { id } = await this.insert(user.tenantId, async (tx) => {
+      await this.assertRefs(tx, user, input);
+      return {
+        data: {
+          ...this.data(input),
+          createdById: user.userId,
+          createdByName: await this.me(tx, user),
+        },
+        actorUserId: user.userId,
+      };
+    });
+    return this.get(user, id);
+  }
+
+  /**
+   * A booking request from the public website (decision 0037). It lands as New for the office,
+   * like any other requirement; nobody outside the office sees it until it is assigned.
+   */
+  async createFromWebsite(tenantId: string, input: PublicBookingInput): Promise<PublicBookingDto> {
+    const { number } = await this.insert(tenantId, async (tx) => {
+      const ids = [input.originStationId, input.destinationStationId];
+      if (
+        (await tx.station.count({ where: { tenantId, isActive: true, id: { in: ids } } })) !== 2
+      ) {
+        throw new BadRequestException('Choose stations from the list');
+      }
+      return {
+        data: {
+          ...this.data({
+            source: 'WEBSITE',
+            mode: 'RAIL',
+            originStationId: input.originStationId,
+            destinationStationId: input.destinationStationId,
+            customerName: input.name,
+            customerMobile: input.mobile,
+            customerEmail: input.email,
+            packages: input.packages,
+            weightGrams: input.weightGrams,
+            goods: input.goods,
+            declaredValuePaise: input.declaredValuePaise,
+            pickup: input.pickup,
+            pickupAddress: input.pickupAddress,
+            pickupPincode: input.pickupPincode,
+            receiverName: input.receiverName,
+            receiverMobile: input.receiverMobile,
+            wantedBy: input.wantedBy,
+            notes: input.notes,
+          }),
+          createdByName: 'Website',
+        },
+        actorUserId: null,
+      };
+    });
+    return { number };
+  }
+
+  /**
+   * What a customer may see about their request: found by its number and their mobile, with the
+   * same answer whether the number or the mobile is wrong.
+   */
+  async publicStatus(
+    tenantId: string,
+    number: string,
+    mobile: string,
+  ): Promise<PublicRequestStatusDto | null> {
+    const r = await this.prisma.requirement.findFirst({
+      where: { tenantId, number },
+      include: { bilty: { select: { number: true } } },
+    });
+    if (!r || !mobilesMatch(r.customerMobile, mobile)) return null;
+    const stations = await this.stations(this.prisma, [r.originStationId, r.destinationStationId]);
+    const status = r.status as RequirementStatus;
+    return {
+      number: r.number,
+      route: this.route(r, stations),
+      status,
+      message: publicRequestMessage(status),
+      biltyNumber: r.bilty?.number ?? null,
+    };
+  }
+
+  /** Numbers and saves a new requirement, retrying once if two take the same number. */
+  private async insert(
+    tenantId: string,
+    prepare: (tx: Prisma.TransactionClient) => Promise<{
+      data: ReturnType<RequirementsService['data']> & {
+        createdById?: string;
+        createdByName: string | null;
+      };
+      actorUserId: string | null;
+    }>,
+  ): Promise<{ id: string; number: string }> {
     for (let attempt = 1; ; attempt++) {
       try {
-        const id = await this.prisma.$transaction(async (tx) => {
-          await this.assertRefs(tx, user, input);
-          const profile = await this.settings.ensureDefaults(user.tenantId, tx);
+        return await this.prisma.$transaction(async (tx) => {
+          const { data, actorUserId } = await prepare(tx);
+          const profile = await this.settings.ensureDefaults(tenantId, tx);
           const fy = financialYear(new Date());
           const seq = await tx.requirementSequence.upsert({
-            where: { tenantId_fy: { tenantId: user.tenantId, fy } },
-            create: { tenantId: user.tenantId, fy, lastSeq: 1 },
+            where: { tenantId_fy: { tenantId, fy } },
+            create: { tenantId, fy, lastSeq: 1 },
             update: { lastSeq: { increment: 1 } },
           });
           const number = `${profile.tenantCode}/REQ/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
-          const me = await this.me(tx, user);
           const row = await tx.requirement.create({
-            data: {
-              tenantId: user.tenantId,
-              fy,
-              seq: seq.lastSeq,
-              number,
-              ...this.data(input),
-              createdById: user.userId,
-              createdByName: me,
+            data: { tenantId, fy, seq: seq.lastSeq, number, ...data },
+          });
+          await this.audit.record(
+            {
+              tenantId,
+              actorUserId,
+              action: 'requirement.created',
+              entityType: 'Requirement',
+              entityId: row.id,
+              data: toJson({ number, source: data.source }),
             },
-          });
-          await this.record(tx, user, 'requirement.created', row.id, {
-            number,
-            source: input.source,
-          });
-          return row.id;
+            tx,
+          );
+          return { id: row.id, number };
         });
-        return this.get(user, id);
       } catch (error) {
         const race =
           error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -352,6 +446,11 @@ export class RequirementsService {
       goods: input.goods ?? null,
       pickup: input.pickup,
       pickupAddress: input.pickup ? (input.pickupAddress ?? null) : null,
+      pickupPincode: input.pickup ? (input.pickupPincode ?? null) : null,
+      receiverName: input.receiverName ?? null,
+      receiverMobile: input.receiverMobile ?? null,
+      declaredValuePaise:
+        input.declaredValuePaise == null ? null : BigInt(input.declaredValuePaise),
       wantedBy: input.wantedBy ? new Date(input.wantedBy) : null,
       notes: input.notes ?? null,
     };
@@ -463,6 +562,10 @@ export class RequirementsService {
       goods: r.goods,
       pickup: r.pickup,
       pickupAddress: r.pickupAddress,
+      pickupPincode: r.pickupPincode,
+      receiverName: r.receiverName,
+      receiverMobile: r.receiverMobile,
+      declaredValuePaise: r.declaredValuePaise == null ? null : Number(r.declaredValuePaise),
       wantedBy: isoDate(r.wantedBy),
       notes: r.notes,
       assignee:

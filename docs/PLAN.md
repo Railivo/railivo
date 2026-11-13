@@ -87,6 +87,8 @@ The workflow and structure weren't clear enough to finish and release. This plan
 5. Customer pays online (UPI, card, netbanking), or a business client books on credit.
 6. Booking is **confirmed**. Customer gets a booking ID by SMS, WhatsApp and email, plus a printable label or QR code.
 
+*Built first (decision 0037):* **Book a railway parcel** on the website takes stations, pickup or self-drop, goods, sender and receiver, shows a live estimate from the rate master, and sends the request to the office as a Website requirement. The office calls to confirm and books it. The customer checks the request with its number and mobile. Payment online and pincode serviceability come later.
+
 ### 5.2 First mile: pickup
 1. Ops (or auto-assignment by area) assigns a driver.
 2. Driver gets the task in the Partner app and the customer gets the driver's name and phone number.
