@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PaymentType } from './bilty';
+import { indianMobile } from './notifications';
 import type { ShipmentStatus } from './statuses';
 
 /**
@@ -128,3 +129,38 @@ export interface PortalUserCreatedDto {
   user: PortalUserDto;
   temporaryPassword: string;
 }
+
+/* ---------- Saved pickup addresses (decision 0040) ---------- */
+
+const blankText = (v: unknown) => (typeof v === 'string' && !v.trim() ? undefined : v);
+
+export const partyAddressInputSchema = z.object({
+  label: z.string().trim().min(2, 'Name it, e.g. Rajkot godown').max(60),
+  address: z.string().trim().min(5, 'Enter the address').max(300),
+  pincode: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode'),
+  contactName: z.preprocess(blankText, z.string().trim().max(100).optional()),
+  contactMobile: z.preprocess(
+    blankText,
+    z
+      .string()
+      .trim()
+      .refine((v) => indianMobile(v) !== null, 'Enter a 10-digit mobile number')
+      .optional(),
+  ),
+});
+export type PartyAddressInput = z.infer<typeof partyAddressInputSchema>;
+
+export interface PartyAddressDto {
+  id: string;
+  label: string;
+  address: string;
+  pincode: string;
+  contactName: string | null;
+  contactMobile: string | null;
+}
+
+/** How many places a customer can keep. */
+export const MAX_PARTY_ADDRESSES = 20;

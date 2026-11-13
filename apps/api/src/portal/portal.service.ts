@@ -1,6 +1,14 @@
 import { randomInt } from 'node:crypto';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  MAX_PARTY_ADDRESSES,
+  type PartyAddressDto,
+  type PartyAddressInput,
   type PaymentType,
   type PortalBiltyDto,
   type PortalBiltyRow,
@@ -16,7 +24,7 @@ import {
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { hashPassword } from '../auth/password';
-import type { Prisma, User } from '../generated/prisma/client';
+import type { PartyAddress, Prisma, User } from '../generated/prisma/client';
 import { rethrowUnique } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -36,6 +44,17 @@ function toPortalUser(u: User): PortalUserDto {
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
     createdAt: u.createdAt.toISOString(),
+  };
+}
+
+function toAddress(a: PartyAddress): PartyAddressDto {
+  return {
+    id: a.id,
+    label: a.label,
+    address: a.address,
+    pincode: a.pincode,
+    contactName: a.contactName,
+    contactMobile: a.contactMobile,
   };
 }
 
@@ -237,6 +256,50 @@ export class PortalService {
         at: e.createdAt.toISOString(),
       })),
     };
+  }
+
+  /* ---------- Saved pickup addresses (decision 0040) ---------- */
+
+  async addresses(user: CurrentUserContext): Promise<PartyAddressDto[]> {
+    const party = await this.myParty(user);
+    const rows = await this.prisma.partyAddress.findMany({
+      where: { tenantId: user.tenantId, partyId: party.id },
+      orderBy: { label: 'asc' },
+    });
+    return rows.map(toAddress);
+  }
+
+  async addAddress(user: CurrentUserContext, input: PartyAddressInput): Promise<PartyAddressDto> {
+    const party = await this.myParty(user);
+    const count = await this.prisma.partyAddress.count({
+      where: { tenantId: user.tenantId, partyId: party.id },
+    });
+    if (count >= MAX_PARTY_ADDRESSES) {
+      throw new BadRequestException(
+        `You can keep up to ${MAX_PARTY_ADDRESSES} places; remove one first`,
+      );
+    }
+    const row = await this.prisma.partyAddress.create({
+      data: {
+        tenantId: user.tenantId,
+        partyId: party.id,
+        label: input.label,
+        address: input.address,
+        pincode: input.pincode,
+        contactName: input.contactName ?? null,
+        contactMobile: input.contactMobile ?? null,
+      },
+    });
+    return toAddress(row);
+  }
+
+  /** Only their own places; a booking that used one keeps its own copy of the address. */
+  async removeAddress(user: CurrentUserContext, id: string): Promise<void> {
+    const party = await this.myParty(user);
+    const { count } = await this.prisma.partyAddress.deleteMany({
+      where: { id, tenantId: user.tenantId, partyId: party.id },
+    });
+    if (!count) throw new NotFoundException('Address not found');
   }
 
   /* ---------- Helpers ---------- */

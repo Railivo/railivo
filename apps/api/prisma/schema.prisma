@@ -71,6 +71,7 @@ model Tenant {
   messages        NotificationMessage[]
   quotations      Quotation[]
   requirements    Requirement[]
+  partyAddresses  PartyAddress[]
 }
 
 model User {
@@ -519,11 +520,12 @@ model Party {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  tenant           Tenant        @relation(fields: [tenantId], references: [id])
-  consignorBilties Bilty[]       @relation("BiltyConsignor")
-  consigneeBilties Bilty[]       @relation("BiltyConsignee")
+  tenant           Tenant         @relation(fields: [tenantId], references: [id])
+  consignorBilties Bilty[]        @relation("BiltyConsignor")
+  consigneeBilties Bilty[]        @relation("BiltyConsignee")
   users            User[]
   requirements     Requirement[]
+  partyAddresses   PartyAddress[]
 
   @@index([tenantId, name])
   @@index([tenantId, gstin])
@@ -1905,4 +1907,23 @@ model RequirementSequence {
   lastSeq  Int    @default(0)
 
   @@id([tenantId, fy])
+}
+
+/// A customer's saved pickup place, chosen when they book from the portal (decision 0040).
+model PartyAddress {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @db.Uuid
+  partyId       String   @db.Uuid
+  /// What the customer calls it, e.g. "Rajkot godown".
+  label         String
+  address       String
+  pincode       String
+  contactName   String?
+  contactMobile String?
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  party  Party  @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, partyId])
 }

@@ -1,7 +1,13 @@
 'use client';
 
-import { formatInr, type PublicQuoteDto, type StationRef } from '@railivo/shared';
+import {
+  formatInr,
+  type PartyAddressDto,
+  type PublicQuoteDto,
+  type StationRef,
+} from '@railivo/shared';
 import { Bike, Store } from 'lucide-react';
+import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { FormAlert, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { StationCombobox } from '@/components/station-combobox';
@@ -49,8 +55,11 @@ function Section({
 export function BookingForm({
   stations,
   variant = 'public',
+  places = [],
 }: {
   stations: StationRef[];
+  /** A portal customer's saved pickup places (decision 0040). */
+  places?: PartyAddressDto[];
   /** The public website, or a signed-in customer's portal (sender known). */
   variant?: keyof typeof ACTIONS;
 }) {
@@ -62,6 +71,7 @@ export function BookingForm({
   const [destination, setDestination] = useState('');
   const [weight, setWeight] = useState('');
   const [handover, setHandover] = useState<'drop' | 'pickup'>('drop');
+  const [place, setPlace] = useState<PartyAddressDto>();
   const [estimate, setEstimate] = useState<PublicQuoteDto['estimate'] | 'none' | null>(null);
 
   // A fresh estimate shortly after the route or weight stops changing.
@@ -166,16 +176,60 @@ export function BookingForm({
         </fieldset>
         {handover === 'pickup' ? (
           <>
-            <div className="sm:col-span-2">
-              <TextAreaField label="Pickup address" name="pickupAddress" rows={2} state={state} />
+            {knownSender && places.length ? (
+              <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
+                Saved place
+                <select
+                  value={place?.id ?? ''}
+                  onChange={(e) => setPlace(places.find((p) => p.id === e.target.value))}
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-soft"
+                >
+                  <option value="">Somewhere else</option>
+                  {places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} · {p.pincode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {/* Keyed by the chosen place, so choosing one fills both boxes, which stay editable. */}
+            <div key={`address-${place?.id ?? ''}`} className="sm:col-span-2">
+              <TextAreaField
+                label="Pickup address"
+                name="pickupAddress"
+                rows={2}
+                state={state}
+                defaultValue={
+                  place
+                    ? [
+                        place.address,
+                        place.contactName || place.contactMobile
+                          ? `Contact: ${[place.contactName, place.contactMobile].filter(Boolean).join(', ')}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join('. ')
+                    : undefined
+                }
+              />
             </div>
             <TextField
+              key={`pincode-${place?.id ?? ''}`}
               label="Pincode"
               name="pickupPincode"
               inputMode="numeric"
               autoComplete="postal-code"
               state={state}
+              defaultValue={place?.pincode}
             />
+            {knownSender ? (
+              <p className="self-end text-xs text-slate-500">
+                <Link href="/portal/addresses" className="font-medium text-brand-700">
+                  Manage saved places
+                </Link>
+              </p>
+            ) : null}
           </>
         ) : null}
       </Section>
