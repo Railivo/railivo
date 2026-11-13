@@ -142,6 +142,12 @@ Details of the work given to you:`}
           Declined: {r.declineReason}
         </p>
       ) : null}
+      {r.status === 'NEW' && r.responseNote ? (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {r.responseNote}
+          {r.respondedAt ? ` (${formatDateTime(r.respondedAt)})` : ''}. Give it to someone else.
+        </p>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Card className="p-5">
@@ -192,6 +198,14 @@ Details of the work given to you:`}
                 {REQUIREMENT_ASSIGNEE_LABELS[r.assignee.type]} {r.assignee.name}
                 {r.assignedAt ? ` · since ${formatDateTime(r.assignedAt)}` : ''}
                 {r.assignedByName ? ` · by ${r.assignedByName}` : ''}
+                {r.assigneeResponse === 'ACCEPTED' ? (
+                  <span className="mt-1 block font-medium text-green-700">
+                    Accepted{r.respondedAt ? ` ${formatDateTime(r.respondedAt)}` : ''}
+                    {r.responseNote ? `: ${r.responseNote}` : ''}
+                  </span>
+                ) : r.assignee.type === 'LEASEHOLDER' ? (
+                  <span className="mt-1 block text-amber-800">Waiting for their answer</span>
+                ) : null}
                 <span className="block text-xs text-slate-500">
                   {r.shareContact
                     ? 'Their link shows the customer’s contact.'

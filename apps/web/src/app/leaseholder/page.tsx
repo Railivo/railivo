@@ -4,6 +4,7 @@ import { LeaseSheet } from '@/app/s/[token]/lease-sheet';
 import { RequirementSheet } from '@/app/s/[token]/requirement-sheet';
 import { Card, EmptyState, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
+import { RespondToWork } from './respond';
 
 export const metadata: Metadata = { title: 'Your work' };
 
@@ -48,8 +49,11 @@ export default async function LeaseholderHome() {
         <h2 className="font-semibold text-ink">Work for you</h2>
         {a.work.length ? (
           a.work.map((w) => (
-            <div key={w.number} className="overflow-x-auto rounded-2xl shadow-soft">
-              <RequirementSheet s={w} company={company} />
+            <div key={w.id} className="space-y-3">
+              <div className="overflow-x-auto rounded-2xl shadow-soft">
+                <RequirementSheet s={w} company={company} />
+              </div>
+              <RespondToWork id={w.id} accepted={w.accepted} />
             </div>
           ))
         ) : (

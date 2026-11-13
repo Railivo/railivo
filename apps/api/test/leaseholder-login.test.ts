@@ -55,6 +55,8 @@ async function signIn(email: string, password: string) {
     user: res.body.user,
     get: (path: string) =>
       request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`),
+    post: (path: string, body?: object) =>
+      request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body),
   };
 }
 
@@ -167,5 +169,92 @@ describe('leaseholder login', () => {
     // A switched-off leaseholder record shuts the area.
     await prisma.leaseholder.update({ where: { id: shree.id }, data: { isActive: false } });
     expect((await holder.get('/leaseholder-area/overview')).status).toBe(403);
+  });
+
+  it('lets a leaseholder accept work or give it back with a reason', async () => {
+    const login = await admin.post(`/leaseholders/${shree.id}/logins`, {
+      name: 'Raj Shree',
+      email: 'raj@shree.test',
+    });
+    const holder = await signIn('raj@shree.test', login.body.temporaryPassword);
+    const ask = {
+      source: 'PHONE',
+      mode: 'RAIL',
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      customerName: 'Patel Traders',
+      customerMobile: '9876543210',
+    };
+    const give = async (to: { id: string }) => {
+      const r = (await ops.post('/requirements', ask)).body;
+      await ops.post(`/requirements/${r.id}/assign`, {
+        assigneeType: 'LEASEHOLDER',
+        assigneeId: to.id,
+      });
+      return r;
+    };
+    const a = await give(shree);
+    const b = await give(shree);
+    const notMine = await give(other);
+
+    // Accept: stays with them, marked accepted for them and the office.
+    expect(
+      (await holder.post(`/leaseholder-area/work/${a.id}/respond`, { accept: true })).status,
+    ).toBe(204);
+    const area = (await holder.get('/leaseholder-area/overview')).body;
+    expect(area.work.find((w: { id: string }) => w.id === a.id)).toMatchObject({ accepted: true });
+    expect((await ops.get(`/requirements/${a.id}`)).body).toMatchObject({
+      status: 'ASSIGNED',
+      assigneeResponse: 'ACCEPTED',
+    });
+
+    // Give back: needs a reason; then it is New again for the office, with the reason.
+    expect(
+      (await holder.post(`/leaseholder-area/work/${b.id}/respond`, { accept: false })).status,
+    ).toBe(400);
+    expect(
+      (
+        await holder.post(`/leaseholder-area/work/${b.id}/respond`, {
+          accept: false,
+          note: 'No space on 22957 this week',
+        })
+      ).status,
+    ).toBe(204);
+    expect((await ops.get(`/requirements/${b.id}`)).body).toMatchObject({
+      status: 'NEW',
+      assignee: null,
+      responseNote: 'Given back by Shree Leasing: No space on 22957 this week',
+    });
+    const tasks = (await ops.get('/office-tasks?view=all')).body.map(
+      (t: { title: string }) => t.title,
+    );
+    expect(tasks).toContain(`Assign requirement ${b.number}`);
+    // Gone from their list; and they can't answer it again, or answer someone else's.
+    expect(
+      (await holder.get('/leaseholder-area/overview')).body.work.map((w: { id: string }) => w.id),
+    ).toEqual([a.id]);
+    expect(
+      (await holder.post(`/leaseholder-area/work/${b.id}/respond`, { accept: true })).status,
+    ).toBe(404);
+    expect(
+      (await holder.post(`/leaseholder-area/work/${notMine.id}/respond`, { accept: true })).status,
+    ).toBe(404);
+
+    // Given to someone else and back: the old answer doesn't carry over.
+    await ops.post(`/requirements/${a.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: other.id,
+    });
+    await ops.post(`/requirements/${a.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: shree.id,
+    });
+    expect((await ops.get(`/requirements/${a.id}`)).body.assigneeResponse).toBeNull();
+    const actions = (
+      await prisma.auditLog.findMany({
+        where: { action: { in: ['requirement.accepted', 'requirement.given_back'] } },
+      })
+    ).map((x) => x.action);
+    expect(actions.sort()).toEqual(['requirement.accepted', 'requirement.given_back']);
   });
 });

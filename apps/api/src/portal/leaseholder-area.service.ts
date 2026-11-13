@@ -1,5 +1,10 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import type { LeaseholderAreaDto, LeaseSheetDto, RequirementSheetDto } from '@railivo/shared';
+import type {
+  LeaseholderAreaDto,
+  LeaseSheetDto,
+  RequirementSheetDto,
+  WorkResponseInput,
+} from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequirementsService } from '../requirements/requirements.service';
@@ -20,7 +25,19 @@ export class LeaseholderAreaService {
     private readonly settings: SettingsService,
   ) {}
 
-  async overview(user: CurrentUserContext): Promise<LeaseholderAreaDto> {
+  /** Their answer to work given to them (decision 0042). */
+  async respond(user: CurrentUserContext, id: string, input: WorkResponseInput): Promise<void> {
+    const holder = await this.holder(user);
+    await this.requirements.respond(
+      user,
+      { type: 'LEASEHOLDER', id: holder.id, name: holder.name },
+      id,
+      input,
+    );
+  }
+
+  /** The leaseholder record of the signed-in login; refused if missing or switched off. */
+  private async holder(user: CurrentUserContext) {
     const me = await this.prisma.user.findFirst({
       where: { id: user.userId, tenantId: user.tenantId, isActive: true },
       select: { leaseholder: { select: { id: true, name: true, isActive: true } } },
@@ -31,6 +48,11 @@ export class LeaseholderAreaService {
         'Your login is not linked to a leaseholder. Contact the office.',
       );
     }
+    return holder;
+  }
+
+  async overview(user: CurrentUserContext): Promise<LeaseholderAreaDto> {
+    const holder = await this.holder(user);
     const tenantId = user.tenantId;
     const since = new Date(Date.now() - 30 * 86_400_000);
     const monthStart = new Date(
