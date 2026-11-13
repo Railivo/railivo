@@ -18,6 +18,7 @@ import {
   type RequirementAssigneeType,
   type RequirementAssignInput,
   type RequirementDto,
+  type RequirementHistoryEntry,
   type RequirementInput,
   type RequirementSheetDto,
   type RequirementSource,
@@ -68,6 +69,50 @@ export class RequirementsService {
       take: 300,
     });
     return this.toDtos(user.tenantId, rows);
+  }
+
+  /**
+   * Everything that happened to a requirement, oldest first, from the audit log (decision 0048):
+   * who took it down, gave it to whom, their answer, links sent, booking or decline.
+   */
+  async history(user: CurrentUserContext, id: string): Promise<RequirementHistoryEntry[]> {
+    await this.find(this.prisma, user, id);
+    const rows = await this.prisma.auditLog.findMany({
+      where: { tenantId: user.tenantId, entityType: 'Requirement', entityId: id },
+      include: { actor: { select: { name: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    });
+    return rows.map((a) => {
+      const d = (a.data ?? {}) as Record<string, unknown>;
+      const text = (k: string) => (typeof d[k] === 'string' && d[k] ? String(d[k]) : null);
+      const what: Record<string, string> = {
+        'requirement.created':
+          text('source') === 'WEBSITE'
+            ? 'Asked on the website'
+            : text('source') === 'PORTAL'
+              ? 'Asked in the customer portal'
+              : 'Taken down',
+        'requirement.updated': 'Details changed',
+        'requirement.assigned': text('from')
+          ? `Moved from ${text('from')} to ${text('to')}`
+          : `Given to ${text('to') ?? 'someone'}${d.shareContact ? ', with the customer shown' : ''}`,
+        'requirement.released': 'Taken back',
+        'requirement.accepted': `Accepted${text('note') ? `: ${text('note')}` : ''}`,
+        'requirement.given_back': `Given back: ${text('note') ?? ''}`,
+        'requirement.declined': `Declined: ${text('reason') ?? ''}`,
+        'requirement.reopened': 'Reopened',
+        'requirement.booked': `Booked as bilty ${text('bilty') ?? ''}`,
+        'share_link.created': 'Private link made to send',
+        'share_link.revoked': 'Private link withdrawn',
+      };
+      // Answers come from the leaseholder's or agent's own login.
+      const who =
+        text('by') && (a.action === 'requirement.accepted' || a.action === 'requirement.given_back')
+          ? (text('by') as string)
+          : (a.actor?.name ?? 'Website');
+      return { at: a.createdAt.toISOString(), who, what: what[a.action] ?? a.action };
+    });
   }
 
   async newCount(user: CurrentUserContext): Promise<{ count: number }> {

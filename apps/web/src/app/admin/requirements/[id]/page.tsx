@@ -6,6 +6,7 @@ import {
   REQUIREMENT_ASSIGNEE_LABELS,
   REQUIREMENT_SOURCE_LABELS,
   type RequirementDto,
+  type RequirementHistoryEntry,
   type ShareLinkDto,
   TRANSPORT_MODE_LABELS,
 } from '@railivo/shared';
@@ -41,7 +42,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   });
   const canEdit = can(user.permissions, 'bilties', 'EDIT');
   const open = r.status === 'NEW' || r.status === 'ASSIGNED';
-  const [leaseholders, agents, links] = await Promise.all([
+  const [leaseholders, agents, links, history] = await Promise.all([
     canEdit && open
       ? adminFetch<LeaseholderDto[]>('/leaseholders').catch(() => [] as LeaseholderDto[])
       : Promise.resolve([] as LeaseholderDto[]),
@@ -53,6 +54,9 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
           () => [] as ShareLinkDto[],
         )
       : Promise.resolve([] as ShareLinkDto[]),
+    adminFetch<RequirementHistoryEntry[]>(`/requirements/${id}/history`).catch(
+      () => [] as RequirementHistoryEntry[],
+    ),
   ]);
   const goods = [
     r.packages ? `${r.packages} packages` : null,
@@ -215,6 +219,22 @@ Details of the work given to you:`}
               </Row>
             ) : null}
           </dl>
+          {history.length ? (
+            <div className="mt-6 border-t border-slate-100 pt-4">
+              <h2 className="mb-3 text-sm font-semibold text-ink">History</h2>
+              <ol className="relative space-y-3 border-l-2 border-slate-200 pl-4">
+                {history.map((h) => (
+                  <li key={`${h.at}-${h.what}`} className="relative text-sm">
+                    <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full bg-brand-500" />
+                    <p className="text-slate-900">{h.what}</p>
+                    <p className="text-xs text-slate-500">
+                      {h.who} · {formatDateTime(h.at)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
         </Card>
         {canEdit && open ? (
           <div className="space-y-4">
