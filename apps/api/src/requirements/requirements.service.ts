@@ -21,6 +21,7 @@ import {
   type RequirementStatus,
   type StationRef,
   type TransportMode,
+  type WorkResponseInput,
 } from '@railivo/shared';
 import { assertBranchAllowed } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -356,6 +357,9 @@ export class RequirementsService {
           assignedByName: await this.me(tx, user),
           shareContact: input.shareContact,
           assignNote: input.note ?? null,
+          assigneeResponse: null,
+          respondedAt: null,
+          responseNote: null,
         },
       });
       await this.record(tx, user, 'requirement.assigned', id, {
@@ -379,6 +383,63 @@ export class RequirementsService {
       assignedByName: null,
       shareContact: false,
       assignNote: null,
+      assigneeResponse: null,
+      respondedAt: null,
+    });
+  }
+
+  /**
+   * A leaseholder's answer from their login (decision 0042). Accepting keeps it with them, marked
+   * accepted. Declining hands it back to the office as New, with their reason, so the
+   * "New requirements" task brings it up again. Only the current assignee can answer.
+   */
+  async respond(
+    user: CurrentUserContext,
+    assignee: { type: RequirementAssigneeType; id: string; name: string },
+    id: string,
+    input: WorkResponseInput,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const where = {
+        id,
+        tenantId: user.tenantId,
+        status: 'ASSIGNED',
+        assigneeType: assignee.type,
+        assigneeId: assignee.id,
+      };
+      const r = await tx.requirement.findFirst({ where });
+      if (!r) throw new NotFoundException('This work is no longer given to you');
+      const now = new Date();
+      const { count } = await tx.requirement.updateMany({
+        where,
+        data: input.accept
+          ? { assigneeResponse: 'ACCEPTED', respondedAt: now, responseNote: input.note ?? null }
+          : {
+              status: 'NEW',
+              assigneeType: null,
+              assigneeId: null,
+              assigneeName: null,
+              assignedAt: null,
+              assignedByName: null,
+              shareContact: false,
+              assignNote: null,
+              assigneeResponse: null,
+              respondedAt: now,
+              responseNote: `Given back by ${assignee.name}: ${input.note}`,
+            },
+      });
+      if (count !== 1) throw new BadRequestException('Someone else changed it; reload the page');
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: input.accept ? 'requirement.accepted' : 'requirement.given_back',
+          entityType: 'Requirement',
+          entityId: id,
+          data: toJson({ number: r.number, by: assignee.name, note: input.note ?? null }),
+        },
+        tx,
+      );
     });
   }
 
@@ -423,7 +484,9 @@ export class RequirementsService {
       return st ? `${st.code} · ${st.name}` : (city ?? '');
     };
     return {
+      id: r.id,
       number: r.number,
+      accepted: r.assigneeResponse === 'ACCEPTED',
       status: r.status as RequirementStatus,
       mode: r.mode as TransportMode,
       route: this.route(r, stations),
@@ -705,6 +768,9 @@ export class RequirementsService {
       assignedByName: r.assignedByName,
       shareContact: r.shareContact,
       assignNote: r.assignNote,
+      assigneeResponse: r.assigneeResponse === 'ACCEPTED' ? 'ACCEPTED' : null,
+      respondedAt: r.respondedAt?.toISOString() ?? null,
+      responseNote: r.responseNote,
       declineReason: r.declineReason,
       bilty: r.bilty,
       bookedAt: r.bookedAt?.toISOString() ?? null,

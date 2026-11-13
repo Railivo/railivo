@@ -175,6 +175,11 @@ export interface RequirementDto {
   assignedByName: string | null;
   shareContact: boolean;
   assignNote: string | null;
+  /** The assignee's answer from their login (decision 0042). */
+  assigneeResponse: 'ACCEPTED' | null;
+  respondedAt: string | null;
+  /** Their note, or why the last assignee gave it back. */
+  responseNote: string | null;
   declineReason: string | null;
   bilty: { id: string; number: string } | null;
   bookedAt: string | null;
@@ -184,7 +189,10 @@ export interface RequirementDto {
 
 /** What an assignee sees through their link: the customer only when the office chose to share. */
 export interface RequirementSheetDto {
+  id: string;
   number: string;
+  /** The assignee has said yes (decision 0042). */
+  accepted: boolean;
   status: RequirementStatus;
   mode: TransportMode;
   route: string;
@@ -332,3 +340,15 @@ export function publicRequestMessage(status: RequirementStatus): string {
       return 'We could not take this request. Our team will have called you; reply to us for another date or route.';
   }
 }
+
+/** A leaseholder's answer to work given to them (decision 0042). */
+export const workResponseSchema = z
+  .object({
+    accept: z.boolean(),
+    note: optionalText(300),
+  })
+  .refine((r) => r.accept || (r.note?.length ?? 0) >= 3, {
+    path: ['note'],
+    message: 'Say why, so the office can give it to someone else',
+  });
+export type WorkResponseInput = z.infer<typeof workResponseSchema>;

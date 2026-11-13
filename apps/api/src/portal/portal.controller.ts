@@ -34,6 +34,8 @@ import {
   portalUserInputSchema,
   publicQuoteSchema,
   type StationRef,
+  type WorkResponseInput,
+  workResponseSchema,
 } from '@railivo/shared';
 import { z } from 'zod';
 import type { CurrentUserContext } from '../auth/auth.types';
@@ -209,5 +211,16 @@ export class LeaseholderAreaController {
   @Get('overview')
   overview(@CurrentUser() user: CurrentUserContext): Promise<LeaseholderAreaDto> {
     return this.area.overview(user);
+  }
+
+  /** Accept work given to them, or give it back to the office with a reason. */
+  @Post('work/:id/respond')
+  @HttpCode(204)
+  async respond(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(workResponseSchema)) body: WorkResponseInput,
+  ): Promise<void> {
+    await this.area.respond(user, id, body);
   }
 }

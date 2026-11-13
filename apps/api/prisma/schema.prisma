@@ -1888,6 +1888,10 @@ model Requirement {
   /// Whether the assignee's link shows the customer's name, number and pickup address.
   shareContact         Boolean       @default(false)
   assignNote           String?
+  /// The assignee's answer from their login (decision 0042): ACCEPTED, or empty while waiting.
+  assigneeResponse     String?
+  respondedAt          DateTime?
+  responseNote         String?
   declineReason        String?
   biltyId              String?       @unique @db.Uuid
   bookedAt             DateTime?
