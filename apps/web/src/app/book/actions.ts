@@ -9,10 +9,11 @@ import {
   requestStatusQuerySchema,
 } from '@railivo/shared';
 import { redirect } from 'next/navigation';
-import { readKg, readRupees } from '@/lib/amounts';
+import { readKg } from '@/lib/amounts';
 import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
 import { config } from '@/lib/config';
-import { checkbox, type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { shipmentRequestFromForm } from './form-values';
 
 /** A price estimate from the rate master, or null when there is none for the route. */
 export async function quoteAction(
@@ -49,33 +50,19 @@ function failure(error: unknown): FormState {
 
 /** Sends the request to the office (decision 0037); the customer is called to confirm. */
 export async function bookAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const kg = readKg(text(form, 'weightKg'));
-  const value = readRupees(text(form, 'declaredValue'));
+  const { values, unreadable } = shipmentRequestFromForm(form);
   const parsed = publicBookingSchema.safeParse({
-    originStationId: text(form, 'originStationId'),
-    destinationStationId: text(form, 'destinationStationId'),
-    packages: text(form, 'packages'),
-    weightGrams: kg.grams ?? '',
-    goods: text(form, 'goods'),
-    declaredValuePaise: value.paise ?? '',
-    pickup: text(form, 'handover') === 'pickup',
-    pickupAddress: text(form, 'pickupAddress'),
-    pickupPincode: text(form, 'pickupPincode'),
-    wantedBy: text(form, 'wantedBy'),
+    ...values,
     name: text(form, 'name'),
     mobile: text(form, 'mobile'),
     email: text(form, 'email'),
-    receiverName: text(form, 'receiverName'),
-    receiverMobile: text(form, 'receiverMobile'),
-    notes: text(form, 'notes'),
-    acceptTerms: checkbox(form, 'acceptTerms'),
     website: text(form, 'website'),
   });
   if (!parsed.success) {
-    const fieldErrors = zodFieldErrors(parsed.error);
-    if (kg.error) fieldErrors.weightGrams = kg.error;
-    if (value.error) fieldErrors.declaredValuePaise = value.error;
-    return { error: 'Please check the highlighted fields.', fieldErrors };
+    return {
+      error: 'Please check the highlighted fields.',
+      fieldErrors: { ...zodFieldErrors(parsed.error), ...unreadable },
+    };
   }
   let made: PublicBookingDto;
   try {

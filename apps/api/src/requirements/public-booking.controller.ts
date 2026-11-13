@@ -1,7 +1,6 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  calculateFreight,
   type PublicBookingDto,
   type PublicBookingInput,
   type PublicQuoteDto,
@@ -14,7 +13,6 @@ import {
 } from '@railivo/shared';
 import { Public } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequirementsService } from './requirements.service';
 
@@ -37,12 +35,7 @@ export class PublicBookingController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async stations(@Param('tenant') slug: string): Promise<StationRef[]> {
     const tenantId = await this.tenant(slug);
-    const rows = await this.prisma.station.findMany({
-      where: { tenantId, isActive: true },
-      select: stationRefSelect,
-      orderBy: { code: 'asc' },
-    });
-    return rows.map(toStationRef);
+    return this.requirements.activeStations(tenantId);
   }
 
   /** An estimate from the rate master; the office confirms the price when it calls. */
@@ -54,27 +47,7 @@ export class PublicBookingController {
     @Body(new ZodValidationPipe(publicQuoteSchema)) q: PublicQuoteInput,
   ): Promise<PublicQuoteDto> {
     const tenantId = await this.tenant(slug);
-    const rate = await this.prisma.rate.findFirst({
-      where: {
-        tenantId,
-        isActive: true,
-        originStationId: q.originStationId,
-        destinationStationId: q.destinationStationId,
-      },
-    });
-    if (!rate) return { estimate: null };
-    const f = calculateFreight({
-      weightGrams: q.weightGrams,
-      ratePerKgPaise: rate.ratePerKgPaise,
-      minChargePaise: rate.minChargePaise,
-    });
-    return {
-      estimate: {
-        chargeableKg: f.chargeableKg,
-        freightPaise: f.freightPaise,
-        minChargeApplied: f.minChargeApplied,
-      },
-    };
+    return this.requirements.quote(tenantId, q);
   }
 
   @Post('book/:tenant')

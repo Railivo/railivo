@@ -1,10 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  calculateFreight,
   canMoveRequirement,
   financialYear,
   mobilesMatch,
+  type PortalBookingInput,
+  type PortalRequestDto,
   type PublicBookingDto,
   type PublicBookingInput,
+  type PublicQuoteDto,
+  type PublicQuoteInput,
   type PublicRequestStatusDto,
   publicRequestMessage,
   type RequirementAssigneeType,
@@ -14,6 +19,7 @@ import {
   type RequirementSheetDto,
   type RequirementSource,
   type RequirementStatus,
+  type StationRef,
   type TransportMode,
 } from '@railivo/shared';
 import { assertBranchAllowed } from '../access/access.service';
@@ -84,7 +90,122 @@ export class RequirementsService {
    * like any other requirement; nobody outside the office sees it until it is assigned.
    */
   async createFromWebsite(tenantId: string, input: PublicBookingInput): Promise<PublicBookingDto> {
-    const { number } = await this.insert(tenantId, async (tx) => {
+    const { number } = await this.request(tenantId, input, {
+      source: 'WEBSITE',
+      name: input.name,
+      mobile: input.mobile,
+      email: input.email,
+      partyId: null,
+      userId: null,
+      createdByName: 'Website',
+    });
+    return { number };
+  }
+
+  /**
+   * A request from a signed-in customer's portal (decision 0039): who sends it comes from their
+   * customer record, and it lands with the office as New like any other.
+   */
+  async createFromPortal(
+    user: CurrentUserContext,
+    party: { id: string; name: string; mobile: string | null; email: string | null },
+    input: PortalBookingInput,
+  ): Promise<PortalRequestDto> {
+    const me = await this.me(this.prisma, user);
+    const { id } = await this.request(user.tenantId, input, {
+      source: 'PORTAL',
+      name: party.name,
+      mobile: party.mobile ?? undefined,
+      email: party.email ?? undefined,
+      partyId: party.id,
+      userId: user.userId,
+      createdByName: me ? `${me} (customer)` : 'Customer portal',
+    });
+    const [dto] = await this.forParty(user.tenantId, party.id, id);
+    return dto as PortalRequestDto;
+  }
+
+  /** A customer's own requests, newest first, in words they understand. */
+  async forParty(tenantId: string, partyId: string, onlyId?: string): Promise<PortalRequestDto[]> {
+    const rows = await this.prisma.requirement.findMany({
+      where: { tenantId, partyId, ...(onlyId ? { id: onlyId } : {}) },
+      include: { bilty: { select: { id: true, number: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const stations = await this.stations(
+      this.prisma,
+      rows.flatMap((r) => [r.originStationId, r.destinationStationId]),
+    );
+    return rows.map((r) => {
+      const status = r.status as RequirementStatus;
+      return {
+        id: r.id,
+        number: r.number,
+        route: this.route(r, stations),
+        createdAt: r.createdAt.toISOString(),
+        wantedBy: isoDate(r.wantedBy),
+        packages: r.packages,
+        weightGrams: r.weightGrams,
+        goods: r.goods,
+        status,
+        message: publicRequestMessage(status),
+        biltyId: r.bilty?.id ?? null,
+        biltyNumber: r.bilty?.number ?? null,
+      };
+    });
+  }
+
+  /** An estimate from the rate master for a station pair; null when there is no rate. */
+  async quote(tenantId: string, q: PublicQuoteInput): Promise<PublicQuoteDto> {
+    const rate = await this.prisma.rate.findFirst({
+      where: {
+        tenantId,
+        isActive: true,
+        originStationId: q.originStationId,
+        destinationStationId: q.destinationStationId,
+      },
+    });
+    if (!rate) return { estimate: null };
+    const f = calculateFreight({
+      weightGrams: q.weightGrams,
+      ratePerKgPaise: rate.ratePerKgPaise,
+      minChargePaise: rate.minChargePaise,
+    });
+    return {
+      estimate: {
+        chargeableKg: f.chargeableKg,
+        freightPaise: f.freightPaise,
+        minChargeApplied: f.minChargeApplied,
+      },
+    };
+  }
+
+  /** The company's active stations, for choosing where from and to. */
+  async activeStations(tenantId: string): Promise<StationRef[]> {
+    const rows = await this.prisma.station.findMany({
+      where: { tenantId, isActive: true },
+      select: stationRefSelect,
+      orderBy: { code: 'asc' },
+    });
+    return rows.map(toStationRef);
+  }
+
+  /** A shipment request from outside the office: rail between two active stations. */
+  private request(
+    tenantId: string,
+    input: PortalBookingInput,
+    from: {
+      source: RequirementSource;
+      name: string;
+      mobile?: string;
+      email?: string;
+      partyId: string | null;
+      userId: string | null;
+      createdByName: string;
+    },
+  ) {
+    return this.insert(tenantId, async (tx) => {
       const ids = [input.originStationId, input.destinationStationId];
       if (
         (await tx.station.count({ where: { tenantId, isActive: true, id: { in: ids } } })) !== 2
@@ -94,13 +215,13 @@ export class RequirementsService {
       return {
         data: {
           ...this.data({
-            source: 'WEBSITE',
+            source: from.source,
             mode: 'RAIL',
             originStationId: input.originStationId,
             destinationStationId: input.destinationStationId,
-            customerName: input.name,
-            customerMobile: input.mobile,
-            customerEmail: input.email,
+            customerName: from.name,
+            customerMobile: from.mobile,
+            customerEmail: from.email,
             packages: input.packages,
             weightGrams: input.weightGrams,
             goods: input.goods,
@@ -113,12 +234,13 @@ export class RequirementsService {
             wantedBy: input.wantedBy,
             notes: input.notes,
           }),
-          createdByName: 'Website',
+          partyId: from.partyId,
+          ...(from.userId ? { createdById: from.userId } : {}),
+          createdByName: from.createdByName,
         },
-        actorUserId: null,
+        actorUserId: from.userId,
       };
     });
-    return { number };
   }
 
   /**
@@ -153,6 +275,7 @@ export class RequirementsService {
       data: ReturnType<RequirementsService['data']> & {
         createdById?: string;
         createdByName: string | null;
+        partyId?: string | null;
       };
       actorUserId: string | null;
     }>,

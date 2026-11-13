@@ -9,13 +9,21 @@ import { indianMobile } from './notifications';
  * and it ends as a bilty, or is declined.
  */
 
-export const REQUIREMENT_SOURCES = ['WALK_IN', 'PHONE', 'WHATSAPP', 'WEBSITE', 'PARTNER'] as const;
+export const REQUIREMENT_SOURCES = [
+  'WALK_IN',
+  'PHONE',
+  'WHATSAPP',
+  'WEBSITE',
+  'PORTAL',
+  'PARTNER',
+] as const;
 export type RequirementSource = (typeof REQUIREMENT_SOURCES)[number];
 export const REQUIREMENT_SOURCE_LABELS: Record<RequirementSource, string> = {
   WALK_IN: 'At the counter',
   PHONE: 'Phone call',
   WHATSAPP: 'WhatsApp',
   WEBSITE: 'Website',
+  PORTAL: 'Customer portal',
   PARTNER: 'Partner',
 };
 
@@ -196,45 +204,83 @@ export interface RequirementSheetDto {
  * A booking request from the public website. It becomes a requirement for the office: nobody
  * outside the office sees it until it is assigned.
  */
+/** What any booking request says about the shipment, from the website or the portal. */
+const shipmentRequestFields = {
+  originStationId: z.uuid('Choose where from'),
+  destinationStationId: z.uuid('Choose where to'),
+  packages: z.coerce.number().int().min(1, 'At least 1 package').max(10_000),
+  weightGrams: z.coerce.number().int().min(1, 'Enter the weight').max(100_000_000),
+  goods: z.string().trim().min(2, 'Say what the goods are').max(200),
+  declaredValuePaise: z.preprocess(blank, declaredValue.optional()),
+  pickup: z.boolean().default(false),
+  pickupAddress: optionalText(300),
+  pickupPincode: z.preprocess(blank, pincode.optional()),
+  wantedBy: z.preprocess(blank, isoDate.optional()),
+  receiverName: z.string().trim().min(2, 'Enter who receives it').max(120),
+  receiverMobile: z.preprocess(blank, mobile.optional()),
+  notes: optionalText(500),
+  /** The customer confirms the goods aren't on the prohibited list. */
+  acceptTerms: z.literal(true, 'Please confirm the goods are allowed'),
+};
+
+function checkShipmentRequest(
+  b: {
+    originStationId: string;
+    destinationStationId: string;
+    pickup: boolean;
+    pickupAddress?: string;
+    pickupPincode?: string;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (b.originStationId === b.destinationStationId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['destinationStationId'],
+      message: 'Choose a different station',
+    });
+  }
+  if (b.pickup && !b.pickupAddress) {
+    ctx.addIssue({ code: 'custom', path: ['pickupAddress'], message: 'Where to pick up from?' });
+  }
+  if (b.pickup && !b.pickupPincode) {
+    ctx.addIssue({ code: 'custom', path: ['pickupPincode'], message: 'Pickup pincode' });
+  }
+}
+
 export const publicBookingSchema = z
   .object({
-    originStationId: z.uuid('Choose where from'),
-    destinationStationId: z.uuid('Choose where to'),
-    packages: z.coerce.number().int().min(1, 'At least 1 package').max(10_000),
-    weightGrams: z.coerce.number().int().min(1, 'Enter the weight').max(100_000_000),
-    goods: z.string().trim().min(2, 'Say what the goods are').max(200),
-    declaredValuePaise: z.preprocess(blank, declaredValue.optional()),
-    pickup: z.boolean().default(false),
-    pickupAddress: optionalText(300),
-    pickupPincode: z.preprocess(blank, pincode.optional()),
-    wantedBy: z.preprocess(blank, isoDate.optional()),
+    ...shipmentRequestFields,
     name: z.string().trim().min(2, 'Enter your name').max(120),
     mobile,
     email: z.preprocess(blank, z.email('Enter a valid email').optional()),
-    receiverName: z.string().trim().min(2, 'Enter who receives it').max(120),
-    receiverMobile: z.preprocess(blank, mobile.optional()),
-    notes: optionalText(500),
-    /** The customer confirms the goods aren't on the prohibited list. */
-    acceptTerms: z.literal(true, 'Please confirm the goods are allowed'),
     /** Left empty by people; filled by bots that fill every field. */
     website: z.string().max(0).optional(),
   })
-  .superRefine((b, ctx) => {
-    if (b.originStationId === b.destinationStationId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['destinationStationId'],
-        message: 'Choose a different station',
-      });
-    }
-    if (b.pickup && !b.pickupAddress) {
-      ctx.addIssue({ code: 'custom', path: ['pickupAddress'], message: 'Where to pick up from?' });
-    }
-    if (b.pickup && !b.pickupPincode) {
-      ctx.addIssue({ code: 'custom', path: ['pickupPincode'], message: 'Pickup pincode' });
-    }
-  });
+  .superRefine(checkShipmentRequest);
 export type PublicBookingInput = z.infer<typeof publicBookingSchema>;
+
+/** From a signed-in customer (decision 0039): who is sending is known from the login. */
+export const portalBookingSchema = z
+  .object(shipmentRequestFields)
+  .superRefine(checkShipmentRequest);
+export type PortalBookingInput = z.infer<typeof portalBookingSchema>;
+
+/** A customer's own request, as their portal shows it. */
+export interface PortalRequestDto {
+  id: string;
+  number: string;
+  route: string;
+  createdAt: string;
+  wantedBy: string | null;
+  packages: number | null;
+  weightGrams: number | null;
+  goods: string | null;
+  status: RequirementStatus;
+  message: string;
+  biltyId: string | null;
+  biltyNumber: string | null;
+}
 
 export const publicQuoteSchema = z.object({
   originStationId: z.uuid(),

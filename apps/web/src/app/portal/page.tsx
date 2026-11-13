@@ -8,7 +8,7 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Tilt } from '@/components/motion';
-import { EmptyState, PageHeader } from '@/components/ui';
+import { EmptyState, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ShipmentList } from './shipment-list';
 
@@ -24,7 +24,19 @@ export default async function PortalHome() {
       <PageHeader
         title={o.customerName}
         description={`Your parcels with ${o.company.name}${o.company.phone ? ` · call ${o.company.phone}` : ''}.`}
+        actions={<LinkButton href="/portal/book">Book a parcel</LinkButton>}
       />
+      {o.openRequests ? (
+        <Link
+          href="/portal/requests"
+          className="block rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800 hover:bg-brand-100"
+        >
+          {o.openRequests === 1
+            ? '1 request is being confirmed by the office.'
+            : `${o.openRequests} requests are being confirmed by the office.`}{' '}
+          <span className="font-semibold">See requests →</span>
+        </Link>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {PORTAL_STAGES.map((s) => (
           <Tilt key={s}>

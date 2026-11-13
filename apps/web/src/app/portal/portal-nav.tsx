@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 const ITEMS = [
   { href: '/portal', label: 'Home' },
   { href: '/portal/shipments', label: 'Shipments' },
+  { href: '/portal/requests', label: 'Requests' },
+  { href: '/portal/book', label: 'Book' },
 ];
 
 export function PortalNav() {
