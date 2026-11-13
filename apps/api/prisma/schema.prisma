@@ -97,6 +97,8 @@ model User {
   recoveryCodeHashes  String[]  @default([])
   /// For agent and station-staff logins: the agent they work for. They only see that agent's stations.
   agentId             String?   @db.Uuid
+  /// The customer record a portal login belongs to (decision 0038).
+  partyId             String?   @db.Uuid
   /// What they can do (docs/PLAN.md section 9b). Null for super admins, and for users from before
   /// roles were editable until their next login links them to the matching built-in role.
   accessRoleId        String?   @db.Uuid
@@ -110,6 +112,7 @@ model User {
 
   tenant        Tenant        @relation(fields: [tenantId], references: [id])
   agent         Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  party         Party?        @relation(fields: [partyId], references: [id], onDelete: SetNull)
   accessRole    AccessRole?   @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
   sessions      Session[]
   auditLogs     AuditLog[]
@@ -516,9 +519,11 @@ model Party {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  tenant           Tenant  @relation(fields: [tenantId], references: [id])
-  consignorBilties Bilty[] @relation("BiltyConsignor")
-  consigneeBilties Bilty[] @relation("BiltyConsignee")
+  tenant           Tenant        @relation(fields: [tenantId], references: [id])
+  consignorBilties Bilty[]       @relation("BiltyConsignor")
+  consigneeBilties Bilty[]       @relation("BiltyConsignee")
+  users            User[]
+  requirements     Requirement[]
 
   @@index([tenantId, name])
   @@index([tenantId, gstin])
@@ -1854,6 +1859,8 @@ model Requirement {
   customerName         String
   customerMobile       String?
   customerEmail        String?
+  /// The customer record, when it came from their portal login.
+  partyId              String?       @db.Uuid
   packages             Int?
   weightGrams          Int?
   goods                String?
@@ -1885,6 +1892,7 @@ model Requirement {
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   bilty  Bilty? @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+  party  Party? @relation(fields: [partyId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, number])
   @@unique([tenantId, fy, seq])

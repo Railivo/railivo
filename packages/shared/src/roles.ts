@@ -19,6 +19,9 @@ export type Role = (typeof ROLES)[number];
 /** Roles allowed into the web admin and ops panel. */
 export const ADMIN_PANEL_ROLES: readonly Role[] = ['SUPER_ADMIN', 'ADMIN', 'OPS'];
 
+/** Business customers who log in to the customer portal (decision 0038). */
+export const PORTAL_ROLES: readonly Role[] = ['BUSINESS_USER', 'CUSTOMER'];
+
 /** Roles that can add and edit stations, agents, leaseholders and leases. */
 export const MASTER_EDITOR_ROLES: readonly Role[] = ADMIN_PANEL_ROLES;
 

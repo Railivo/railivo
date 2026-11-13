@@ -13,12 +13,15 @@ import {
   builtInKeyForAccountRoles,
   effectivePermissions,
   FULL_ACCESS,
+  hasAnyRole,
   NO_ACCESS,
   normalisePermissions,
   PERMISSION_AREA_INFO,
   PERMISSION_AREAS,
   type PermissionOverrides,
   type Permissions,
+  PORTAL_PERMISSIONS,
+  PORTAL_ROLES,
   type Role,
 } from '@railivo/shared';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -118,6 +121,10 @@ export class AccessService {
   /** What a user can do right now: their role's permissions with their overrides applied. */
   async resolve(user: User, db: Db = this.prisma): Promise<ResolvedAccess> {
     if (isSuperAdmin(user)) return { permissions: FULL_ACCESS, branchIds: [], role: null };
+    // Customer portal logins have no office role, only their own fixed view (decision 0038).
+    if (!user.accessRoleId && hasAnyRole(user.roles, PORTAL_ROLES)) {
+      return { permissions: PORTAL_PERMISSIONS, branchIds: [], role: null };
+    }
     let roleId = user.accessRoleId;
     if (!roleId) {
       await this.ensureBuiltIns(user.tenantId, db);

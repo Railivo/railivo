@@ -8,6 +8,7 @@ import {
   can,
   hasAnyRole,
   type PermissionArea,
+  PORTAL_ROLES,
 } from '@railivo/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -51,6 +52,7 @@ export function homePathFor(user: AuthUser): string {
   if (user.twoStep?.setupRequired) return '/account/two-step';
   if (hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) return '/admin';
   if (user.agentId && hasAnyRole(user.roles, AGENT_AREA_ROLES)) return '/agent';
+  if (user.partyId && hasAnyRole(user.roles, PORTAL_ROLES)) return '/portal';
   return '/no-access';
 }
 
@@ -104,6 +106,16 @@ export const requireAgentUser = cache(async () => {
     !user.agentId ||
     !hasAnyRole(user.roles, AGENT_AREA_ROLES)
   ) {
+    redirect(homePathFor(user));
+  }
+  return session;
+});
+
+/** The logged-in business customer (decision 0038); anyone else is sent to their own area. */
+export const requirePortalUser = cache(async () => {
+  const session = await requireUser('/portal');
+  const { user } = session;
+  if (user.mustChangePassword || !user.partyId || !hasAnyRole(user.roles, PORTAL_ROLES)) {
     redirect(homePathFor(user));
   }
   return session;

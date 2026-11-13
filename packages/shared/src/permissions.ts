@@ -266,6 +266,12 @@ export const BUILT_IN_ROLES: readonly BuiltInRole[] = [
 ];
 
 /**
+ * Customer portal logins (decision 0038) have no office role: they may only view bilties, and the
+ * API limits those to bilties of their own customer record.
+ */
+export const PORTAL_PERMISSIONS: Permissions = p({ bilties: 'VIEW' });
+
+/**
  * The account type stored on the user for a role. It decides which area they log in to;
  * the role's permissions decide what they can do there.
  */
