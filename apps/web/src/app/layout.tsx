@@ -16,8 +16,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The opening animation marks <html> before React loads; see components/brand.tsx.
     <html lang="en" className={jakarta.variable} suppressHydrationWarning>
+      <head>
+        {/* Before paint: skip the opening animation if this session has seen it (components/brand.tsx). Here, not in the animation, so React never renders it in the browser. */}
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: fixed script, no user input; must run before paint
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(sessionStorage.getItem('rl_splash')){document.documentElement.dataset.splash='seen'}}catch(e){document.documentElement.dataset.splash='seen'}",
+          }}
+        />
+      </head>
       <body className="min-h-dvh font-sans antialiased">
         <KeepFormValuesOnError />
         {children}

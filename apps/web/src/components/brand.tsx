@@ -1,3 +1,5 @@
+import { SplashSeen } from './splash-seen';
+
 /**
  * Railivo brand: the logo mark, the wordmark, the opening animation and the page loader
  * (docs/decisions/0012-design-system.md).
@@ -78,18 +80,13 @@ function Track({ className = '' }: { className?: string }) {
 
 /**
  * Opening animation: the logo draws itself, a train runs along the rail, then the page fades in.
- * Shown on the first full page load of a browser session; skipped with reduced motion.
+ * Shown on the first full page load of a browser session; skipped with reduced motion. Whether
+ * it was seen is read before paint by the script in the root layout, and noted by SplashSeen.
  */
 export function Splash({ tagline }: { tagline?: string }) {
   return (
     <>
-      <script
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: fixed script, no user input; runs before paint so the splash isn't shown twice
-        dangerouslySetInnerHTML={{
-          __html:
-            "try{if(sessionStorage.getItem('rl_splash')){document.documentElement.dataset.splash='seen'}else{sessionStorage.setItem('rl_splash','1')}}catch(e){document.documentElement.dataset.splash='seen'}",
-        }}
-      />
+      <SplashSeen />
       <div className="splash" aria-hidden="true">
         <div className="flex flex-col items-center">
           <LogoMark size={88} />
