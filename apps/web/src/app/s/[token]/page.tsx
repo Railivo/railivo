@@ -13,6 +13,7 @@ import { QuotationDoc } from '@/components/quotation-doc';
 import { formatKg } from '@/lib/amounts';
 import { ApiError, apiFetch } from '@/lib/api';
 import { count } from '@/lib/text';
+import { LeaseSheet } from './lease-sheet';
 import { PrintButton } from './print-button';
 
 export const metadata: Metadata = {
@@ -75,11 +76,13 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
               {company.brandName ?? company.legalName}
             </p>
             <p className="text-xs text-slate-500">
-              {data.quotation
-                ? `Quotation ${data.quotation.number}`
-                : load
-                  ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
-                  : `Bilty ${bilties[0]?.number}`}{' '}
+              {data.leaseSheet
+                ? `Load ${data.leaseSheet.number} for ${data.leaseSheet.leaseholderName}`
+                : data.quotation
+                  ? `Quotation ${data.quotation.number}`
+                  : load
+                    ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
+                    : `Bilty ${bilties[0]?.number}`}{' '}
               · link works until{' '}
               {new Date(data.expiresAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
             </p>
@@ -99,7 +102,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
         {data.photos.length ? (
           <section className="mx-auto w-full max-w-[200mm] rounded-2xl bg-white p-4 shadow-soft print:hidden">
             <p className="text-sm font-semibold text-ink">
-              {load ? 'Load photos' : 'Photos'} ({data.photos.length})
+              {load || data.leaseSheet ? 'Load photos' : 'Photos'} ({data.photos.length})
             </p>
             <p className="text-xs text-slate-500">Tap a photo to open it full size.</p>
             <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -127,6 +130,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
             </ul>
           </section>
         ) : null}
+        {data.leaseSheet ? <LeaseSheet s={data.leaseSheet} company={company} /> : null}
         {load ? (
           <section className="share-manifest mx-auto w-full max-w-[200mm] bg-white p-[6mm] text-[10.5px] leading-snug text-black">
             <div className="flex items-start justify-between gap-3 border-b-2 border-black pb-1.5">

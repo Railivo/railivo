@@ -29,6 +29,7 @@ export function SharePanel({
   revalidate,
   buttonLabel = 'Share',
   primary = false,
+  hint,
 }: {
   kind: ShareKind;
   id: string;
@@ -41,6 +42,8 @@ export function SharePanel({
   revalidate: string;
   buttonLabel?: string;
   primary?: boolean;
+  /** What this link shows, when it differs from the usual documents. */
+  hint?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState<number>(30);
@@ -72,9 +75,9 @@ export function SharePanel({
           <Share2 className="size-4" /> {buttonLabel}
         </button>
         <Hint>
-          Makes a private link that opens without a login and can be printed or saved as PDF. Send
-          it by WhatsApp or email. It stops working after the days you choose, or when you withdraw
-          it.
+          {hint ? `${hint} ` : ''}Makes a private link that opens without a login and can be printed
+          or saved as PDF. Send it by WhatsApp or email. It stops working after the days you choose,
+          or when you withdraw it.
         </Hint>
       </span>
     );
