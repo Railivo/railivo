@@ -7,7 +7,14 @@ import { FormAlert, SubmitButton, TextAreaField, TextField } from '@/components/
 import { StationCombobox } from '@/components/station-combobox';
 import { Card } from '@/components/ui';
 import type { FormState } from '@/lib/forms';
+import { portalBookAction, portalQuoteAction } from '../portal/actions';
 import { bookAction, quoteAction } from './actions';
+
+// Chosen here rather than passed in: server actions passed as props break hydration.
+const ACTIONS = {
+  public: { book: bookAction, quote: quoteAction },
+  portal: { book: portalBookAction, quote: portalQuoteAction },
+};
 
 const noAdd = async () => ({ error: 'Choose a station from the list' });
 
@@ -36,9 +43,20 @@ function Section({
 /**
  * Online booking (decision 0037): route, handover, goods and contacts on one page, with a price
  * estimate as you type. Sending it reaches the office first, which calls to confirm.
+ * In the customer portal (decision 0039) the sender is known from the login, so their own name
+ * and number aren't asked.
  */
-export function BookingForm({ stations }: { stations: StationRef[] }) {
-  const [state, action] = useActionState<FormState, FormData>(bookAction, {});
+export function BookingForm({
+  stations,
+  variant = 'public',
+}: {
+  stations: StationRef[];
+  /** The public website, or a signed-in customer's portal (sender known). */
+  variant?: keyof typeof ACTIONS;
+}) {
+  const { book, quote } = ACTIONS[variant];
+  const knownSender = variant === 'portal';
+  const [state, action] = useActionState<FormState, FormData>(book, {});
   const errors = state.fieldErrors ?? {};
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
@@ -54,25 +72,27 @@ export function BookingForm({ stations }: { stations: StationRef[] }) {
     }
     let live = true;
     const timer = setTimeout(async () => {
-      const e = await quoteAction(origin, destination, weight);
+      const e = await quote(origin, destination, weight);
       if (live) setEstimate(e ?? 'none');
     }, 350);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [origin, destination, weight]);
+  }, [origin, destination, weight, quote]);
 
   return (
     <form action={action} className="space-y-5">
       <FormAlert state={state} />
-      {/* Left empty by people; bots fill every field. */}
-      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label>
-          Website
-          <input name="website" tabIndex={-1} autoComplete="off" />
-        </label>
-      </div>
+      {knownSender ? null : (
+        // Left empty by people; bots fill every field.
+        <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+          <label>
+            Website
+            <input name="website" tabIndex={-1} autoComplete="off" />
+          </label>
+        </div>
+      )}
       <input type="hidden" name="originStationId" value={origin} />
       <input type="hidden" name="destinationStationId" value={destination} />
 
@@ -196,18 +216,22 @@ export function BookingForm({ stations }: { stations: StationRef[] }) {
         />
       </Section>
 
-      <Section step={4} title="Who">
-        <TextField label="Your name" name="name" required autoComplete="name" state={state} />
-        <TextField
-          label="Your mobile"
-          name="mobile"
-          type="tel"
-          inputMode="tel"
-          required
-          autoComplete="tel"
-          state={state}
-          hint="We call you on this number to confirm"
-        />
+      <Section step={4} title={knownSender ? 'Receiver' : 'Who'}>
+        {knownSender ? null : (
+          <>
+            <TextField label="Your name" name="name" required autoComplete="name" state={state} />
+            <TextField
+              label="Your mobile"
+              name="mobile"
+              type="tel"
+              inputMode="tel"
+              required
+              autoComplete="tel"
+              state={state}
+              hint="We call you on this number to confirm"
+            />
+          </>
+        )}
         <TextField label="Receiver's name" name="receiverName" required state={state} />
         <TextField
           label="Receiver's mobile (optional)"
@@ -216,13 +240,15 @@ export function BookingForm({ stations }: { stations: StationRef[] }) {
           inputMode="tel"
           state={state}
         />
-        <TextField
-          label="Email (optional)"
-          name="email"
-          type="email"
-          autoComplete="email"
-          state={state}
-        />
+        {knownSender ? null : (
+          <TextField
+            label="Email (optional)"
+            name="email"
+            type="email"
+            autoComplete="email"
+            state={state}
+          />
+        )}
         <div className="sm:col-span-2">
           <TextAreaField label="Anything else (optional)" name="notes" rows={2} state={state} />
         </div>

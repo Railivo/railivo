@@ -1,21 +1,30 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ADMIN_PANEL_ROLES,
   PORTAL_ROLES,
   PORTAL_STAGES,
   type PortalBiltyDto,
   type PortalBiltyRow,
+  type PortalBookingInput,
   type PortalOverviewDto,
+  type PortalRequestDto,
   type PortalStage,
   type PortalUserCreatedDto,
   type PortalUserDto,
   type PortalUserInput,
+  type PublicQuoteDto,
+  type PublicQuoteInput,
+  portalBookingSchema,
   portalUserInputSchema,
+  publicQuoteSchema,
+  type StationRef,
 } from '@railivo/shared';
 import { z } from 'zod';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { RequirementsService } from '../requirements/requirements.service';
 import { PortalService } from './portal.service';
 
 /** The office decides which of a customer's people can log in (decision 0038). */
@@ -66,12 +75,46 @@ export class PortalUsersController {
   }
 }
 
-/** What a logged-in customer sees: only their own bilties (decision 0038). */
+/** What a logged-in customer sees: only their own bilties and requests (decisions 0038, 0039). */
 @Controller('portal')
 @Roles(...PORTAL_ROLES)
 @Can('bilties:VIEW')
 export class PortalController {
-  constructor(private readonly portal: PortalService) {}
+  constructor(
+    private readonly portal: PortalService,
+    private readonly requirements: RequirementsService,
+  ) {}
+
+  @Get('stations')
+  stations(@CurrentUser() user: CurrentUserContext): Promise<StationRef[]> {
+    return this.requirements.activeStations(user.tenantId);
+  }
+
+  @Post('quote')
+  @HttpCode(200)
+  quote(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(publicQuoteSchema)) q: PublicQuoteInput,
+  ): Promise<PublicQuoteDto> {
+    return this.requirements.quote(user.tenantId, q);
+  }
+
+  @Get('requests')
+  async requests(@CurrentUser() user: CurrentUserContext): Promise<PortalRequestDto[]> {
+    const party = await this.portal.myParty(user);
+    return this.requirements.forParty(user.tenantId, party.id);
+  }
+
+  /** A booking request: it reaches the office first, which confirms and books it. */
+  @Post('requests')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async request(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(portalBookingSchema)) body: PortalBookingInput,
+  ): Promise<PortalRequestDto> {
+    const party = await this.portal.myParty(user);
+    return this.requirements.createFromPortal(user, party, body);
+  }
 
   @Get('overview')
   overview(@CurrentUser() user: CurrentUserContext): Promise<PortalOverviewDto> {

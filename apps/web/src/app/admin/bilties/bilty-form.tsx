@@ -511,7 +511,8 @@ export function BiltyForm({
     q?.customer ??
       (rq
         ? {
-            partyId: null,
+            // A portal request names its customer record, so the bilty shows in their portal.
+            partyId: rq.partyId,
             name: rq.customerName,
             address: rq.pickupAddress ?? '',
             gstin: '',

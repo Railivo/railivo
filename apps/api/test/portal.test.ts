@@ -70,7 +70,9 @@ async function portalLogin(email: string, password: string) {
   const token = res.body.accessToken as string;
   const get = (path: string) =>
     request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
-  return { get, user: res.body.user };
+  const post = (path: string, body?: object) =>
+    request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body);
+  return { get, post, user: res.body.user };
 }
 
 describe('customer portal', () => {
@@ -170,5 +172,76 @@ describe('customer portal', () => {
       'portal_user.disabled',
       'portal_user.password_reset',
     ]);
+  });
+
+  it('books from the portal: the office hears first, and the customer follows it', async () => {
+    const login = async (party: { id: string }, email: string) => {
+      const made = await admin.post(`/parties/${party.id}/portal-users`, {
+        name: 'Someone',
+        email,
+      });
+      return portalLogin(email, made.body.temporaryPassword);
+    };
+    const customer = await login(patel, 'asha@patel.test');
+    const stranger = await login(other, 'x@else.test');
+    expect((await customer.get('/portal/stations')).body).toHaveLength(2);
+
+    const ask = {
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      packages: 4,
+      weightGrams: 40_000,
+      goods: 'Brass parts',
+      receiverName: 'Kolkata Buyer',
+      acceptTerms: true,
+    };
+    expect((await customer.post('/portal/requests', { ...ask, acceptTerms: false })).status).toBe(
+      400,
+    );
+    const made = await customer.post('/portal/requests', ask);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body).toMatchObject({ status: 'NEW', route: 'RJT → HWH', biltyNumber: null });
+
+    // The office sees who sent it, from the customer record, not typed by the customer.
+    const [r] = (await ops.get('/requirements?status=NEW')).body;
+    expect(r).toMatchObject({
+      id: made.body.id,
+      source: 'PORTAL',
+      partyId: patel.id,
+      customerName: 'Patel Traders',
+      customerMobile: '9876543210',
+      createdByName: 'Someone (customer)',
+    });
+
+    // Only their own requests.
+    expect((await stranger.get('/portal/requests')).body).toEqual([]);
+
+    // Booked by the office: the customer sees the bilty.
+    const b = await ops.post('/bilties', {
+      branchId,
+      mode: 'RAIL',
+      biltyDate: '2026-11-13',
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      consignor: { partyId: patel.id, name: patel.name },
+      consignee: { name: 'Kolkata Buyer' },
+      packages: 4,
+      actualWeightGrams: 40_000,
+      chargeableWeightGrams: 40_000,
+      rateBasis: 'FIXED',
+      fixedAmountPaise: 80_000,
+      paymentType: 'PAID',
+      deliveryType: 'STATION',
+      riskType: 'OWNER',
+      requirementId: made.body.id,
+    });
+    expect(b.status, JSON.stringify(b.body)).toBe(201);
+    const [mine] = (await customer.get('/portal/requests')).body;
+    expect(mine).toMatchObject({
+      status: 'BOOKED',
+      biltyId: b.body.id,
+      biltyNumber: b.body.number,
+    });
+    expect((await customer.get(`/portal/bilties/${b.body.id}`)).status).toBe(200);
   });
 });

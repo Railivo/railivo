@@ -242,10 +242,10 @@ export class PortalService {
   /* ---------- Helpers ---------- */
 
   /** The customer record of the logged-in portal user; refused if it is missing. */
-  private async myParty(user: CurrentUserContext) {
+  async myParty(user: CurrentUserContext) {
     const me = await this.prisma.user.findFirst({
       where: { id: user.userId, tenantId: user.tenantId, isActive: true },
-      select: { party: { select: { id: true, name: true } } },
+      select: { party: { select: { id: true, name: true, mobile: true, email: true } } },
     });
     if (!me?.party) {
       throw new ForbiddenException('Your login is not linked to a customer. Contact the office.');
