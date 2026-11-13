@@ -1,6 +1,7 @@
 import {
   type AgentDto,
   can,
+  formatInr,
   type LeaseholderDto,
   REQUIREMENT_ASSIGNEE_LABELS,
   REQUIREMENT_SOURCE_LABELS,
@@ -160,7 +161,20 @@ Details of the work given to you:`}
               {r.customerMobile ? ` · ${r.customerMobile}` : ''}
               {r.customerEmail ? ` · ${r.customerEmail}` : ''}
             </Row>
-            <Row label="Pickup">{r.pickup ? r.pickupAddress : 'No, brought to the station'}</Row>
+            {r.declaredValuePaise != null ? (
+              <Row label="Declared value">{formatInr(r.declaredValuePaise)}</Row>
+            ) : null}
+            {r.receiverName ? (
+              <Row label="Receiver">
+                {r.receiverName}
+                {r.receiverMobile ? ` · ${r.receiverMobile}` : ''}
+              </Row>
+            ) : null}
+            <Row label="Pickup">
+              {r.pickup
+                ? `${r.pickupAddress ?? ''}${r.pickupPincode ? ` · ${r.pickupPincode}` : ''}`
+                : 'No, brought to the station'}
+            </Row>
             {r.notes ? <Row label="Notes">{r.notes}</Row> : null}
             <Row label="Came by">
               {REQUIREMENT_SOURCE_LABELS[r.source]} · {formatDateTime(r.createdAt)}

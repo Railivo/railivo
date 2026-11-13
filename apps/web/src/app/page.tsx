@@ -30,6 +30,12 @@ export default function HomePage() {
           <Logo size={34} />
           <nav className="flex items-center gap-1">
             <Link
+              href="/book"
+              className="rounded-full px-4 py-2 text-sm font-semibold text-ink/70 hover:text-ink"
+            >
+              Book
+            </Link>
+            <Link
               href="/track"
               className="rounded-full px-4 py-2 text-sm font-semibold text-ink/70 hover:text-ink"
             >
@@ -46,7 +52,7 @@ export default function HomePage() {
 
         <main className="py-14 sm:py-20">
           <p className="animate-fade inline-flex rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-brand-700 shadow-soft">
-            Coming soon: book online
+            Now booking online
           </p>
           <h1 className="animate-blur-in mt-5 max-w-3xl text-5xl font-extrabold leading-[1.02] tracking-tight text-ink sm:text-7xl">
             Railway parcels, anywhere in India.
@@ -56,11 +62,17 @@ export default function HomePage() {
           </p>
           <div className="animate-fade mt-8 flex flex-wrap gap-3 [animation-delay:300ms]">
             <Link
-              href="/track"
+              href="/book"
               className="group inline-flex items-center gap-2 rounded-full bg-brand-600 px-6 py-3 font-semibold text-white shadow-float transition hover:bg-brand-700"
             >
-              Track a parcel
+              Book a parcel
               <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/track"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 font-semibold text-ink shadow-soft transition hover:shadow-float"
+            >
+              Track a parcel
             </Link>
           </div>
 

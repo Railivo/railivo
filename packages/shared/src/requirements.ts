@@ -57,6 +57,15 @@ function optionalId() {
   return z.preprocess((v) => (v === '' ? null : v), z.uuid().nullable().optional());
 }
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
+const mobile = z
+  .string()
+  .trim()
+  .refine((v) => indianMobile(v) !== null, 'Enter a 10-digit mobile number');
+const pincode = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode');
+const declaredValue = z.coerce.number().int().min(0).max(100_000_000_00);
 
 export const requirementInputSchema = z
   .object({
@@ -69,14 +78,7 @@ export const requirementInputSchema = z
     originCity: optionalText(80),
     destinationCity: optionalText(80),
     customerName: z.string().trim().min(1, 'Enter the customer’s name').max(120),
-    customerMobile: z.preprocess(
-      blank,
-      z
-        .string()
-        .trim()
-        .refine((v) => indianMobile(v) !== null, 'Enter a 10-digit mobile number')
-        .optional(),
-    ),
+    customerMobile: z.preprocess(blank, mobile.optional()),
     customerEmail: z.preprocess(blank, z.email('Enter a valid email').optional()),
     packages: z.preprocess(blank, z.coerce.number().int().min(1).max(100_000).optional()),
     /** Rough weight the customer gave, in grams. */
@@ -84,6 +86,11 @@ export const requirementInputSchema = z
     goods: optionalText(200),
     pickup: z.boolean().default(false),
     pickupAddress: optionalText(300),
+    pickupPincode: z.preprocess(blank, pincode.optional()),
+    receiverName: optionalText(120),
+    receiverMobile: z.preprocess(blank, mobile.optional()),
+    /** What the goods are worth, in paise, as the customer says. */
+    declaredValuePaise: z.preprocess(blank, declaredValue.optional()),
     wantedBy: z.preprocess(blank, isoDate.optional()),
     notes: optionalText(1000),
   })
@@ -142,6 +149,10 @@ export interface RequirementDto {
   goods: string | null;
   pickup: boolean;
   pickupAddress: string | null;
+  pickupPincode: string | null;
+  receiverName: string | null;
+  receiverMobile: string | null;
+  declaredValuePaise: number | null;
   wantedBy: string | null;
   notes: string | null;
   assignee: {
@@ -177,4 +188,99 @@ export interface RequirementSheetDto {
   assigneeName: string;
   note: string | null;
   customer: { name: string; mobile: string | null; pickupAddress: string | null } | null;
+}
+
+/* ---------- Online booking (decision 0037) ---------- */
+
+/**
+ * A booking request from the public website. It becomes a requirement for the office: nobody
+ * outside the office sees it until it is assigned.
+ */
+export const publicBookingSchema = z
+  .object({
+    originStationId: z.uuid('Choose where from'),
+    destinationStationId: z.uuid('Choose where to'),
+    packages: z.coerce.number().int().min(1, 'At least 1 package').max(10_000),
+    weightGrams: z.coerce.number().int().min(1, 'Enter the weight').max(100_000_000),
+    goods: z.string().trim().min(2, 'Say what the goods are').max(200),
+    declaredValuePaise: z.preprocess(blank, declaredValue.optional()),
+    pickup: z.boolean().default(false),
+    pickupAddress: optionalText(300),
+    pickupPincode: z.preprocess(blank, pincode.optional()),
+    wantedBy: z.preprocess(blank, isoDate.optional()),
+    name: z.string().trim().min(2, 'Enter your name').max(120),
+    mobile,
+    email: z.preprocess(blank, z.email('Enter a valid email').optional()),
+    receiverName: z.string().trim().min(2, 'Enter who receives it').max(120),
+    receiverMobile: z.preprocess(blank, mobile.optional()),
+    notes: optionalText(500),
+    /** The customer confirms the goods aren't on the prohibited list. */
+    acceptTerms: z.literal(true, 'Please confirm the goods are allowed'),
+    /** Left empty by people; filled by bots that fill every field. */
+    website: z.string().max(0).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.originStationId === b.destinationStationId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['destinationStationId'],
+        message: 'Choose a different station',
+      });
+    }
+    if (b.pickup && !b.pickupAddress) {
+      ctx.addIssue({ code: 'custom', path: ['pickupAddress'], message: 'Where to pick up from?' });
+    }
+    if (b.pickup && !b.pickupPincode) {
+      ctx.addIssue({ code: 'custom', path: ['pickupPincode'], message: 'Pickup pincode' });
+    }
+  });
+export type PublicBookingInput = z.infer<typeof publicBookingSchema>;
+
+export const publicQuoteSchema = z.object({
+  originStationId: z.uuid(),
+  destinationStationId: z.uuid(),
+  weightGrams: z.coerce.number().int().min(1).max(100_000_000),
+});
+export type PublicQuoteInput = z.infer<typeof publicQuoteSchema>;
+
+/** An estimate from the rate master; the office confirms the price. Null when no rate is set. */
+export interface PublicQuoteDto {
+  estimate: {
+    chargeableKg: number;
+    freightPaise: number;
+    minChargeApplied: boolean;
+  } | null;
+}
+
+export interface PublicBookingDto {
+  number: string;
+}
+
+export const requestStatusQuerySchema = z.object({
+  number: z.string().trim().toUpperCase().min(5).max(40),
+  mobile,
+});
+
+/** What a customer sees about their request: never names, prices or who it is with. */
+export interface PublicRequestStatusDto {
+  number: string;
+  route: string;
+  status: RequirementStatus;
+  /** Plain words for the customer. */
+  message: string;
+  /** Once booked: the bilty number, to track the parcel. */
+  biltyNumber: string | null;
+}
+
+export function publicRequestMessage(status: RequirementStatus): string {
+  switch (status) {
+    case 'NEW':
+      return 'We have your request. Our team will call you shortly to confirm the price and pickup.';
+    case 'ASSIGNED':
+      return 'Our team is arranging space and pickup for your goods.';
+    case 'BOOKED':
+      return 'Booked. Track your parcel with the bilty number.';
+    case 'DECLINED':
+      return 'We could not take this request. Our team will have called you; reply to us for another date or route.';
+  }
 }

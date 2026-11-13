@@ -63,6 +63,7 @@ export function TextField({
   placeholder,
   inputMode,
   list,
+  autoComplete,
   ...props
 }: FieldProps & {
   defaultValue?: string | number | null;
@@ -70,6 +71,8 @@ export function TextField({
   placeholder?: string;
   inputMode?: 'decimal' | 'numeric' | 'tel' | 'email' | 'text';
   list?: string;
+  /** Lets the browser fill it in, e.g. "tel" or "postal-code". */
+  autoComplete?: string;
 }) {
   const error = state?.fieldErrors?.[errorKey ?? props.name];
   return (
@@ -82,6 +85,7 @@ export function TextField({
         placeholder={placeholder}
         inputMode={inputMode}
         list={list}
+        autoComplete={autoComplete}
         required={props.required}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${props.name}-error` : undefined}

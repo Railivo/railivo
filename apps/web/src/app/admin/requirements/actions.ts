@@ -9,7 +9,7 @@ import {
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
-import { readKg } from '@/lib/amounts';
+import { readKg, readRupees } from '@/lib/amounts';
 import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
 
 export async function saveRequirementAction(
@@ -18,6 +18,7 @@ export async function saveRequirementAction(
   form: FormData,
 ): Promise<FormState> {
   const kg = readKg(text(form, 'weightKg'));
+  const value = readRupees(text(form, 'declaredValue'));
   if (kg.error)
     return {
       error: 'Please correct the highlighted fields.',
@@ -39,6 +40,10 @@ export async function saveRequirementAction(
     goods: text(form, 'goods'),
     pickup: checkbox(form, 'pickup'),
     pickupAddress: text(form, 'pickupAddress'),
+    pickupPincode: text(form, 'pickupPincode'),
+    receiverName: text(form, 'receiverName'),
+    receiverMobile: text(form, 'receiverMobile'),
+    declaredValuePaise: value.paise ?? '',
     wantedBy: text(form, 'wantedBy'),
     notes: text(form, 'notes'),
   });

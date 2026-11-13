@@ -3,6 +3,7 @@
 import {
   type BranchDto,
   type ModeSettingDto,
+  paiseToRupeesInput,
   REQUIREMENT_SOURCE_LABELS,
   REQUIREMENT_SOURCES,
   type RequirementDto,
@@ -155,6 +156,16 @@ export function RequirementForm({
             defaultValue={r?.weightGrams ? gramsToKgInput(r.weightGrams) : ''}
           />
           <TextField label="What it is" name="goods" state={state} defaultValue={r?.goods} />
+          <TextField
+            label="Declared value (₹)"
+            name="declaredValue"
+            errorKey="declaredValuePaise"
+            inputMode="decimal"
+            state={state}
+            defaultValue={
+              r?.declaredValuePaise != null ? paiseToRupeesInput(r.declaredValuePaise) : ''
+            }
+          />
         </section>
 
         <section className="grid gap-5 sm:grid-cols-3">
@@ -196,16 +207,38 @@ export function RequirementForm({
             </span>
           </label>
           {pickup ? (
-            <div className="sm:col-span-3">
-              <TextAreaField
-                label="Pickup address"
-                name="pickupAddress"
-                rows={2}
+            <>
+              <div className="sm:col-span-2">
+                <TextAreaField
+                  label="Pickup address"
+                  name="pickupAddress"
+                  rows={2}
+                  state={state}
+                  defaultValue={r?.pickupAddress}
+                />
+              </div>
+              <TextField
+                label="Pickup pincode"
+                name="pickupPincode"
+                inputMode="numeric"
                 state={state}
-                defaultValue={r?.pickupAddress}
+                defaultValue={r?.pickupPincode}
               />
-            </div>
+            </>
           ) : null}
+          <TextField
+            label="Receiver"
+            name="receiverName"
+            state={state}
+            defaultValue={r?.receiverName}
+          />
+          <TextField
+            label="Receiver’s mobile"
+            name="receiverMobile"
+            type="tel"
+            state={state}
+            defaultValue={r?.receiverMobile}
+          />
           <div className="sm:col-span-3">
             <TextAreaField
               label="Notes"
