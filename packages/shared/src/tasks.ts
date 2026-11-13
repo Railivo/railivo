@@ -134,6 +134,12 @@ export const TASK_TRIGGERS = {
     conditions: ['minAgeHours', 'branchIds', 'modes'],
     title: 'Assign requirement {ref}',
   },
+  REQUIREMENT_NOT_ANSWERED: {
+    label: 'Leaseholder has not answered work given to them',
+    link: 'REQUIREMENT',
+    conditions: ['minAgeHours', 'branchIds', 'modes'],
+    title: 'Chase the leaseholder on {ref}',
+  },
   REQUIREMENT_NOT_BOOKED: {
     label: 'Requirement assigned but not yet booked',
     link: 'REQUIREMENT',
@@ -304,6 +310,15 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     name: 'New requirements',
     trigger: 'REQUIREMENT_WAITING',
     conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 1,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Leaseholder not answering',
+    trigger: 'REQUIREMENT_NOT_ANSWERED',
+    conditions: { minAgeHours: 2, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
     dueInHours: 1,
     priority: 'HIGH',
     enabled: true,

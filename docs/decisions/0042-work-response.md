@@ -25,4 +25,4 @@ With a leaseholder login (decision 0041), a leaseholder sees the work assigned t
 ## Consequences
 
 - When agents get logins of this kind (Partner app, M7), the same endpoint shape answers for them (`assigneeType` AGENT).
-- A reminder when a leaseholder hasn't answered within a few hours could be a task rule ("assigned, not accepted").
+- **Reminder:** the default rule "Leaseholder not answering" (trigger `REQUIREMENT_NOT_ANSWERED`) gives Ops a high-priority task to chase when work given to a leaseholder has no answer after 2 hours. It closes once they accept or give it back, and the hours can be changed under Tasks → Rules.

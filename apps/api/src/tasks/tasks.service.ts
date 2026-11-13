@@ -940,6 +940,26 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
           return b ? [bilty(b, r.createdAt, b.freightPaise)] : [];
         });
       }
+      case 'REQUIREMENT_NOT_ANSWERED': {
+        // Given to a leaseholder who hasn't accepted or given it back (decision 0042).
+        const rows = await this.prisma.requirement.findMany({
+          where: {
+            tenantId,
+            status: 'ASSIGNED',
+            assigneeType: 'LEASEHOLDER',
+            assigneeResponse: null,
+          },
+          take,
+        });
+        return rows.map((r) => ({
+          linkType: 'REQUIREMENT' as const,
+          linkId: r.id,
+          label: r.number,
+          branchId: r.branchId,
+          since: r.assignedAt ?? r.updatedAt,
+          mode: r.mode,
+        }));
+      }
       case 'REQUIREMENT_WAITING':
       case 'REQUIREMENT_NOT_BOOKED': {
         // Decision 0036: new ones wait for someone to take them; assigned ones for a bilty.

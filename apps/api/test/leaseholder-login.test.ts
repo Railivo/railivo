@@ -208,6 +208,26 @@ describe('leaseholder login', () => {
       assigneeResponse: 'ACCEPTED',
     });
 
+    // The office is reminded about work not answered yet, not about accepted work.
+    await ops.get('/office-tasks?view=all'); // The standard rules are made on first use.
+    await prisma.taskRule.updateMany({
+      where: { trigger: 'REQUIREMENT_NOT_ANSWERED' },
+      data: {
+        conditions: {
+          minAgeHours: 0,
+          branchIds: [],
+          modes: [],
+          paymentTypes: [],
+          minAmountPaise: 0,
+        },
+      },
+    });
+    const chase = (await ops.get('/office-tasks?view=all')).body.map(
+      (t: { title: string }) => t.title,
+    );
+    expect(chase).toContain(`Chase the leaseholder on ${b.number}`);
+    expect(chase).not.toContain(`Chase the leaseholder on ${a.number}`);
+
     // Give back: needs a reason; then it is New again for the office, with the reason.
     expect(
       (await holder.post(`/leaseholder-area/work/${b.id}/respond`, { accept: false })).status,
