@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -12,12 +13,14 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import {
   ADMIN_PANEL_ROLES,
+  type InvoiceListItem,
   LEASEHOLDER_AREA_ROLES,
   type LeaseholderAreaDto,
   type PartyAddressDto,
   type PartyAddressInput,
   PORTAL_ROLES,
   PORTAL_STAGES,
+  type PortalBillDto,
   type PortalBiltyDto,
   type PortalBiltyRow,
   type PortalBookingInput,
@@ -41,7 +44,9 @@ import { z } from 'zod';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { InvoicesService } from '../invoices/invoices.service';
 import { RequirementsService } from '../requirements/requirements.service';
+import { SettingsService } from '../settings/settings.service';
 import { LeaseholderAreaService } from './leaseholder-area.service';
 import { PortalService } from './portal.service';
 
@@ -121,6 +126,8 @@ export class PortalController {
   constructor(
     private readonly portal: PortalService,
     private readonly requirements: RequirementsService,
+    private readonly invoices: InvoicesService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get('stations')
@@ -157,6 +164,31 @@ export class PortalController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     await this.portal.removeAddress(user, id);
+  }
+
+  /** Their bills (decision 0046): never cancelled ones, never another customer's. */
+  @Get('bills')
+  async bills(@CurrentUser() user: CurrentUserContext): Promise<InvoiceListItem[]> {
+    const party = await this.portal.myParty(user);
+    const rows = await this.invoices.list(user, { partyId: party.id });
+    return rows.filter((r) => r.status !== 'CANCELLED');
+  }
+
+  @Get('bills/:id')
+  async bill(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalBillDto> {
+    const party = await this.portal.myParty(user);
+    const invoice = await this.invoices.get(user, id);
+    if (invoice.party.id !== party.id || invoice.status === 'CANCELLED') {
+      throw new NotFoundException('Bill not found');
+    }
+    const [company, branches] = await Promise.all([
+      this.settings.getProfile(user.tenantId),
+      this.settings.listBranches(user.tenantId),
+    ]);
+    return { invoice, company, branch: branches.find((b) => b.id === invoice.branch.id) ?? null };
   }
 
   @Get('requests')

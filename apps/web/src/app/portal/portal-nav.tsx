@@ -7,6 +7,7 @@ const ITEMS = [
   { href: '/portal', label: 'Home' },
   { href: '/portal/shipments', label: 'Shipments' },
   { href: '/portal/requests', label: 'Requests' },
+  { href: '/portal/bills', label: 'Bills' },
   { href: '/portal/book', label: 'Book' },
 ];
 
