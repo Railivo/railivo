@@ -61,9 +61,35 @@ export class RequirementsService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  async list(user: CurrentUserContext, status?: RequirementStatus): Promise<RequirementDto[]> {
+  async list(
+    user: CurrentUserContext,
+    status?: RequirementStatus,
+    filter: { search?: string; source?: RequirementSource } = {},
+  ): Promise<RequirementDto[]> {
+    const term = filter.search?.trim();
+    // A mobile typed with spaces or +91 still finds the request.
+    const digits = term?.replace(/\D/g, '').slice(-10);
     const rows = await this.prisma.requirement.findMany({
-      where: { ...this.visible(user), ...(status ? { status } : {}) },
+      where: {
+        AND: [
+          this.visible(user),
+          status ? { status } : {},
+          filter.source ? { source: filter.source } : {},
+          term
+            ? {
+                OR: [
+                  { number: { contains: term, mode: 'insensitive' } },
+                  { customerName: { contains: term, mode: 'insensitive' } },
+                  { receiverName: { contains: term, mode: 'insensitive' } },
+                  { goods: { contains: term, mode: 'insensitive' } },
+                  ...(digits && digits.length >= 6
+                    ? [{ customerMobile: { contains: digits } }]
+                    : []),
+                ],
+              }
+            : {},
+        ],
+      },
       include: { bilty: { select: { id: true, number: true } } },
       orderBy: { createdAt: status === 'NEW' ? 'asc' : 'desc' },
       take: 300,

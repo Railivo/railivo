@@ -11,12 +11,14 @@ import {
 } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
+  REQUIREMENT_SOURCES,
   REQUIREMENT_STATUSES,
   type RequirementAssignInput,
   type RequirementDeclineInput,
   type RequirementDto,
   type RequirementHistoryEntry,
   type RequirementInput,
+  type RequirementSource,
   type RequirementStatus,
   requirementAssignSchema,
   requirementDeclineSchema,
@@ -38,12 +40,20 @@ export class RequirementsController {
   list(
     @CurrentUser() user: CurrentUserContext,
     @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('source') source?: string,
   ): Promise<RequirementDto[]> {
     return this.requirements.list(
       user,
       REQUIREMENT_STATUSES.includes(status as RequirementStatus)
         ? (status as RequirementStatus)
         : undefined,
+      {
+        search: search?.slice(0, 60),
+        source: REQUIREMENT_SOURCES.includes(source as RequirementSource)
+          ? (source as RequirementSource)
+          : undefined,
+      },
     );
   }
 
