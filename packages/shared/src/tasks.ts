@@ -135,10 +135,10 @@ export const TASK_TRIGGERS = {
     title: 'Assign requirement {ref}',
   },
   REQUIREMENT_NOT_ANSWERED: {
-    label: 'Leaseholder has not answered work given to them',
+    label: 'Leaseholder or agent has not answered work given to them',
     link: 'REQUIREMENT',
     conditions: ['minAgeHours', 'branchIds', 'modes'],
-    title: 'Chase the leaseholder on {ref}',
+    title: 'Chase an answer on {ref}',
   },
   REQUIREMENT_NOT_BOOKED: {
     label: 'Requirement assigned but not yet booked',
@@ -316,7 +316,7 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     assignToBuiltInRole: 'OPS',
   },
   {
-    name: 'Leaseholder not answering',
+    name: 'No answer to assigned work',
     trigger: 'REQUIREMENT_NOT_ANSWERED',
     conditions: { minAgeHours: 2, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
     dueInHours: 1,

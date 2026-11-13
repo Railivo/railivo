@@ -203,9 +203,9 @@ Details of the work given to you:`}
                     Accepted{r.respondedAt ? ` ${formatDateTime(r.respondedAt)}` : ''}
                     {r.responseNote ? `: ${r.responseNote}` : ''}
                   </span>
-                ) : r.assignee.type === 'LEASEHOLDER' ? (
+                ) : (
                   <span className="mt-1 block text-amber-800">Waiting for their answer</span>
-                ) : null}
+                )}
                 <span className="block text-xs text-slate-500">
                   {r.shareContact
                     ? 'Their link shows the customer’s contact.'

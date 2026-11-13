@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { createTestApp, loginAs, resetDatabase } from './helpers';
+import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
 
 type Client = Awaited<ReturnType<typeof loginAs>>;
 let app: NestExpressApplication;
@@ -248,5 +248,65 @@ describe('requirements', () => {
     });
     sent = await messages();
     expect(sent).toHaveLength(2);
+    // The agent got their own message too, pointing at their work page.
+    const toAgent = await prisma.notificationMessage.findMany({ where: { recipient: 'AGENT' } });
+    expect(toAgent).toHaveLength(1);
+    expect(toAgent[0]).toMatchObject({ mobile: '9800000002', event: 'AGENT_WORK' });
+  });
+
+  it('lets an agent see and answer the work given to them', async () => {
+    const roles = await roleIds(admin);
+    const password = 'agent-test-password-1';
+    expect(
+      (
+        await admin.post('/users', {
+          name: 'RJT Agent Login',
+          email: 'rjt@naad.example',
+          accessRoleId: roles.AGENT,
+          agentId,
+          password,
+        })
+      ).status,
+    ).toBe(201);
+    const token = (
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ tenantSlug: 'naad', email: 'rjt@naad.example', password })
+    ).body.accessToken as string;
+    const as = {
+      get: (p: string) =>
+        request(app.getHttpServer()).get(p).set('Authorization', `Bearer ${token}`),
+      post: (p: string, body: object) =>
+        request(app.getHttpServer()).post(p).set('Authorization', `Bearer ${token}`).send(body),
+    };
+
+    const pickup = (await ops.post('/requirements', asked())).body;
+    const other = (await ops.post('/requirements', asked())).body;
+    await ops.post(`/requirements/${pickup.id}/assign`, {
+      assigneeType: 'AGENT',
+      assigneeId: agentId,
+      shareContact: true,
+    });
+    await ops.post(`/requirements/${other.id}/assign`, {
+      assigneeType: 'LEASEHOLDER',
+      assigneeId: holderId,
+    });
+
+    // Only theirs, with the customer because the office shared it for the pickup.
+    const { company, work } = (await as.get('/agent/work')).body;
+    expect(company.name).toBeTruthy();
+    expect(work).toHaveLength(1);
+    expect(work[0]).toMatchObject({
+      id: pickup.id,
+      accepted: false,
+      customer: { name: 'Patel Traders', pickupAddress: '12 Industrial Estate, Rajkot' },
+    });
+
+    expect((await as.post(`/agent/work/${pickup.id}/respond`, { accept: true })).status).toBe(204);
+    expect((await ops.get(`/requirements/${pickup.id}`)).body.assigneeResponse).toBe('ACCEPTED');
+    // Not someone else's.
+    expect((await as.post(`/agent/work/${other.id}/respond`, { accept: true })).status).toBe(404);
+    // Office staff aren't agents.
+    expect((await ops.get('/agent/work')).status).toBe(403);
   });
 });

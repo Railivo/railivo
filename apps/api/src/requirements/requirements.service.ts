@@ -377,19 +377,17 @@ export class RequirementsService {
         type: input.assigneeType,
         shareContact: input.shareContact,
       });
-      if (input.assigneeType === 'LEASEHOLDER') {
-        await this.tellLeaseholder(tx, user.tenantId, before, assignee, assignedAt);
-      }
+      await this.tellAssignee(tx, user.tenantId, before, input.assigneeType, assignee, assignedAt);
     });
     return this.get(user, id);
   }
 
   /**
-   * A message to the leaseholder that work was given to them (decision 0043): only when the
-   * company has messages on and the leaseholder has a mobile; never any customer detail. Once per
-   * assignment.
+   * A message to the leaseholder or agent that work was given to them (decisions 0043, 0044):
+   * only when the company has messages on and they have a mobile; never any customer detail. Once
+   * per assignment.
    */
-  private async tellLeaseholder(
+  private async tellAssignee(
     tx: Prisma.TransactionClient,
     tenantId: string,
     r: {
@@ -401,10 +399,11 @@ export class RequirementsService {
       destinationCity: string | null;
       wantedBy: Date | null;
     },
-    holder: { name: string; phone: string | null },
+    type: RequirementAssigneeType,
+    assignee: { name: string; phone: string | null },
     assignedAt: Date,
   ) {
-    const mobile = indianMobile(holder.phone);
+    const mobile = indianMobile(assignee.phone);
     if (!mobile) return;
     const profile = await this.settings.ensureDefaults(tenantId, tx);
     const settings = resolveNotificationSettings(profile.notificationSettings);
@@ -413,8 +412,9 @@ export class RequirementsService {
     const web = this.env.PUBLIC_WEB_URL?.replace(/\/$/, '');
     await this.notifications.queuePartner(tx, {
       tenantId,
+      recipient: type,
       mobile,
-      event: 'LEASEHOLDER_WORK',
+      event: type === 'LEASEHOLDER' ? 'LEASEHOLDER_WORK' : 'AGENT_WORK',
       language: settings.language,
       body: leaseholderWorkText(settings.language, {
         company: profile.brandName ?? profile.legalName,
@@ -423,9 +423,9 @@ export class RequirementsService {
         wantedBy: r.wantedBy
           ? r.wantedBy.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
           : null,
-        link: web ? `${web}/leaseholder` : null,
+        link: web ? `${web}${type === 'LEASEHOLDER' ? '/leaseholder' : '/agent/work'}` : null,
       }),
-      dedupeKey: `lease-work:${r.id}:${assignedAt.getTime()}`,
+      dedupeKey: `work:${r.id}:${assignedAt.getTime()}`,
     });
   }
 
@@ -559,6 +559,24 @@ export class RequirementsService {
         ? { name: r.customerName, mobile: r.customerMobile, pickupAddress: r.pickupAddress }
         : null,
     };
+  }
+
+  /**
+   * Work given to a leaseholder or agent right now, as they see it (decisions 0041, 0044): the
+   * customer only where the office chose to share.
+   */
+  async assignedTo(
+    tenantId: string,
+    assignee: { type: RequirementAssigneeType; id: string },
+  ): Promise<RequirementSheetDto[]> {
+    const rows = await this.prisma.requirement.findMany({
+      where: { tenantId, status: 'ASSIGNED', assigneeType: assignee.type, assigneeId: assignee.id },
+      orderBy: { assignedAt: 'desc' },
+      select: { id: true },
+      take: 50,
+    });
+    const sheets = await Promise.all(rows.map((r) => this.sheet(tenantId, r.id)));
+    return sheets.filter((s): s is RequirementSheetDto => !!s);
   }
 
   /** Whether the user may share this requirement (it is assigned and theirs to see). */
