@@ -194,3 +194,18 @@ export interface PortalBillDto {
   company: CompanyProfileDto;
   branch: BranchDto | null;
 }
+
+/** A past request's details, to book the same again from the portal (decision 0047). */
+export interface PortalBookAgainDto {
+  originStationId: string | null;
+  destinationStationId: string | null;
+  packages: number | null;
+  weightGrams: number | null;
+  goods: string | null;
+  declaredValuePaise: number | null;
+  pickup: boolean;
+  pickupAddress: string | null;
+  pickupPincode: string | null;
+  receiverName: string | null;
+  receiverMobile: string | null;
+}

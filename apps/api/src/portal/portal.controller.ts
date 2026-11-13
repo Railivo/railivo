@@ -23,6 +23,7 @@ import {
   type PortalBillDto,
   type PortalBiltyDto,
   type PortalBiltyRow,
+  type PortalBookAgainDto,
   type PortalBookingInput,
   type PortalOverviewDto,
   type PortalRequestDto,
@@ -189,6 +190,16 @@ export class PortalController {
       this.settings.listBranches(user.tenantId),
     ]);
     return { invoice, company, branch: branches.find((b) => b.id === invoice.branch.id) ?? null };
+  }
+
+  /** A past request's details, to book it again. Only their own. */
+  @Get('requests/:id/again')
+  async bookAgain(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalBookAgainDto> {
+    const party = await this.portal.myParty(user);
+    return this.requirements.bookAgain(user.tenantId, party.id, id);
   }
 
   @Get('requests')

@@ -3,7 +3,9 @@
 import {
   formatInr,
   type PartyAddressDto,
+  type PortalBookAgainDto,
   type PublicQuoteDto,
+  paiseToRupeesInput,
   type StationRef,
 } from '@railivo/shared';
 import { Bike, Store } from 'lucide-react';
@@ -12,6 +14,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { FormAlert, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { StationCombobox } from '@/components/station-combobox';
 import { Card } from '@/components/ui';
+import { gramsToKgInput } from '@/lib/amounts';
 import type { FormState } from '@/lib/forms';
 import { portalBookAction, portalQuoteAction } from '../portal/actions';
 import { bookAction, quoteAction } from './actions';
@@ -56,10 +59,13 @@ export function BookingForm({
   stations,
   variant = 'public',
   places = [],
+  initial,
 }: {
   stations: StationRef[];
   /** A portal customer's saved pickup places (decision 0040). */
   places?: PartyAddressDto[];
+  /** "Book again" from a past request (decision 0047): it starts filled, all still editable. */
+  initial?: PortalBookAgainDto;
   /** The public website, or a signed-in customer's portal (sender known). */
   variant?: keyof typeof ACTIONS;
 }) {
@@ -67,10 +73,12 @@ export function BookingForm({
   const knownSender = variant === 'portal';
   const [state, action] = useActionState<FormState, FormData>(book, {});
   const errors = state.fieldErrors ?? {};
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
-  const [weight, setWeight] = useState('');
-  const [handover, setHandover] = useState<'drop' | 'pickup'>('drop');
+  const [origin, setOrigin] = useState(initial?.originStationId ?? '');
+  const [destination, setDestination] = useState(initial?.destinationStationId ?? '');
+  const [weight, setWeight] = useState(
+    initial?.weightGrams ? gramsToKgInput(initial.weightGrams) : '',
+  );
+  const [handover, setHandover] = useState<'drop' | 'pickup'>(initial?.pickup ? 'pickup' : 'drop');
   const [place, setPlace] = useState<PartyAddressDto>();
   const [estimate, setEstimate] = useState<PublicQuoteDto['estimate'] | 'none' | null>(null);
 
@@ -210,7 +218,7 @@ export function BookingForm({
                       ]
                         .filter(Boolean)
                         .join('. ')
-                    : undefined
+                    : (initial?.pickupAddress ?? undefined)
                 }
               />
             </div>
@@ -221,7 +229,7 @@ export function BookingForm({
               inputMode="numeric"
               autoComplete="postal-code"
               state={state}
-              defaultValue={place?.pincode}
+              defaultValue={place?.pincode ?? initial?.pickupPincode}
             />
             {knownSender ? (
               <p className="self-end text-xs text-slate-500">
@@ -235,7 +243,14 @@ export function BookingForm({
       </Section>
 
       <Section step={3} title="What you're sending">
-        <TextField label="Packages" name="packages" inputMode="numeric" required state={state} />
+        <TextField
+          label="Packages"
+          name="packages"
+          inputMode="numeric"
+          required
+          state={state}
+          defaultValue={initial?.packages}
+        />
         <label className="block text-sm font-medium text-slate-700">
           Total weight (kg)<span className="text-red-600"> *</span>
           <input
@@ -259,6 +274,7 @@ export function BookingForm({
           required
           placeholder="e.g. Machine parts in cartons"
           state={state}
+          defaultValue={initial?.goods}
         />
         <TextField
           label="Value (₹, optional)"
@@ -267,6 +283,11 @@ export function BookingForm({
           inputMode="decimal"
           state={state}
           hint="Goods worth ₹50,000 or more need an e-way bill"
+          defaultValue={
+            initial?.declaredValuePaise != null
+              ? paiseToRupeesInput(initial.declaredValuePaise)
+              : undefined
+          }
         />
       </Section>
 
@@ -286,13 +307,20 @@ export function BookingForm({
             />
           </>
         )}
-        <TextField label="Receiver's name" name="receiverName" required state={state} />
+        <TextField
+          label="Receiver's name"
+          name="receiverName"
+          required
+          state={state}
+          defaultValue={initial?.receiverName}
+        />
         <TextField
           label="Receiver's mobile (optional)"
           name="receiverMobile"
           type="tel"
           inputMode="tel"
           state={state}
+          defaultValue={initial?.receiverMobile}
         />
         {knownSender ? null : (
           <TextField

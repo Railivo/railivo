@@ -1,4 +1,4 @@
-import type { PartyAddressDto, StationRef } from '@railivo/shared';
+import type { PartyAddressDto, PortalBookAgainDto, StationRef } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { BookingForm } from '@/app/book/booking-form';
 import { PageHeader } from '@/components/ui';
@@ -6,10 +6,21 @@ import { adminFetch } from '@/lib/admin';
 
 export const metadata: Metadata = { title: 'Book' };
 
-export default async function PortalBook() {
-  const [stations, places] = await Promise.all([
+const UUID = /^[0-9a-f-]{36}$/i;
+
+export default async function PortalBook({
+  searchParams,
+}: {
+  searchParams: Promise<{ again?: string }>;
+}) {
+  const { again } = await searchParams;
+  const [stations, places, initial] = await Promise.all([
     adminFetch<StationRef[]>('/portal/stations'),
     adminFetch<PartyAddressDto[]>('/portal/addresses'),
+    // "Book again" from one of their requests (decision 0047); a wrong id just starts empty.
+    again && UUID.test(again)
+      ? adminFetch<PortalBookAgainDto>(`/portal/requests/${again}/again`).catch(() => undefined)
+      : Promise.resolve(undefined),
   ]);
   return (
     <div className="max-w-3xl">
@@ -17,7 +28,7 @@ export default async function PortalBook() {
         title="Book a parcel"
         description="Tell us where and what. You see an estimate now; the office confirms the price and pickup, then it appears under Requests and Shipments."
       />
-      <BookingForm stations={stations} variant="portal" places={places} />
+      <BookingForm stations={stations} variant="portal" places={places} initial={initial} />
     </div>
   );
 }

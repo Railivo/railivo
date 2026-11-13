@@ -203,6 +203,16 @@ describe('customer portal', () => {
     const made = await customer.post('/portal/requests', ask);
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     expect(made.body).toMatchObject({ status: 'NEW', route: 'RJT → HWH', biltyNumber: null });
+    // Book again starts from it; only for the customer who asked.
+    expect((await customer.get(`/portal/requests/${made.body.id}/again`)).body).toMatchObject({
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      packages: 4,
+      weightGrams: 40_000,
+      goods: 'Brass parts',
+      receiverName: 'Kolkata Buyer',
+      pickup: false,
+    });
 
     // The office sees who sent it, from the customer record, not typed by the customer.
     const [r] = (await ops.get('/requirements?status=NEW')).body;
@@ -217,6 +227,7 @@ describe('customer portal', () => {
 
     // Only their own requests.
     expect((await stranger.get('/portal/requests')).body).toEqual([]);
+    expect((await stranger.get(`/portal/requests/${made.body.id}/again`)).status).toBe(404);
 
     // Booked by the office: the customer sees the bilty.
     const b = await ops.post('/bilties', {
