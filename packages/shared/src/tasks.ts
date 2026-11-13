@@ -121,6 +121,12 @@ export const TASK_TRIGGERS = {
     conditions: ['minAgeHours', 'minAmountPaise'],
     title: 'Approve loading charges from {ref}',
   },
+  APPROVAL_WAITING: {
+    label: 'Bilty price waiting for a manager’s approval',
+    link: 'BILTY',
+    conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
+    title: 'Approve or reject the price on {ref}',
+  },
 } as const satisfies Record<
   string,
   { label: string; link: TaskLinkType; conditions: readonly string[]; title: string }
@@ -207,7 +213,7 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
   TaskRuleInput,
   'assigneeRoleId' | 'assigneeUserId'
 > & {
-  assignToBuiltInRole: 'OPS' | 'ACCOUNTS';
+  assignToBuiltInRole: 'OPS' | 'ACCOUNTS' | 'ADMIN';
 })[] = [
   {
     name: 'Enter train number',
@@ -280,6 +286,15 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     priority: 'HIGH',
     enabled: true,
     assignToBuiltInRole: 'ACCOUNTS',
+  },
+  {
+    name: 'Price approvals',
+    trigger: 'APPROVAL_WAITING',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 2,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'ADMIN',
   },
   {
     name: 'TBB overdue',

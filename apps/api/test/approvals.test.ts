@@ -88,6 +88,12 @@ describe('approvals: freight below the floor', () => {
       },
       canDecide: false,
     });
+    // Managers get a task for it (Admin role by default), at high priority.
+    const priceTask = async () =>
+      (
+        (await admin.get('/office-tasks?view=mine')).body as { title: string; priority: string }[]
+      ).find((t) => t.title === `Approve or reject the price on ${b.number}`);
+    expect(await priceTask()).toMatchObject({ priority: 'HIGH' });
     // A held bilty can't go on a load.
     const load = (
       await ops.post('/loads', {
@@ -128,6 +134,8 @@ describe('approvals: freight below the floor', () => {
       204,
     );
     expect((await ops.get(`/bilties/${b.id}`)).body.status).toBe('LR_GENERATED');
+    // Decided: the task closes by itself.
+    expect(await priceTask()).toBeUndefined();
     // Decided once only.
     expect((await admin.post(`/approvals/${pending[0].id}/decide`, { approve: true })).status).toBe(
       400,

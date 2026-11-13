@@ -859,6 +859,21 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
           amountPaise: g._sum.amountPaise ?? 0,
         }));
       }
+      case 'APPROVAL_WAITING': {
+        // A held bilty waiting for a manager (decision 0031); the task closes once decided.
+        const requests = await this.prisma.approvalRequest.findMany({
+          where: { tenantId, status: 'PENDING', entityType: 'BILTY' },
+          orderBy: { createdAt: 'asc' },
+          take,
+        });
+        const rows = await this.prisma.bilty.findMany({
+          where: { tenantId, id: { in: requests.map((r) => r.entityId) } },
+        });
+        return requests.flatMap((r) => {
+          const b = rows.find((x) => x.id === r.entityId);
+          return b ? [bilty(b, r.createdAt, b.freightPaise)] : [];
+        });
+      }
       case 'AGENT_REMITTANCE_OVERDUE': {
         const groups = await this.prisma.collection.groupBy({
           by: ['agentId'],
