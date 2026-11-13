@@ -22,4 +22,4 @@ Some steps should not go ahead on one person's word. The first one Naad named is
 ## Consequences
 
 - New kinds of approval (credit notes above an amount, delivery without the code, cancelling a bilty after loading) follow the same pattern: raise a request where the step happens, hold the record, release or reject.
-- Approvers aren't told by message yet; a task for approvers and a daily digest come with the task digest work.
+- Approvers aren't told by message yet. *Added 2026-11-13:* a waiting request opens a task through the "Price approvals" task rule (trigger `APPROVAL_WAITING`, Admin role, due in 2 hours, high priority). It escalates like any rule task and closes once the request is decided or withdrawn. A daily digest by message comes later.
