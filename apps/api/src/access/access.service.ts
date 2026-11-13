@@ -14,6 +14,8 @@ import {
   effectivePermissions,
   FULL_ACCESS,
   hasAnyRole,
+  LEASEHOLDER_AREA_ROLES,
+  LEASEHOLDER_PERMISSIONS,
   NO_ACCESS,
   normalisePermissions,
   PERMISSION_AREA_INFO,
@@ -124,6 +126,10 @@ export class AccessService {
     // Customer portal logins have no office role, only their own fixed view (decision 0038).
     if (!user.accessRoleId && hasAnyRole(user.roles, PORTAL_ROLES)) {
       return { permissions: PORTAL_PERMISSIONS, branchIds: [], role: null };
+    }
+    // Leaseholder logins likewise see only their own loads and work (decision 0041).
+    if (!user.accessRoleId && hasAnyRole(user.roles, LEASEHOLDER_AREA_ROLES)) {
+      return { permissions: LEASEHOLDER_PERMISSIONS, branchIds: [], role: null };
     }
     let roleId = user.accessRoleId;
     if (!roleId) {

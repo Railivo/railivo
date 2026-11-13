@@ -12,6 +12,8 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import {
   ADMIN_PANEL_ROLES,
+  LEASEHOLDER_AREA_ROLES,
+  type LeaseholderAreaDto,
   type PartyAddressDto,
   type PartyAddressInput,
   PORTAL_ROLES,
@@ -38,6 +40,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { RequirementsService } from '../requirements/requirements.service';
+import { LeaseholderAreaService } from './leaseholder-area.service';
 import { PortalService } from './portal.service';
 
 /** The office decides which of a customer's people can log in (decision 0038). */
@@ -52,7 +55,7 @@ export class PortalUsersController {
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PortalUserDto[]> {
-    return this.portal.listUsers(user.tenantId, id);
+    return this.portal.listUsers(user.tenantId, { kind: 'PARTY', id });
   }
 
   /** Logins are access, so making them needs the users area, not just customers. */
@@ -63,7 +66,27 @@ export class PortalUsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(portalUserInputSchema)) body: PortalUserInput,
   ): Promise<PortalUserCreatedDto> {
-    return this.portal.createUser(user, id, body);
+    return this.portal.createUser(user, { kind: 'PARTY', id }, body);
+  }
+
+  /** Leaseholder logins (decision 0041): seen with the masters, made with the users area. */
+  @Get('leaseholders/:id/logins')
+  @Can('masters:VIEW')
+  listLeaseholderLogins(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalUserDto[]> {
+    return this.portal.listUsers(user.tenantId, { kind: 'LEASEHOLDER', id });
+  }
+
+  @Post('leaseholders/:id/logins')
+  @Can('users:EDIT')
+  createLeaseholderLogin(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(portalUserInputSchema)) body: PortalUserInput,
+  ): Promise<PortalUserCreatedDto> {
+    return this.portal.createUser(user, { kind: 'LEASEHOLDER', id }, body);
   }
 
   @Post('portal-users/:id/reset-password')
@@ -173,5 +196,18 @@ export class PortalController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PortalBiltyDto> {
     return this.portal.bilty(user, id);
+  }
+}
+
+/** A signed-in leaseholder's own work and loads (decision 0041). */
+@Controller('leaseholder-area')
+@Roles(...LEASEHOLDER_AREA_ROLES)
+@Can('loads:VIEW')
+export class LeaseholderAreaController {
+  constructor(private readonly area: LeaseholderAreaService) {}
+
+  @Get('overview')
+  overview(@CurrentUser() user: CurrentUserContext): Promise<LeaseholderAreaDto> {
+    return this.area.overview(user);
   }
 }

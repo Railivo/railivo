@@ -32,7 +32,7 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
         actions={<LedgerLink partyId={id} />}
       />
       <PartyForm party={party} fields={fields} />
-      <PortalLogins partyId={id} users={logins} canManage={canManage} />
+      <PortalLogins owner={{ kind: 'PARTY', id }} users={logins} canManage={canManage} />
       <DocumentsSection ownerType="PARTY" ownerId={id} revalidate={`/admin/parties/${id}`} />
     </>
   );

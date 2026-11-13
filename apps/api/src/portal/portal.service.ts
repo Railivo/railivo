@@ -35,6 +35,13 @@ function temporaryPassword(length = 12) {
   return Array.from({ length }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 }
 
+/** Whose login it is: a customer (portal) or a leaseholder. */
+export type LoginOwner = { kind: 'PARTY' | 'LEASEHOLDER'; id: string };
+
+function ownerLink(owner: LoginOwner) {
+  return owner.kind === 'PARTY' ? { partyId: owner.id } : { leaseholderId: owner.id };
+}
+
 function toPortalUser(u: User): PortalUserDto {
   return {
     id: u.id,
@@ -93,10 +100,11 @@ export class PortalService {
 
   /* ---------- Office: logins for a customer ---------- */
 
-  async listUsers(tenantId: string, partyId: string): Promise<PortalUserDto[]> {
-    await this.party(tenantId, partyId);
+  /** Logins of a customer (decision 0038) or a leaseholder (decision 0041). */
+  async listUsers(tenantId: string, owner: LoginOwner): Promise<PortalUserDto[]> {
+    await this.owner(tenantId, owner);
     const users = await this.prisma.user.findMany({
-      where: { tenantId, partyId },
+      where: { tenantId, ...ownerLink(owner) },
       orderBy: { createdAt: 'asc' },
     });
     return users.map(toPortalUser);
@@ -104,10 +112,10 @@ export class PortalService {
 
   async createUser(
     actor: CurrentUserContext,
-    partyId: string,
+    owner: LoginOwner,
     input: PortalUserInput,
   ): Promise<PortalUserCreatedDto> {
-    const party = await this.party(actor.tenantId, partyId);
+    const found = await this.owner(actor.tenantId, owner);
     const password = temporaryPassword();
     try {
       const user = await this.prisma.$transaction(async (tx) => {
@@ -117,14 +125,14 @@ export class PortalService {
             name: input.name,
             email: input.email,
             phone: input.phone ?? null,
-            roles: ['BUSINESS_USER'],
-            partyId: party.id,
+            roles: [owner.kind === 'PARTY' ? 'BUSINESS_USER' : 'LEASEHOLDER'],
+            ...ownerLink(owner),
             passwordHash: await hashPassword(password),
             mustChangePassword: true,
           },
         });
         await this.record(tx, actor, 'portal_user.created', created.id, {
-          party: party.name,
+          [owner.kind === 'PARTY' ? 'party' : 'leaseholder']: found.name,
           email: input.email,
         });
         return created;
@@ -347,18 +355,34 @@ export class PortalService {
     };
   }
 
-  private async party(tenantId: string, id: string) {
-    const party = await this.prisma.party.findFirst({
-      where: { id, tenantId },
-      select: { id: true, name: true },
-    });
-    if (!party) throw new NotFoundException('Customer not found');
-    return party;
+  private async owner(tenantId: string, owner: LoginOwner) {
+    const found =
+      owner.kind === 'PARTY'
+        ? await this.prisma.party.findFirst({
+            where: { id: owner.id, tenantId },
+            select: { id: true, name: true },
+          })
+        : await this.prisma.leaseholder.findFirst({
+            where: { id: owner.id, tenantId },
+            select: { id: true, name: true },
+          });
+    if (!found) {
+      throw new NotFoundException(
+        owner.kind === 'PARTY' ? 'Customer not found' : 'Leaseholder not found',
+      );
+    }
+    return found;
   }
 
   /** Only portal logins can be managed here, never office staff or agents. */
   private async portalUser(db: Prisma.TransactionClient, tenantId: string, id: string) {
-    const u = await db.user.findFirst({ where: { id, tenantId, partyId: { not: null } } });
+    const u = await db.user.findFirst({
+      where: {
+        id,
+        tenantId,
+        OR: [{ partyId: { not: null } }, { leaseholderId: { not: null } }],
+      },
+    });
     if (!u) throw new NotFoundException('Portal login not found');
     return u;
   }

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { PaymentType } from './bilty';
 import { indianMobile } from './notifications';
+import type { RequirementSheetDto } from './requirements';
+import type { LeaseSheetDto } from './share';
 import type { ShipmentStatus } from './statuses';
 
 /**
@@ -164,3 +166,17 @@ export interface PartyAddressDto {
 
 /** How many places a customer can keep. */
 export const MAX_PARTY_ADDRESSES = 20;
+
+/* ---------- Leaseholder login (decision 0041) ---------- */
+
+/** What a signed-in leaseholder sees: the work and loads given to them, never other customers. */
+export interface LeaseholderAreaDto {
+  leaseholderName: string;
+  company: { name: string; phone: string | null };
+  /** Requests assigned to them now; the customer only where the office chose to share. */
+  work: RequirementSheetDto[];
+  /** Lease loads from the last 30 days, newest first. */
+  loads: LeaseSheetDto[];
+  /** MR amounts on their non-cancelled loads this month. */
+  mrThisMonthPaise: number;
+}

@@ -100,6 +100,8 @@ model User {
   agentId             String?   @db.Uuid
   /// The customer record a portal login belongs to (decision 0038).
   partyId             String?   @db.Uuid
+  /// The leaseholder a partner login belongs to (decision 0041).
+  leaseholderId       String?   @db.Uuid
   /// What they can do (docs/PLAN.md section 9b). Null for super admins, and for users from before
   /// roles were editable until their next login links them to the matching built-in role.
   accessRoleId        String?   @db.Uuid
@@ -114,6 +116,7 @@ model User {
   tenant        Tenant        @relation(fields: [tenantId], references: [id])
   agent         Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
   party         Party?        @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  leaseholder   Leaseholder?  @relation(fields: [leaseholderId], references: [id], onDelete: SetNull)
   accessRole    AccessRole?   @relation(fields: [accessRoleId], references: [id], onDelete: Restrict)
   sessions      Session[]
   auditLogs     AuditLog[]
@@ -319,6 +322,7 @@ model Leaseholder {
   tenant   Tenant  @relation(fields: [tenantId], references: [id])
   viaAgent Agent?  @relation(fields: [viaAgentId], references: [id], onDelete: SetNull)
   leases   Lease[]
+  users    User[]
 
   @@index([tenantId, name])
 }

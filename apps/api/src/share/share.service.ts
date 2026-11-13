@@ -220,7 +220,7 @@ export class ShareService {
   }
 
   /** The leaseholder's view of a load (decision 0035): no customers, freight or To Pay. */
-  private async leaseSheet(tenantId: string, loadId: string): Promise<LeaseSheetDto> {
+  async leaseSheet(tenantId: string, loadId: string): Promise<LeaseSheetDto> {
     const l = await this.prisma.load.findFirst({
       where: { id: loadId, tenantId, bookingType: 'LEASE', status: { not: 'CANCELLED' } },
       include: {

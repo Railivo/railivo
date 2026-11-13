@@ -8,10 +8,26 @@ import { Hint } from '@/components/hint';
 import { Badge, buttonClass, Card } from '@/components/ui';
 import {
   addPortalLoginAction,
+  type LoginOwner,
   type PortalLoginState,
   resetPortalLoginAction,
   setPortalLoginActiveAction,
 } from './portal-actions';
+
+const WORDS = {
+  PARTY: {
+    title: 'Customer logins',
+    hint: 'People at this customer who can sign in to see their own bilties: what is booked, on the train, delivered and what they owe. They never see other customers or office pages.',
+    none: 'No one at this customer can sign in yet.',
+    sees: "They see only this customer's bilties.",
+  },
+  LEASEHOLDER: {
+    title: 'Leaseholder logins',
+    hint: 'People at this leaseholder who can sign in to see the work given to them and the loads on their leases. Never your customers, freight or To Pay, unless you share a customer on a piece of work.',
+    none: 'No one at this leaseholder can sign in yet.',
+    sees: 'They see only the work and loads given to this leaseholder.',
+  },
+} as const;
 
 /** Shown once after a login is made or reset, for the office to pass on. */
 function NewPassword({ s }: { s: PortalLoginState }) {
@@ -48,34 +64,32 @@ function NewPassword({ s }: { s: PortalLoginState }) {
 }
 
 /**
- * Customer logins (decision 0038): people at this customer who can sign in and see their own
+ * Customer logins (decision 0038) or leaseholder logins (decision 0041): people who can sign in and see their own
  * bilties. Only staff who manage users can add, reset or switch them off.
  */
 export function PortalLogins({
-  partyId,
+  owner,
   users,
   canManage,
 }: {
-  partyId: string;
+  owner: LoginOwner;
   users: PortalUserDto[];
   canManage: boolean;
 }) {
   const [added, add] = useActionState<PortalLoginState, FormData>(
-    addPortalLoginAction.bind(null, partyId),
+    addPortalLoginAction.bind(null, owner),
     {},
   );
   const [shown, setShown] = useState<PortalLoginState>({});
   const [pending, start] = useTransition();
   const result = shown.temporaryPassword ? shown : added;
+  const words = WORDS[owner.kind];
 
   return (
     <Card className="mt-6 max-w-3xl p-6">
       <div className="mb-4 flex items-center gap-2">
-        <h2 className="font-semibold text-ink">Customer logins</h2>
-        <Hint>
-          People at this customer who can sign in to see their own bilties: what is booked, on the
-          train, delivered and what they owe. They never see other customers or office pages.
-        </Hint>
+        <h2 className="font-semibold text-ink">{words.title}</h2>
+        <Hint>{words.hint}</Hint>
       </div>
       <div className="space-y-4">
         <NewPassword s={result} />
@@ -104,7 +118,7 @@ export function PortalLogins({
                       type="button"
                       disabled={pending}
                       onClick={() =>
-                        start(async () => setShown(await resetPortalLoginAction(partyId, u.id)))
+                        start(async () => setShown(await resetPortalLoginAction(owner, u.id)))
                       }
                       className={buttonClass('secondary')}
                       title="Makes a new temporary password and signs them out everywhere"
@@ -116,7 +130,7 @@ export function PortalLogins({
                       disabled={pending}
                       onClick={() =>
                         start(async () =>
-                          setShown(await setPortalLoginActiveAction(partyId, u.id, !u.isActive)),
+                          setShown(await setPortalLoginActiveAction(owner, u.id, !u.isActive)),
                         )
                       }
                       className={buttonClass('secondary')}
@@ -134,7 +148,7 @@ export function PortalLogins({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-slate-500">No one at this customer can sign in yet.</p>
+          <p className="text-sm text-slate-500">{words.none}</p>
         )}
         {canManage ? (
           <form action={add} className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
@@ -147,7 +161,7 @@ export function PortalLogins({
             <div className="sm:col-span-3">
               <SubmitButton
                 pendingText="Adding…"
-                hint="Makes a login for this person with a temporary password, shown once here for you to pass on. They see only this customer's bilties."
+                hint={`Makes a login for this person with a temporary password, shown once here for you to pass on. ${words.sees}`}
               >
                 Add login
               </SubmitButton>

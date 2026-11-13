@@ -5,6 +5,17 @@ import { revalidatePath } from 'next/cache';
 import { adminSend } from '@/lib/admin';
 import { errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
 
+/** Whose logins: a customer's portal (decision 0038) or a leaseholder's area (decision 0041). */
+export interface LoginOwner {
+  kind: 'PARTY' | 'LEASEHOLDER';
+  id: string;
+}
+
+const listPath = (o: LoginOwner) =>
+  o.kind === 'PARTY' ? `/parties/${o.id}/portal-users` : `/leaseholders/${o.id}/logins`;
+const pagePath = (o: LoginOwner) =>
+  o.kind === 'PARTY' ? `/admin/parties/${o.id}` : `/admin/leaseholders/${o.id}`;
+
 export interface PortalLoginState extends FormState {
   /** Shown once to the office, to pass on; never kept anywhere. */
   temporaryPassword?: string;
@@ -12,7 +23,7 @@ export interface PortalLoginState extends FormState {
 }
 
 export async function addPortalLoginAction(
-  partyId: string,
+  owner: LoginOwner,
   _prev: PortalLoginState,
   form: FormData,
 ): Promise<PortalLoginState> {
@@ -29,20 +40,16 @@ export async function addPortalLoginAction(
   }
   let made: PortalUserCreatedDto;
   try {
-    made = await adminSend<PortalUserCreatedDto>(
-      `/parties/${partyId}/portal-users`,
-      'POST',
-      parsed.data,
-    );
+    made = await adminSend<PortalUserCreatedDto>(listPath(owner), 'POST', parsed.data);
   } catch (error) {
     return errorState(error);
   }
-  revalidatePath(`/admin/parties/${partyId}`);
+  revalidatePath(pagePath(owner));
   return { temporaryPassword: made.temporaryPassword, email: made.user.email };
 }
 
 export async function resetPortalLoginAction(
-  partyId: string,
+  owner: LoginOwner,
   userId: string,
 ): Promise<PortalLoginState> {
   let made: PortalUserCreatedDto;
@@ -55,12 +62,12 @@ export async function resetPortalLoginAction(
   } catch (error) {
     return errorState(error);
   }
-  revalidatePath(`/admin/parties/${partyId}`);
+  revalidatePath(pagePath(owner));
   return { temporaryPassword: made.temporaryPassword, email: made.user.email };
 }
 
 export async function setPortalLoginActiveAction(
-  partyId: string,
+  owner: LoginOwner,
   userId: string,
   isActive: boolean,
 ): Promise<FormState> {
@@ -69,6 +76,6 @@ export async function setPortalLoginActiveAction(
   } catch (error) {
     return errorState(error);
   }
-  revalidatePath(`/admin/parties/${partyId}`);
+  revalidatePath(pagePath(owner));
   return {};
 }
