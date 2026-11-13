@@ -319,3 +319,25 @@ export interface NotificationMessageDto {
   createdAt: string;
   sentAt: string | null;
 }
+
+export interface LeaseholderWorkValues {
+  company: string;
+  number: string;
+  route: string;
+  wantedBy: string | null;
+  /** Where they answer, when the server knows its web address. */
+  link: string | null;
+}
+
+/** Tells a leaseholder that work was given to them (decision 0043). No customer details. */
+export function leaseholderWorkText(
+  language: NotificationLanguage,
+  v: LeaseholderWorkValues,
+): string {
+  const when = v.wantedBy ? (language === 'hi' ? `, ${v.wantedBy} तक` : `, by ${v.wantedBy}`) : '';
+  const text =
+    language === 'hi'
+      ? `${v.company}: आपके लिए नया काम ${v.number}, ${v.route}${when}। स्वीकार करें या लौटाएँ।`
+      : `${v.company}: new work for you, ${v.number}, ${v.route}${when}. Please accept or give it back.`;
+  return v.link ? `${text} ${v.link}` : text;
+}
