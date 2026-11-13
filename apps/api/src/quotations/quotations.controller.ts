@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
+  type AgreedRateDto,
   type QuotationDto,
   type QuotationInput,
   type QuotationListItem,
@@ -39,6 +40,34 @@ export class QuotationsController {
       fy: fy && /^\d{2}-\d{2}$/.test(fy) ? fy : undefined,
       partyId: partyId && /^[0-9a-f-]{36}$/i.test(partyId) ? partyId : undefined,
     });
+  }
+
+  /**
+   * The customer's agreed rate for a route, if an accepted quotation covers it on that date.
+   * Declared before ':id' so the path is not read as an id.
+   */
+  @Get('agreed-rate')
+  @Can('bilties:EDIT')
+  agreedRate(
+    @CurrentUser() user: CurrentUserContext,
+    @Query() q: Record<string, string | undefined>,
+  ): Promise<{ rate: AgreedRateDto | null }> {
+    const id = (v?: string) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+    const partyId = id(q.partyId);
+    const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : null;
+    if (!partyId || !date || !q.mode) return Promise.resolve({ rate: null });
+    // Wrapped, so "none" is a value rather than an empty response.
+    return this.quotations
+      .agreedRate(user, {
+        partyId,
+        mode: q.mode,
+        date,
+        originStationId: id(q.originStationId),
+        destinationStationId: id(q.destinationStationId),
+        originCity: (q.originCity ?? '').trim(),
+        destinationCity: (q.destinationCity ?? '').trim(),
+      })
+      .then((rate) => ({ rate }));
   }
 
   @Get(':id')

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  type AgreedRateDto,
   financialYear,
   type QuotationDto,
   type QuotationInput,
@@ -343,5 +344,70 @@ export class QuotationsService {
       },
       db,
     );
+  }
+
+  /**
+   * A customer's agreed rate (decision 0030): the newest accepted quotation for the party, mode
+   * and route that is valid on the date. Branch-limited users see only their branches' quotes.
+   */
+  async agreedRate(
+    user: CurrentUserContext,
+    q: {
+      partyId: string;
+      mode: string;
+      date: string;
+      originStationId: string | null;
+      destinationStationId: string | null;
+      originCity: string;
+      destinationCity: string;
+    },
+  ): Promise<AgreedRateDto | null> {
+    const rail = q.mode === 'RAIL';
+    if (
+      rail ? !q.originStationId || !q.destinationStationId : !q.originCity || !q.destinationCity
+    ) {
+      return null;
+    }
+    const day = new Date(`${q.date}T00:00:00Z`);
+    const line = await this.prisma.quotationLine.findFirst({
+      where: {
+        quotation: {
+          tenantId: user.tenantId,
+          ...branchScope(user.branchIds),
+          partyId: q.partyId,
+          status: 'ACCEPTED',
+          mode: q.mode as never,
+          quoteDate: { lte: day },
+          validUntil: { gte: day },
+        },
+        ...(rail
+          ? {
+              originStationId: q.originStationId,
+              destinationStationId: q.destinationStationId,
+            }
+          : {
+              originCity: { equals: q.originCity, mode: 'insensitive' as const },
+              destinationCity: { equals: q.destinationCity, mode: 'insensitive' as const },
+            }),
+      },
+      include: { quotation: true },
+      orderBy: [{ quotation: { quoteDate: 'desc' } }, { quotation: { createdAt: 'desc' } }],
+    });
+    if (!line) return null;
+    return {
+      lineId: line.id,
+      number: line.quotation.number,
+      branchId: line.quotation.branchId,
+      mode: line.quotation.mode,
+      rateBasis: line.rateBasis,
+      originStationId: line.originStationId,
+      destinationStationId: line.destinationStationId,
+      originCity: line.originCity,
+      destinationCity: line.destinationCity,
+      ratePerKgPaise: line.ratePerKgPaise,
+      minChargePaise: line.minChargePaise,
+      fixedAmountPaise: line.fixedAmountPaise,
+      validUntil: isoDate(line.quotation.validUntil),
+    };
   }
 }

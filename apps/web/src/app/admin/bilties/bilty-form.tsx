@@ -50,7 +50,12 @@ import { type NewStation, StationCombobox } from '@/components/station-combobox'
 import { buttonClass, Card } from '@/components/ui';
 import { gramsToKgInput, readKg, readRupees } from '@/lib/amounts';
 import type { FormState } from '@/lib/forms';
-import { quickAddStationAction, railRateAction, saveBiltyAction } from './actions';
+import {
+  agreedRateAction,
+  quickAddStationAction,
+  railRateAction,
+  saveBiltyAction,
+} from './actions';
 import { DemurrageCalculator, GoodsLines, type GoodsRow, goodsPayload } from './bilty-form-extras';
 
 /* ---------- small building blocks ---------- */
@@ -417,7 +422,10 @@ export function BiltyForm({
   const start = bilty || template ? {} : fl.defaults;
   // Editing uses the bilty; a copy starts from the template, but never its number, dates or money.
   const src = bilty ?? template;
-  const quote = bilty ? quotedFromBilty(bilty) : quoted;
+  // A customer's agreed rate found by itself while booking (decision 0030); a quotation the
+  // bilty was opened from, or one an edited bilty already uses, comes first.
+  const [agreed, setAgreed] = useState<QuotedRate>();
+  const quote = bilty ? quotedFromBilty(bilty) : (quoted ?? agreed);
   // A new bilty from a quotation starts on its route; an edit keeps what was saved.
   const q = src ? undefined : quoted;
   // Stations added from this form join the list straight away.
@@ -562,6 +570,49 @@ export function BiltyForm({
       current = false;
     };
   }, [mode, originStationId, destinationStationId]);
+
+  /* ----- the billed customer's agreed rate, for new bilties ----- */
+  const billedPartyId = (
+    billedPartyRole(paymentType, billTo) === 'CONSIGNOR' ? consignor : consignee
+  ).partyId;
+  useEffect(() => {
+    if (bilty || quoted) return;
+    if (!billedPartyId) {
+      setAgreed(undefined);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      agreedRateAction({
+        partyId: billedPartyId,
+        mode,
+        date: biltyDate,
+        originStationId,
+        destinationStationId,
+        originCity,
+        destinationCity,
+      }).then((found) => {
+        if (!current) return;
+        setAgreed(found ?? undefined);
+        // The quote's basis comes with it, so its rate applies at once.
+        if (found) setRateBasis(found.rateBasis);
+      });
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [
+    bilty,
+    quoted,
+    billedPartyId,
+    mode,
+    biltyDate,
+    originStationId,
+    destinationStationId,
+    originCity,
+    destinationCity,
+  ]);
 
   /* ----- the quoted rate, while the bilty stays on the quoted route and basis ----- */
   const [useQuote, setUseQuote] = useState(true);

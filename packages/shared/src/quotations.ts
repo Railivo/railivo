@@ -145,3 +145,23 @@ export function quotationState(
   if ((status === 'DRAFT' || status === 'SENT') && validUntil < today) return 'EXPIRED';
   return status;
 }
+
+/**
+ * A customer's agreed rate for a route: the newest accepted quotation still valid on the date
+ * (docs/decisions/0030-customer-rate-cards.md). The bilty form applies it by itself.
+ */
+export interface AgreedRateDto {
+  lineId: string;
+  number: string;
+  branchId: string;
+  mode: TransportMode;
+  rateBasis: RateBasis;
+  originStationId: string | null;
+  destinationStationId: string | null;
+  originCity: string;
+  destinationCity: string;
+  ratePerKgPaise: number | null;
+  minChargePaise: number | null;
+  fixedAmountPaise: number | null;
+  validUntil: string;
+}
