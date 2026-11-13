@@ -57,7 +57,20 @@ export default async function BiltiesPage({
       <PageHeader
         title="Bilties"
         description="Lorry receipts / bilties for rail, road and air."
-        actions={canEdit ? <LinkButton href="/admin/bilties/new">New bilty</LinkButton> : null}
+        actions={
+          canEdit ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <LinkButton
+                href="/admin/bilties/new/quick"
+                variant="secondary"
+                hint="For a customer who has booked before: type their mobile or GSTIN and the bilty fills from their last one"
+              >
+                Quick bilty
+              </LinkButton>
+              <LinkButton href="/admin/bilties/new">New bilty</LinkButton>
+            </div>
+          ) : null
+        }
       />
       <SearchForm defaultValue={q} placeholder="Search bilty no., party, mobile or train no.">
         <select

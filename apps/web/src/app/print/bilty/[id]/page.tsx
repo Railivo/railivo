@@ -10,9 +10,17 @@ import { PrintToolbar } from './print-toolbar';
 
 export const metadata: Metadata = { title: 'Print bilty' };
 
-export default async function PrintBiltyPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PrintBiltyPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ quick?: string }>;
+}) {
   await requireAdminUser();
   const { id } = await params;
+  // From quick bilty: print at once, then back to the next customer.
+  const quick = (await searchParams).quick === '1';
   const [bilty, company, branches, defs, layouts] = await Promise.all([
     adminFetch<BiltyDto>(`/bilties/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
@@ -48,7 +56,9 @@ export default async function PrintBiltyPage({ params }: { params: Promise<{ id:
         }
       `}</style>
       <PrintToolbar
-        backHref={`/admin/bilties/${id}`}
+        backHref={quick ? '/admin/bilties/new/quick' : `/admin/bilties/${id}`}
+        backLabel={quick ? 'Next quick bilty' : undefined}
+        autoPrint={quick}
         note={`${company.printCopies.length} copies on ${sheets} A4 ${sheets === 1 ? 'sheet' : 'sheets'}.`}
       />
       <div className="space-y-6 py-6 print:space-y-0 print:py-0">

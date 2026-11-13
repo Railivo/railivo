@@ -22,6 +22,8 @@ import {
   formatBiltyNumber,
   formatInr,
   outstandingPaise,
+  type QuickLookupDto,
+  quickLookupKey,
   resolveFormLayouts,
   resolveNotificationSettings,
   type ShipmentStatus,
@@ -160,6 +162,42 @@ export class BiltiesService {
     if (!bilty) throw new NotFoundException('Bilty not found');
     const profile = await this.settings.ensureDefaults(tenantId);
     return this.toDto(bilty, profile);
+  }
+
+  /**
+   * Quick bilty (decision 0033): the latest bilty this consignor sent, found by their mobile or
+   * GSTIN, within the branches the user can see. Cancelled bilties don't count.
+   */
+  async quickLookup(user: CurrentUserContext, q: string): Promise<QuickLookupDto> {
+    const key = quickLookupKey(q);
+    if (!key) throw new BadRequestException('Type a 10-digit mobile number or a valid GSTIN');
+    const last = await this.prisma.bilty.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        status: { not: 'CANCELLED' },
+        ...branchScope(user.branchIds),
+        ...(key.kind === 'MOBILE'
+          ? { consignorMobile: { endsWith: key.value } }
+          : { consignorGstin: key.value }),
+      },
+      orderBy: [{ biltyDate: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        originStation: { select: { code: true } },
+        destinationStation: { select: { code: true } },
+      },
+    });
+    if (!last) return { lastBilty: null };
+    const place = (code: string | undefined, city: string | null) => code ?? city ?? '?';
+    return {
+      lastBilty: {
+        id: last.id,
+        number: last.number,
+        biltyDate: last.biltyDate.toISOString().slice(0, 10),
+        consignorName: last.consignorName,
+        consigneeName: last.consigneeName,
+        route: `${place(last.originStation?.code, last.originCity)} → ${place(last.destinationStation?.code, last.destinationCity)}`,
+      },
+    };
   }
 
   async create(user: CurrentUserContext, input: BiltyInput): Promise<BiltyDto> {

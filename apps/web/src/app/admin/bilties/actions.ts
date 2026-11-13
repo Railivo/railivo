@@ -69,6 +69,8 @@ export async function saveBiltyAction(
   } catch (error) {
     return errorState(error);
   }
+  // Quick bilty: straight to the print, which opens the print dialog by itself.
+  if (!id && form.get('quick') === '1') redirect(`/print/bilty/${saved.id}?quick=1`);
   redirect(`/admin/bilties/${saved.id}${id ? '' : '?created=1'}`);
 }
 

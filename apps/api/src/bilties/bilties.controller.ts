@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
   type BiltyDto,
@@ -6,6 +16,9 @@ import {
   type BiltyListItem,
   biltyCancelSchema,
   biltyInputSchema,
+  type QuickLookupDto,
+  type QuickLookupInput,
+  quickLookupSchema,
   SHIPMENT_STATUSES,
   type ShipmentStatus,
   TRANSPORT_MODES,
@@ -48,6 +61,17 @@ export class BiltiesController {
       },
       user.branchIds,
     );
+  }
+
+  /** Quick bilty: the consignor's last booking, by mobile or GSTIN (in the body, not the URL). */
+  @Post('quick-lookup')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  quickLookup(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(quickLookupSchema)) body: QuickLookupInput,
+  ): Promise<QuickLookupDto> {
+    return this.bilties.quickLookup(user, body.q);
   }
 
   @Get(':id')
