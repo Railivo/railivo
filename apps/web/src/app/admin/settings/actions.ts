@@ -54,6 +54,7 @@ export async function saveCompanyAction(_prev: FormState, form: FormData): Promi
       .filter(Boolean),
     ewayBillThresholdPaise: threshold.paise ?? 0,
     roundOffTotals: checkbox(form, 'roundOffTotals'),
+    floorDiscountPercent: text(form, 'floorDiscountPercent'),
     hideAmountsOnCopies: form
       .getAll('hideAmountsOnCopies')
       .filter((v): v is string => typeof v === 'string'),

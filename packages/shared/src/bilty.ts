@@ -200,6 +200,11 @@ export const companyProfileSchema = z
     ewayBillThresholdPaise: paise,
     /** Round bilty grand totals to the nearest rupee (docs/PLAN.md 5.11). */
     roundOffTotals: z.boolean().default(false),
+    /** A fixed rail freight more than this % below the rate master needs approval (decision 0031). */
+    floorDiscountPercent: z.preprocess(
+      (v) => (v === '' || v === undefined ? null : v),
+      z.coerce.number().int().min(1, 'At least 1%').max(90, 'At most 90%').nullable(),
+    ),
     /** Copies printed without amounts ("As agreed"), e.g. the consignee's copy. */
     hideAmountsOnCopies: z.array(z.string().trim().min(1).max(30)).max(6).default([]),
   })

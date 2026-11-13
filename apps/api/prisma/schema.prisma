@@ -67,6 +67,7 @@ model Tenant {
   workflowRules   WorkflowRule[]
   workflowSteps   WorkflowStep[]
   savedReports    SavedReport[]
+  approvals       ApprovalRequest[]
   messages        NotificationMessage[]
   quotations      Quotation[]
 }
@@ -401,6 +402,8 @@ model CompanyProfile {
   notificationSettings   Json?
   /// Admin staff must use two-step sign-in (decision 0027).
   twoStepRequired        Boolean  @default(false)
+  /// A fixed rail freight more than this % below the rate master needs a manager's approval (decision 0031); null: off.
+  floorDiscountPercent   Int?
   /// Logo and letterhead images in private storage (decision 0018).
   logoKey                String?
   logoType               String?
@@ -1792,4 +1795,32 @@ model NotificationMessage {
 
   @@index([status, nextAttemptAt])
   @@index([tenantId, biltyId])
+}
+
+/// Something waiting for a manager's yes or no (decision 0031), e.g. a bilty priced below the floor.
+model ApprovalRequest {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @db.Uuid
+  /// ApprovalKind, e.g. BELOW_FLOOR.
+  kind            String
+  /// The record it is about: BILTY with its id and number.
+  entityType      String
+  entityId        String    @db.Uuid
+  entityLabel     String
+  /// What the approver needs to decide, e.g. the freight and the rate master's freight.
+  details         Json
+  /// PENDING, APPROVED, REJECTED or WITHDRAWN.
+  status          String    @default("PENDING")
+  requestedById   String?   @db.Uuid
+  requestedByName String?
+  createdAt       DateTime  @default(now())
+  decidedById     String?   @db.Uuid
+  decidedByName   String?
+  decidedAt       DateTime?
+  decisionNote    String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([entityType, entityId])
 }

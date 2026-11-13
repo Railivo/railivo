@@ -250,6 +250,15 @@ export function CompanyForm({
               </span>
             </label>
             <TextField
+              label="Floor: a fixed rail freight more than this % below the rate master needs a manager’s approval"
+              name="floorDiscountPercent"
+              inputMode="numeric"
+              placeholder="e.g. 10 (empty: off)"
+              state={state}
+              defaultValue={profile.floorDiscountPercent}
+              hint="Such a bilty is booked but held, so it can’t be loaded, until someone with full access to bilties approves it. Agreed quotation rates don’t need approval."
+            />
+            <TextField
               label="Loading charge types"
               name="loadingChargeTypes"
               state={state}

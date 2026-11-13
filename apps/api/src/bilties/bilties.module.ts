@@ -32,6 +32,8 @@ import {
   WorkflowController,
 } from '../workflow/workflow.controller';
 import { WorkflowService } from '../workflow/workflow.service';
+import { ApprovalsController } from './approvals.controller';
+import { ApprovalsService } from './approvals.service';
 import { BiltiesController } from './bilties.controller';
 import { BiltiesService } from './bilties.service';
 
@@ -42,6 +44,7 @@ import { BiltiesService } from './bilties.service';
 @Module({
   imports: [PhotosModule],
   controllers: [
+    ApprovalsController,
     WorkflowController,
     WorkflowChecklistsController,
     BiltyStepsController,
@@ -64,6 +67,7 @@ import { BiltiesService } from './bilties.service';
     QuotationsController,
   ],
   providers: [
+    ApprovalsService,
     SettingsService,
     WorkflowService,
     PartiesService,

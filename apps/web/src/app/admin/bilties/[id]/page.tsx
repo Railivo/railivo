@@ -30,6 +30,7 @@ import { customFieldsFor } from '@/lib/custom-fields';
 import { formatDateTime } from '@/lib/dates';
 import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
+import { BiltyApprovals } from './approvals-panel';
 import { CancelBiltyForm } from './cancel-form';
 import { BiltyMessages } from './messages';
 import { DeliveryAndPayments } from './payments';
@@ -207,6 +208,8 @@ View, print or save the bilty:`}
         from={bilty.originCity}
         to={bilty.destinationCity}
       />
+
+      {bilty.status === 'ON_HOLD' ? <BiltyApprovals biltyId={bilty.id} /> : null}
 
       {created ? (
         <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">

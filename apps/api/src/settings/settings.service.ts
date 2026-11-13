@@ -65,6 +65,7 @@ function toProfileDto(p: CompanyProfile): CompanyProfileDto {
     printCopies: p.printCopies,
     loadingChargeTypes: p.loadingChargeTypes,
     roundOffTotals: p.roundOffTotals,
+    floorDiscountPercent: p.floorDiscountPercent,
     hideAmountsOnCopies: p.hideAmountsOnCopies,
     ewayBillThresholdPaise: p.ewayBillThresholdPaise,
     // Links are added by getProfile; they expire, so they are never stored or audited.
@@ -137,6 +138,7 @@ function profileData(input: CompanyProfileInput) {
     printCopies: input.printCopies,
     loadingChargeTypes: input.loadingChargeTypes,
     roundOffTotals: input.roundOffTotals,
+    floorDiscountPercent: input.floorDiscountPercent ?? null,
     hideAmountsOnCopies: input.hideAmountsOnCopies,
     ewayBillThresholdPaise: input.ewayBillThresholdPaise,
   };

@@ -44,6 +44,7 @@ export async function loadBiltyFormData(): Promise<Omit<BiltyFormProps, 'bilty'>
     parties,
     ewayThresholdPaise: company.ewayBillThresholdPaise,
     roundOff: company.roundOffTotals,
+    floorDiscountPercent: company.floorDiscountPercent,
     canAddStations,
     customFieldDefs,
     layout: formLayouts.bilty,
