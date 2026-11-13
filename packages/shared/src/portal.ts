@@ -180,3 +180,9 @@ export interface LeaseholderAreaDto {
   /** MR amounts on their non-cancelled loads this month. */
   mrThisMonthPaise: number;
 }
+
+/** An agent's work page (decision 0044): the operator's name for the sheets, and the work. */
+export interface AgentWorkDto {
+  company: { name: string; phone: string | null };
+  work: RequirementSheetDto[];
+}

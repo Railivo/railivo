@@ -25,6 +25,7 @@ import {
 import { PortalService } from '../portal/portal.service';
 import { QuotationsController } from '../quotations/quotations.controller';
 import { QuotationsService } from '../quotations/quotations.service';
+import { AgentWorkController } from '../requirements/agent-work.controller';
 import { PublicBookingController } from '../requirements/public-booking.controller';
 import { RequirementsController } from '../requirements/requirements.controller';
 import { RequirementsService } from '../requirements/requirements.service';
@@ -77,6 +78,7 @@ import { BiltiesService } from './bilties.service';
     QuotationsController,
     RequirementsController,
     PublicBookingController,
+    AgentWorkController,
     PortalController,
     PortalUsersController,
     LeaseholderAreaController,

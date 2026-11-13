@@ -941,12 +941,12 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
         });
       }
       case 'REQUIREMENT_NOT_ANSWERED': {
-        // Given to a leaseholder who hasn't accepted or given it back (decision 0042).
+        // Given to a leaseholder or agent who hasn't accepted or given it back (0042, 0044).
         const rows = await this.prisma.requirement.findMany({
           where: {
             tenantId,
             status: 'ASSIGNED',
-            assigneeType: 'LEASEHOLDER',
+            assigneeType: { in: ['LEASEHOLDER', 'AGENT'] },
             assigneeResponse: null,
           },
           take,

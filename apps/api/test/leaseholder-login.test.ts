@@ -225,8 +225,8 @@ describe('leaseholder login', () => {
     const chase = (await ops.get('/office-tasks?view=all')).body.map(
       (t: { title: string }) => t.title,
     );
-    expect(chase).toContain(`Chase the leaseholder on ${b.number}`);
-    expect(chase).not.toContain(`Chase the leaseholder on ${a.number}`);
+    expect(chase).toContain(`Chase an answer on ${b.number}`);
+    expect(chase).not.toContain(`Chase an answer on ${a.number}`);
 
     // Give back: needs a reason; then it is New again for the office, with the reason.
     expect(

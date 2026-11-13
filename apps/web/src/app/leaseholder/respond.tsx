@@ -6,14 +6,22 @@ import { buttonClass } from '@/components/ui';
 import { respondAction } from './actions';
 
 /** Accept work given to you, or give it back to the office with a reason (decision 0042). */
-export function RespondToWork({ id, accepted }: { id: string; accepted: boolean }) {
+export function RespondToWork({
+  id,
+  accepted,
+  area = 'leaseholder',
+}: {
+  id: string;
+  accepted: boolean;
+  area?: 'leaseholder' | 'agent';
+}) {
   const [pending, start] = useTransition();
   const [giving, setGiving] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string>();
   const send = (accept: boolean) =>
     start(async () => {
-      const r = await respondAction(id, accept, note);
+      const r = await respondAction(area, id, accept, note);
       setError(r.error ?? r.fieldErrors?.note);
       if (!r.error && !r.fieldErrors) setGiving(false);
     });

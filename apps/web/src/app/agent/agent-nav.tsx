@@ -2,6 +2,7 @@
 
 import {
   Images,
+  Inbox,
   PackageCheck,
   Receipt,
   ScrollText,
@@ -14,6 +15,12 @@ import { usePathname } from 'next/navigation';
 
 const LINKS = [
   { href: '/agent', label: 'Bilties', icon: ScrollText, hint: 'Bilties from or to your stations' },
+  {
+    href: '/agent/work',
+    label: 'Work',
+    icon: Inbox,
+    hint: 'Pickups and bookings the office gave you, to accept or give back',
+  },
   {
     href: '/agent/hub',
     label: 'Hub',

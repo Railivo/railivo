@@ -235,6 +235,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     tx: Prisma.TransactionClient,
     m: {
       tenantId: string;
+      /** LEASEHOLDER or AGENT. */
+      recipient: string;
       mobile: string;
       event: string;
       language: string;
@@ -243,7 +245,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     },
   ): Promise<void> {
     await tx.notificationMessage.createMany({
-      data: [{ ...m, recipient: 'LEASEHOLDER' }],
+      data: [m],
       skipDuplicates: true,
     });
   }
