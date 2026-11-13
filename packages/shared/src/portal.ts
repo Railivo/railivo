@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { PaymentType } from './bilty';
+import type { BranchDto, CompanyProfileDto, PaymentType } from './bilty';
+import type { InvoiceDto } from './invoices';
 import { indianMobile } from './notifications';
 import type { RequirementSheetDto } from './requirements';
 import type { LeaseSheetDto } from './share';
@@ -185,4 +186,11 @@ export interface LeaseholderAreaDto {
 export interface AgentWorkDto {
   company: { name: string; phone: string | null };
   work: RequirementSheetDto[];
+}
+
+/** One of the customer's bills in their portal (decision 0046), with what the bill prints. */
+export interface PortalBillDto {
+  invoice: InvoiceDto;
+  company: CompanyProfileDto;
+  branch: BranchDto | null;
 }

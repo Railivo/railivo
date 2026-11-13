@@ -247,6 +247,52 @@ describe('customer portal', () => {
     expect((await customer.get(`/portal/bilties/${b.body.id}`)).status).toBe(200);
   });
 
+  it('shows a customer their own bills', async () => {
+    const credit = (
+      await admin.post('/parties', {
+        name: 'Credit Buyer',
+        isCreditCustomer: true,
+        creditCycle: 'MONTHLY',
+      })
+    ).body;
+    const tbb = (
+      await bilty(credit, { name: 'Kolkata Buyer' }, { paymentType: 'TBB', billTo: 'CONSIGNOR' })
+    ).body;
+    expect(tbb.id, JSON.stringify(tbb)).toBeTruthy();
+    const bill = await admin.post('/invoices', {
+      branchId,
+      partyId: credit.id,
+      invoiceDate: '2026-11-13',
+      periodFrom: '2026-11-01',
+      periodTo: '2026-11-30',
+      dueInDays: 15,
+      biltyIds: [tbb.id],
+    });
+    expect(bill.status, JSON.stringify(bill.body)).toBe(201);
+
+    const login = async (party: { id: string }, email: string) => {
+      const made = await admin.post(`/parties/${party.id}/portal-users`, {
+        name: 'Someone',
+        email,
+      });
+      return portalLogin(email, made.body.temporaryPassword);
+    };
+    const customer = await login(credit, 'pay@credit.test');
+    const stranger = await login(patel, 'asha@patel.test');
+
+    const list = (await customer.get('/portal/bills')).body;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ number: bill.body.number, duePaise: tbb.totals.balancePaise });
+    const one = (await customer.get(`/portal/bills/${bill.body.id}`)).body;
+    expect(one).toMatchObject({
+      invoice: { number: bill.body.number, party: { id: credit.id } },
+      company: { legalName: expect.any(String) },
+    });
+    // Someone else's bill doesn't exist for them.
+    expect((await stranger.get('/portal/bills')).body).toEqual([]);
+    expect((await stranger.get(`/portal/bills/${bill.body.id}`)).status).toBe(404);
+  });
+
   it('keeps pickup places for each customer, seen only by them', async () => {
     const login = async (party: { id: string }, email: string) => {
       const made = await admin.post(`/parties/${party.id}/portal-users`, {
