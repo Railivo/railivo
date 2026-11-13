@@ -8,6 +8,7 @@ import {
   type BiltyFormLayout,
   type BiltyFormSection,
   type BranchDto,
+  belowFloor,
   billedPartyRole,
   type ChargeTypeDto,
   type CustomFieldDto,
@@ -339,6 +340,8 @@ export interface BiltyFormProps {
   customFieldDefs?: CustomFieldDto[];
   /** Round grand totals to the rupee (Settings → Company). */
   roundOff?: boolean;
+  /** A fixed rail freight this % below the rate master waits for approval (decision 0031). */
+  floorDiscountPercent?: number | null;
   /** A new bilty starts as a copy of this one ("New bilty like this"). */
   template?: BiltyDto;
   /** A new bilty made from an accepted quotation route, at its agreed rate. */
@@ -401,6 +404,7 @@ export function BiltyForm({
   canAddStations,
   customFieldDefs = NO_FIELDS,
   roundOff = false,
+  floorDiscountPercent = null,
   template,
   quoted,
   layout,
@@ -905,6 +909,25 @@ export function BiltyForm({
     return result;
   };
   const activeChargeTypes = chargeTypes.filter((c) => c.isActive);
+  // Priced below the company's floor: saved, but held until a manager approves (decision 0031).
+  const floorWarning =
+    floorDiscountPercent &&
+    !quoteApplies &&
+    rateBasis === 'FIXED' &&
+    mode === 'RAIL' &&
+    masterRate &&
+    effectiveChargeableGrams &&
+    calc.freightPaise != null
+      ? belowFloor(
+          calc.freightPaise,
+          calculateFreight({
+            weightGrams: effectiveChargeableGrams,
+            ratePerKgPaise: masterRate.ratePerKgPaise,
+            minChargePaise: masterRate.minChargePaise,
+          }).freightPaise,
+          floorDiscountPercent,
+        )
+      : null;
   const ewayNeeded =
     ewayThresholdPaise > 0 &&
     calc.declaredValuePaise != null &&
@@ -1662,6 +1685,13 @@ export function BiltyForm({
             <div className="flex justify-between gap-4">
               <dt className="text-slate-600">
                 Freight
+                {floorWarning ? (
+                  <span className="block text-xs font-semibold text-amber-800">
+                    {floorWarning.discountPercent}% below the rate master (
+                    {formatInr(floorWarning.masterFreightPaise)}): it will wait for a manager’s
+                    approval
+                  </span>
+                ) : null}
                 {calc.freightNote ? (
                   <span className="block text-xs text-slate-400">{calc.freightNote}</span>
                 ) : null}

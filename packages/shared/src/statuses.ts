@@ -109,4 +109,6 @@ export const BILTY_EDITABLE_STATUSES: readonly ShipmentStatus[] = [
   'CONFIRMED',
   'RECEIVED_AT_ORIGIN',
   'LR_GENERATED',
+  // Held (e.g. waiting for a price approval) can be put right before it goes on.
+  'ON_HOLD',
 ];

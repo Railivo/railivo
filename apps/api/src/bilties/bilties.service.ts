@@ -6,10 +6,12 @@ import {
 } from '@nestjs/common';
 import {
   applyChargeRules,
+  type BelowFloorDetails,
   BILTY_EDITABLE_STATUSES,
   type BiltyDto,
   type BiltyInput,
   type BiltyListItem,
+  belowFloor,
   billedPartyRole,
   biltyFormIssues,
   ChargeFormulaError,
@@ -38,6 +40,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { QuotationsService } from '../quotations/quotations.service';
 import { SettingsService } from '../settings/settings.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
+import { ApprovalsService } from './approvals.service';
 
 const biltyInclude = {
   branch: { select: { id: true, code: true, name: true } },
@@ -86,6 +89,7 @@ export class BiltiesService {
     private readonly customFields: CustomFieldsService,
     private readonly quotations: QuotationsService,
     private readonly postings: PostingsService,
+    private readonly approvals: ApprovalsService,
   ) {}
 
   async list(
@@ -232,6 +236,7 @@ export class BiltiesService {
             bilty.status,
           );
           await this.syncBooks(tx, user, bilty.id);
+          await this.approvals.reviewFloor(tx, user, bilty, prepared.floor);
 
           await this.audit.record(
             {
@@ -251,7 +256,11 @@ export class BiltiesService {
             },
             tx,
           );
-          return this.toDto(bilty, profile);
+          // A bilty put on hold for approval is shown as it now is.
+          const saved = prepared.floor
+            ? await tx.bilty.findUniqueOrThrow({ where: { id: bilty.id }, include: biltyInclude })
+            : bilty;
+          return this.toDto(saved, profile);
         },
         { timeout: 30_000 },
       );
@@ -304,6 +313,7 @@ export class BiltiesService {
           include: biltyInclude,
         });
         await this.syncBooks(tx, user, id);
+        await this.approvals.reviewFloor(tx, user, updated, prepared.floor);
 
         await this.audit.record(
           {
@@ -320,7 +330,8 @@ export class BiltiesService {
           },
           tx,
         );
-        return this.toDto(updated, prepared.profile);
+        const saved = await tx.bilty.findUniqueOrThrow({ where: { id }, include: biltyInclude });
+        return this.toDto(saved, prepared.profile);
       },
       { timeout: 30_000 },
     );
@@ -506,6 +517,36 @@ export class BiltiesService {
       freightPaise = input.fixedAmountPaise as number;
     }
 
+    // A fixed rail freight well under the rate master's price for the same weight needs a
+    // manager's approval (decision 0031). Agreed quotation rates were approved with the quote.
+    let floor: BelowFloorDetails | null = null;
+    if (
+      !quoted &&
+      input.rateBasis === 'FIXED' &&
+      input.mode === 'RAIL' &&
+      profile.floorDiscountPercent
+    ) {
+      const master = await tx.rate.findFirst({
+        where: {
+          tenantId,
+          originStationId: originStationId as string,
+          destinationStationId: destinationStationId as string,
+          isActive: true,
+        },
+      });
+      if (master) {
+        floor = belowFloor(
+          freightPaise,
+          calculateFreight({
+            weightGrams: input.chargeableWeightGrams,
+            ratePerKgPaise: master.ratePerKgPaise,
+            minChargePaise: master.minChargePaise,
+          }).freightPaise,
+          profile.floorDiscountPercent,
+        );
+      }
+    }
+
     // Charges must use this tenant's charge types. Formula charges work out their amounts and
     // automatic ones add themselves (docs/PLAN.md 9d); the API is the authority.
     const chargeTypes = await tx.chargeType.findMany({ where: { tenantId } });
@@ -681,6 +722,7 @@ export class BiltiesService {
       data: { ...data, customFields },
       charges,
       goods,
+      floor,
     };
   }
 

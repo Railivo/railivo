@@ -1,6 +1,7 @@
 import type { AccessLevel, PermissionArea, Permissions } from '@railivo/shared';
 import { can } from '@railivo/shared';
 import {
+  BadgeCheck,
   BadgeIndianRupee,
   BarChart3,
   BookOpen,
@@ -81,6 +82,13 @@ export const SECTIONS: NavSection[] = [
         href: '/admin/tasks',
         icon: ListChecks,
         need: [['tasks', 'VIEW']],
+      },
+      {
+        label: 'Approvals',
+        hint: 'Bilties waiting for a manager’s yes or no, e.g. priced below the floor',
+        href: '/admin/approvals',
+        icon: BadgeCheck,
+        need: [['bilties', 'VIEW']],
       },
       {
         label: 'Task rules',
