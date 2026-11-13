@@ -235,7 +235,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     tx: Prisma.TransactionClient,
     m: {
       tenantId: string;
-      /** LEASEHOLDER or AGENT. */
+      /** LEASEHOLDER, AGENT or CUSTOMER. */
       recipient: string;
       mobile: string;
       event: string;

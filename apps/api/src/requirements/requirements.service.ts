@@ -21,6 +21,7 @@ import {
   type RequirementSheetDto,
   type RequirementSource,
   type RequirementStatus,
+  requestDeclinedText,
   resolveNotificationSettings,
   type StationRef,
   type TransportMode,
@@ -66,6 +67,13 @@ export class RequirementsService {
       take: 300,
     });
     return this.toDtos(user.tenantId, rows);
+  }
+
+  async newCount(user: CurrentUserContext): Promise<{ count: number }> {
+    const count = await this.prisma.requirement.count({
+      where: { ...this.visible(user), status: 'NEW' },
+    });
+    return { count };
   }
 
   async get(user: CurrentUserContext, id: string, db: Db = this.prisma): Promise<RequirementDto> {
@@ -500,7 +508,41 @@ export class RequirementsService {
   }
 
   async decline(user: CurrentUserContext, id: string, reason: string): Promise<RequirementDto> {
-    return this.move(user, id, 'DECLINED', 'requirement.declined', { declineReason: reason });
+    const declined = await this.move(user, id, 'DECLINED', 'requirement.declined', {
+      declineReason: reason,
+    });
+    await this.tellCustomerDeclined(user.tenantId, declined);
+    return declined;
+  }
+
+  /**
+   * A customer who asked on the website or in their portal hears that it couldn't be taken
+   * (decision 0045), without the office's reason. Only when messages are on and they gave a
+   * mobile; once per decline.
+   */
+  private async tellCustomerDeclined(tenantId: string, r: RequirementDto) {
+    if (r.source !== 'WEBSITE' && r.source !== 'PORTAL') return;
+    const mobile = indianMobile(r.customerMobile);
+    if (!mobile) return;
+    const profile = await this.settings.ensureDefaults(tenantId);
+    const settings = resolveNotificationSettings(profile.notificationSettings);
+    if (!settings.enabled) return;
+    await this.prisma.$transaction((tx) =>
+      this.notifications.queuePartner(tx, {
+        tenantId,
+        recipient: 'CUSTOMER',
+        mobile,
+        event: 'REQUEST_DECLINED',
+        language: settings.language,
+        body: requestDeclinedText(settings.language, {
+          company: profile.brandName ?? profile.legalName,
+          number: r.number,
+          route: r.route,
+          phone: profile.phone,
+        }),
+        dedupeKey: `declined:${r.id}:${Date.now()}`,
+      }),
+    );
   }
 
   async reopen(user: CurrentUserContext, id: string): Promise<RequirementDto> {

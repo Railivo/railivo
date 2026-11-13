@@ -341,3 +341,21 @@ export function leaseholderWorkText(
       : `${v.company}: new work for you, ${v.number}, ${v.route}${when}. Please accept or give it back.`;
   return v.link ? `${text} ${v.link}` : text;
 }
+
+/**
+ * Tells a website or portal customer that their request couldn't be taken (decision 0045). The
+ * office's own reason stays internal; the customer is asked to call.
+ */
+export function requestDeclinedText(
+  language: NotificationLanguage,
+  v: { company: string; number: string; route: string; phone: string | null },
+): string {
+  const call = v.phone
+    ? language === 'hi'
+      ? ` दूसरी तारीख या रूट के लिए ${v.phone} पर कॉल करें।`
+      : ` Please call ${v.phone} for another date or route.`
+    : '';
+  return language === 'hi'
+    ? `${v.company}: क्षमा करें, हम आपका अनुरोध ${v.number} (${v.route}) नहीं ले सके।${call}`
+    : `${v.company}: sorry, we could not take your request ${v.number} (${v.route}).${call}`;
+}

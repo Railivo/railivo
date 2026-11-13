@@ -8,6 +8,7 @@ type Client = Awaited<ReturnType<typeof loginAs>>;
 let app: NestExpressApplication;
 let prisma: PrismaService;
 let ops: Client;
+let admin: Client;
 let st: Record<string, string>;
 
 beforeAll(async () => {
@@ -21,7 +22,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetDatabase(prisma);
   const naad = await prisma.tenant.create({ data: { slug: 'naad', name: 'Naad Logistics' } });
-  const admin = await loginAs(app, prisma, naad, ['ADMIN']);
+  admin = await loginAs(app, prisma, naad, ['ADMIN']);
   ops = await loginAs(app, prisma, naad, ['OPS']);
   st = {};
   for (const code of ['RJT', 'HWH', 'NDLS'])
@@ -155,5 +156,30 @@ describe('online booking', () => {
     expect(res.status).toBe(404);
     expect(JSON.stringify(res.body)).not.toContain('RJT');
     expect((await status('9876543210', 'NL/REQ/99-99/9999')).status).toBe(404);
+  });
+
+  it('tells a website customer when their request is declined, without the office reason', async () => {
+    expect((await admin.put('/settings/notifications', { enabled: true })).status).toBe(200);
+    const { number } = (await api().post('/public/book/naad').send(booking())).body;
+    const [web] = (await ops.get('/requirements?status=NEW')).body;
+    await ops.post(`/requirements/${web.id}/decline`, { reason: 'Margin too thin on this lane' });
+    const sent = await prisma.notificationMessage.findMany({ where: { recipient: 'CUSTOMER' } });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ mobile: '9876543210', event: 'REQUEST_DECLINED' });
+    expect(sent[0]?.body).toContain(number);
+    expect(sent[0]?.body).not.toContain('Margin');
+
+    // A request the office took itself (by phone) sends nothing.
+    const phoned = (
+      await ops.post('/requirements', {
+        source: 'PHONE',
+        originStationId: st.RJT,
+        destinationStationId: st.HWH,
+        customerName: 'Walk-in',
+        customerMobile: '9123456780',
+      })
+    ).body;
+    await ops.post(`/requirements/${phoned.id}/decline`, { reason: 'No space' });
+    expect(await prisma.notificationMessage.count({ where: { recipient: 'CUSTOMER' } })).toBe(1);
   });
 });

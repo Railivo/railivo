@@ -66,10 +66,13 @@ function Dock({
   section,
   pathname,
   search,
+  counts,
 }: {
   section: NavSection | undefined;
   pathname: string;
   search: string;
+  /** Things waiting, by page address, shown as a badge on its icon. */
+  counts: Record<string, number>;
 }) {
   if (!section) return null;
   const activeHref = section.items.reduce<{ href: string; score: number }>(
@@ -87,17 +90,29 @@ function Dock({
       {section.items.map((item) => {
         const Icon = item.icon;
         const active = item.href === activeHref;
+        const waiting = counts[item.href] ?? 0;
         return (
           <Link
             key={item.href}
             href={item.href}
-            title={item.hint ?? item.label}
+            title={
+              waiting
+                ? `${item.hint ?? item.label} (${waiting} waiting)`
+                : (item.hint ?? item.label)
+            }
             aria-current={active ? 'page' : undefined}
             className={`flex w-[68px] shrink-0 flex-col items-center gap-1 rounded-[20px] px-1 pt-2 pb-1.5 text-center transition-all duration-200 md:w-full ${
               active ? 'bg-white text-ink' : 'text-white/70 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Icon className="size-[18px]" strokeWidth={2} aria-hidden="true" />
+            <span className="relative">
+              <Icon className="size-[18px]" strokeWidth={2} aria-hidden="true" />
+              {waiting ? (
+                <span className="absolute -top-2 -right-3 grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] leading-none font-bold text-white tabular-nums">
+                  {waiting > 99 ? '99+' : waiting}
+                </span>
+              ) : null}
+            </span>
             <span className="line-clamp-2 text-[10.5px] leading-tight font-semibold">
               {item.label}
             </span>
@@ -177,11 +192,14 @@ export function AdminShell({
   user,
   canCreateBilty,
   theme,
+  counts = {},
   children,
 }: {
   user: { name: string; role: string; permissions: Permissions };
   canCreateBilty: boolean;
   theme: 'light' | 'dark';
+  /** Waiting work by page address, for the dock badges. */
+  counts?: Record<string, number>;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -219,10 +237,20 @@ export function AdminShell({
 
       <div className="mx-auto flex max-w-[1440px] gap-6 px-3 sm:px-5">
         <aside className="hidden pt-6 md:block">
-          <Dock section={active?.section ?? sections[0]} pathname={pathname} search={search} />
+          <Dock
+            section={active?.section ?? sections[0]}
+            pathname={pathname}
+            search={search}
+            counts={counts}
+          />
         </aside>
         <div className="md:hidden">
-          <Dock section={active?.section ?? sections[0]} pathname={pathname} search={search} />
+          <Dock
+            section={active?.section ?? sections[0]}
+            pathname={pathname}
+            search={search}
+            counts={counts}
+          />
         </div>
         <main className="min-w-0 flex-1 pt-6 pb-28 md:pb-12">
           <PageTransition>{children}</PageTransition>

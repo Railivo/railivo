@@ -46,6 +46,12 @@ export class RequirementsController {
     );
   }
 
+  /** How many are waiting for the office, for the menu badge. Before ':id' so it isn't read as one. */
+  @Get('new-count')
+  newCount(@CurrentUser() user: CurrentUserContext): Promise<{ count: number }> {
+    return this.requirements.newCount(user);
+  }
+
   @Get(':id')
   get(
     @CurrentUser() user: CurrentUserContext,
