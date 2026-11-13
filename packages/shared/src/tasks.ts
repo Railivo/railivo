@@ -30,6 +30,7 @@ export const TASK_LINK_TYPES = [
   'AGENT',
   'DISPATCH',
   'LOADING_AGENT',
+  'REQUIREMENT',
 ] as const;
 export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
 
@@ -126,6 +127,18 @@ export const TASK_TRIGGERS = {
     link: 'BILTY',
     conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
     title: 'Approve or reject the price on {ref}',
+  },
+  REQUIREMENT_WAITING: {
+    label: 'Requirement not yet assigned to a leaseholder or agent',
+    link: 'REQUIREMENT',
+    conditions: ['minAgeHours', 'branchIds', 'modes'],
+    title: 'Assign requirement {ref}',
+  },
+  REQUIREMENT_NOT_BOOKED: {
+    label: 'Requirement assigned but not yet booked',
+    link: 'REQUIREMENT',
+    conditions: ['minAgeHours', 'branchIds', 'modes'],
+    title: 'Follow up requirement {ref}',
   },
 } as const satisfies Record<
   string,
@@ -286,6 +299,24 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     priority: 'HIGH',
     enabled: true,
     assignToBuiltInRole: 'ACCOUNTS',
+  },
+  {
+    name: 'New requirements',
+    trigger: 'REQUIREMENT_WAITING',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 1,
+    priority: 'HIGH',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Requirements not booked',
+    trigger: 'REQUIREMENT_NOT_BOOKED',
+    conditions: { minAgeHours: 24, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 4,
+    priority: 'NORMAL',
+    enabled: true,
+    assignToBuiltInRole: 'OPS',
   },
   {
     name: 'Price approvals',

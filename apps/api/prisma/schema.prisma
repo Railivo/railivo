@@ -70,6 +70,7 @@ model Tenant {
   approvals       ApprovalRequest[]
   messages        NotificationMessage[]
   quotations      Quotation[]
+  requirements    Requirement[]
 }
 
 model User {
@@ -736,6 +737,7 @@ model Bilty {
   events             BiltyEvent[]
   collections        Collection[]
   messages           NotificationMessage[]
+  requirement        Requirement?
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, mode, fy, seq])
@@ -1829,4 +1831,65 @@ model ApprovalRequest {
 
   @@index([tenantId, status])
   @@index([entityType, entityId])
+}
+
+/// A request to move goods, before it is a bilty (decision 0036). The office hears of every one
+/// first, assigns it to a leaseholder or agent, and books it or declines it.
+model Requirement {
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  tenantId             String        @db.Uuid
+  fy                   String
+  seq                  Int
+  number               String
+  /// WALK_IN, PHONE, WHATSAPP, WEBSITE or PARTNER.
+  source               String
+  /// NEW, ASSIGNED, BOOKED or DECLINED.
+  status               String        @default("NEW")
+  branchId             String?       @db.Uuid
+  mode                 TransportMode
+  originStationId      String?       @db.Uuid
+  destinationStationId String?       @db.Uuid
+  originCity           String?
+  destinationCity      String?
+  customerName         String
+  customerMobile       String?
+  customerEmail        String?
+  packages             Int?
+  weightGrams          Int?
+  goods                String?
+  pickup               Boolean       @default(false)
+  pickupAddress        String?
+  wantedBy             DateTime?     @db.Date
+  notes                String?
+  /// LEASEHOLDER or AGENT.
+  assigneeType         String?
+  assigneeId           String?       @db.Uuid
+  assigneeName         String?
+  assignedAt           DateTime?
+  assignedByName       String?
+  /// Whether the assignee's link shows the customer's name, number and pickup address.
+  shareContact         Boolean       @default(false)
+  assignNote           String?
+  declineReason        String?
+  biltyId              String?       @unique @db.Uuid
+  bookedAt             DateTime?
+  createdById          String?       @db.Uuid
+  createdByName        String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bilty  Bilty? @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, number])
+  @@unique([tenantId, fy, seq])
+  @@index([tenantId, status])
+}
+
+model RequirementSequence {
+  tenantId String @db.Uuid
+  fy       String
+  lastSeq  Int    @default(0)
+
+  @@id([tenantId, fy])
 }

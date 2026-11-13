@@ -5,11 +5,12 @@ import type { LoadDto, LoadStatus } from './loads';
 import type { PublicPhotoDto } from './photos';
 import type { PrintLayoutsDto } from './print-layouts';
 import type { QuotationDto } from './quotations';
+import type { RequirementSheetDto } from './requirements';
 
 /** Private, expiring links to a bilty or a load (docs/PLAN.md 5.11). */
 
 /** LEASE_LOAD: a load's sheet for its leaseholder, without customers or freight (decision 0035). */
-export const SHARE_KINDS = ['BILTY', 'LOAD', 'QUOTATION', 'LEASE_LOAD'] as const;
+export const SHARE_KINDS = ['BILTY', 'LOAD', 'QUOTATION', 'LEASE_LOAD', 'REQUIREMENT'] as const;
 export type ShareKind = (typeof SHARE_KINDS)[number];
 
 export const SHARE_DAYS = [7, 30, 90] as const;
@@ -56,6 +57,8 @@ export interface PublicShareDto {
   photos: PublicPhotoDto[];
   /** For a leaseholder: what they need to load and carry it, and nothing about customers. */
   leaseSheet: LeaseSheetDto | null;
+  /** For the leaseholder or agent a requirement is assigned to (decision 0036). */
+  requirementSheet: RequirementSheetDto | null;
 }
 
 /**

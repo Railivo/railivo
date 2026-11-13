@@ -18,6 +18,8 @@ import { PartiesService } from '../parties/parties.service';
 import { PhotosModule } from '../photos/photos.module';
 import { QuotationsController } from '../quotations/quotations.controller';
 import { QuotationsService } from '../quotations/quotations.service';
+import { RequirementsController } from '../requirements/requirements.controller';
+import { RequirementsService } from '../requirements/requirements.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
 import { PublicShareController, ShareLinksController } from '../share/share.controller';
@@ -65,9 +67,11 @@ import { BiltiesService } from './bilties.service';
     InvoicesController,
     NotesController,
     QuotationsController,
+    RequirementsController,
   ],
   providers: [
     ApprovalsService,
+    RequirementsService,
     SettingsService,
     WorkflowService,
     PartiesService,

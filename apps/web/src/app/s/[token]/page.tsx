@@ -15,6 +15,7 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { count } from '@/lib/text';
 import { LeaseSheet } from './lease-sheet';
 import { PrintButton } from './print-button';
+import { RequirementSheet } from './requirement-sheet';
 
 export const metadata: Metadata = {
   title: 'Shared document',
@@ -76,13 +77,15 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
               {company.brandName ?? company.legalName}
             </p>
             <p className="text-xs text-slate-500">
-              {data.leaseSheet
-                ? `Load ${data.leaseSheet.number} for ${data.leaseSheet.leaseholderName}`
-                : data.quotation
-                  ? `Quotation ${data.quotation.number}`
-                  : load
-                    ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
-                    : `Bilty ${bilties[0]?.number}`}{' '}
+              {data.requirementSheet
+                ? `Requirement ${data.requirementSheet.number}`
+                : data.leaseSheet
+                  ? `Load ${data.leaseSheet.number} for ${data.leaseSheet.leaseholderName}`
+                  : data.quotation
+                    ? `Quotation ${data.quotation.number}`
+                    : load
+                      ? `Load ${load.number} · ${count(bilties.length, 'bilty', 'bilties')}`
+                      : `Bilty ${bilties[0]?.number}`}{' '}
               · link works until{' '}
               {new Date(data.expiresAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
             </p>
@@ -129,6 +132,9 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
               ))}
             </ul>
           </section>
+        ) : null}
+        {data.requirementSheet ? (
+          <RequirementSheet s={data.requirementSheet} company={company} />
         ) : null}
         {data.leaseSheet ? <LeaseSheet s={data.leaseSheet} company={company} /> : null}
         {load ? (

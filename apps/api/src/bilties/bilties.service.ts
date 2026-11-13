@@ -40,6 +40,7 @@ import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PartiesService } from '../parties/parties.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuotationsService } from '../quotations/quotations.service';
+import { RequirementsService } from '../requirements/requirements.service';
 import { SettingsService } from '../settings/settings.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
 import { ApprovalsService } from './approvals.service';
@@ -92,6 +93,7 @@ export class BiltiesService {
     private readonly quotations: QuotationsService,
     private readonly postings: PostingsService,
     private readonly approvals: ApprovalsService,
+    private readonly requirements: RequirementsService,
   ) {}
 
   async list(
@@ -275,6 +277,10 @@ export class BiltiesService {
           );
           await this.syncBooks(tx, user, bilty.id);
           await this.approvals.reviewFloor(tx, user, bilty, prepared.floor);
+          // Booked from a requirement: it is booked with this bilty, or the bilty is not made.
+          if (input.requirementId) {
+            await this.requirements.markBooked(tx, user, input.requirementId, bilty);
+          }
 
           await this.audit.record(
             {

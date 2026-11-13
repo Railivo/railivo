@@ -69,6 +69,7 @@ const HREF: Record<TaskLinkType, (id: string) => string> = {
   AGENT: (id) => `/admin/agent-balances/${id}`,
   DISPATCH: (id) => `/admin/dispatches/${id}`,
   LOADING_AGENT: (id) => `/admin/loading-agents/${id}`,
+  REQUIREMENT: (id) => `/admin/requirements/${id}`,
 };
 
 /** Rule tasks are brought up to date at most this often (always in tests). */
@@ -938,6 +939,23 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
           const b = rows.find((x) => x.id === r.entityId);
           return b ? [bilty(b, r.createdAt, b.freightPaise)] : [];
         });
+      }
+      case 'REQUIREMENT_WAITING':
+      case 'REQUIREMENT_NOT_BOOKED': {
+        // Decision 0036: new ones wait for someone to take them; assigned ones for a bilty.
+        const waiting = trigger === 'REQUIREMENT_WAITING';
+        const rows = await this.prisma.requirement.findMany({
+          where: { tenantId, status: waiting ? 'NEW' : 'ASSIGNED' },
+          take,
+        });
+        return rows.map((r) => ({
+          linkType: 'REQUIREMENT' as const,
+          linkId: r.id,
+          label: r.number,
+          branchId: r.branchId,
+          since: waiting ? r.updatedAt : (r.assignedAt ?? r.updatedAt),
+          mode: r.mode,
+        }));
       }
       case 'AGENT_REMITTANCE_OVERDUE': {
         const groups = await this.prisma.collection.groupBy({
