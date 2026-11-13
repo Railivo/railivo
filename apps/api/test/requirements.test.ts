@@ -94,6 +94,8 @@ describe('requirements', () => {
     const r = made.body;
     expect(r).toMatchObject({ status: 'NEW', route: 'RJT → HWH', assignee: null });
     expect(r.number).toMatch(/\/REQ\/\d{2}-\d{2}\/0001$/);
+    // The menu badge counts it while it waits.
+    expect((await ops.get('/requirements/new-count')).body).toEqual({ count: 1 });
     // Someone in the office is told to take it.
     expect(await openTasks()).toContain(`Assign requirement ${r.number}`);
     // Nothing to share until it is assigned.
@@ -150,6 +152,7 @@ describe('requirements', () => {
 
     // Taken back: the link stops; given again, then booked.
     expect((await ops.post(`/requirements/${r.id}/release`)).body.status).toBe('NEW');
+    expect((await ops.get('/requirements/new-count')).body).toEqual({ count: 1 });
     expect((await open(link.token)).status).toBe(404);
     await ops.post(`/requirements/${r.id}/assign`, { assigneeType: 'AGENT', assigneeId: agentId });
     const bilty = await biltyFrom(r.id);

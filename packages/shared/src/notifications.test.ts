@@ -5,6 +5,7 @@ import {
   leaseholderWorkText,
   notificationSettingsSchema,
   renderTemplate,
+  requestDeclinedText,
   resolveNotificationSettings,
   staffDigestText,
   templateProblems,
@@ -106,5 +107,23 @@ describe('leaseholder work message', () => {
       'Naad Logistics: new work for you, NL/REQ/26-27/0007, RJT → HWH. Please accept or give it back.',
     );
     expect(leaseholderWorkText('hi', v)).toContain('नया काम NL/REQ/26-27/0007');
+  });
+});
+
+describe('request declined message', () => {
+  it('apologises with the number and route, and gives the number to call', () => {
+    const v = {
+      company: 'Naad',
+      number: 'NL/REQ/26-27/0009',
+      route: 'RJT → HWH',
+      phone: '9227000000',
+    };
+    expect(requestDeclinedText('en', v)).toBe(
+      'Naad: sorry, we could not take your request NL/REQ/26-27/0009 (RJT → HWH). Please call 9227000000 for another date or route.',
+    );
+    expect(requestDeclinedText('en', { ...v, phone: null })).toBe(
+      'Naad: sorry, we could not take your request NL/REQ/26-27/0009 (RJT → HWH).',
+    );
+    expect(requestDeclinedText('hi', v)).toContain('NL/REQ/26-27/0009');
   });
 });
