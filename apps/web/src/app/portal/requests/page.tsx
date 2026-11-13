@@ -55,6 +55,13 @@ export default async function PortalRequests({
                 <Badge tone={TONE[r.status]}>{REQUIREMENT_STATUS_LABELS[r.status]}</Badge>
               </div>
               <p className="mt-2 text-sm text-slate-600">{r.message}</p>
+              <Link
+                href={`/portal/book?again=${r.id}`}
+                className="mt-1 mr-4 inline-block text-sm font-semibold text-brand-700"
+                title="Opens a new booking with this route, goods and receiver filled in"
+              >
+                Book again
+              </Link>
               {r.biltyId ? (
                 <Link
                   href={`/portal/shipments/${r.biltyId}`}

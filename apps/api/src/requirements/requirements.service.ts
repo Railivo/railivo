@@ -6,6 +6,7 @@ import {
   indianMobile,
   leaseholderWorkText,
   mobilesMatch,
+  type PortalBookAgainDto,
   type PortalBookingInput,
   type PortalRequestDto,
   type PublicBookingDto,
@@ -142,6 +143,25 @@ export class RequirementsService {
   }
 
   /** A customer's own requests, newest first, in words they understand. */
+  /** One of the customer's own requests, to book the same again (decision 0047). */
+  async bookAgain(tenantId: string, partyId: string, id: string): Promise<PortalBookAgainDto> {
+    const r = await this.prisma.requirement.findFirst({ where: { id, tenantId, partyId } });
+    if (!r) throw new NotFoundException('Request not found');
+    return {
+      originStationId: r.originStationId,
+      destinationStationId: r.destinationStationId,
+      packages: r.packages,
+      weightGrams: r.weightGrams,
+      goods: r.goods,
+      declaredValuePaise: r.declaredValuePaise == null ? null : Number(r.declaredValuePaise),
+      pickup: r.pickup,
+      pickupAddress: r.pickupAddress,
+      pickupPincode: r.pickupPincode,
+      receiverName: r.receiverName,
+      receiverMobile: r.receiverMobile,
+    };
+  }
+
   async forParty(tenantId: string, partyId: string, onlyId?: string): Promise<PortalRequestDto[]> {
     const rows = await this.prisma.requirement.findMany({
       where: { tenantId, partyId, ...(onlyId ? { id: onlyId } : {}) },
