@@ -680,6 +680,7 @@ export class RequirementsService {
       customerName: r.customerName,
       customerMobile: r.customerMobile,
       customerEmail: r.customerEmail,
+      partyId: r.partyId,
       packages: r.packages,
       weightGrams: r.weightGrams,
       goods: r.goods,

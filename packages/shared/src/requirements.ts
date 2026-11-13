@@ -152,6 +152,8 @@ export interface RequirementDto {
   customerName: string;
   customerMobile: string | null;
   customerEmail: string | null;
+  /** The customer record, when it came from their portal login (decision 0039). */
+  partyId: string | null;
   packages: number | null;
   weightGrams: number | null;
   goods: string | null;

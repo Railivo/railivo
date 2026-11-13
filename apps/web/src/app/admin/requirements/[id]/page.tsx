@@ -157,7 +157,13 @@ Details of the work given to you:`}
             {r.wantedBy ? <Row label="Wanted by">{formatDay(r.wantedBy)}</Row> : null}
             <Row label="Goods">{goods.length ? goods.join(' · ') : '—'}</Row>
             <Row label="Customer">
-              {r.customerName}
+              {r.partyId ? (
+                <Link href={`/admin/parties/${r.partyId}`} className="font-medium text-brand-700">
+                  {r.customerName}
+                </Link>
+              ) : (
+                r.customerName
+              )}
               {r.customerMobile ? ` · ${r.customerMobile}` : ''}
               {r.customerEmail ? ` · ${r.customerEmail}` : ''}
             </Row>

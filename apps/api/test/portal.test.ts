@@ -207,6 +207,7 @@ describe('customer portal', () => {
     expect(r).toMatchObject({
       id: made.body.id,
       source: 'PORTAL',
+      partyId: patel.id,
       customerName: 'Patel Traders',
       customerMobile: '9876543210',
       createdByName: 'Someone (customer)',
