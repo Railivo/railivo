@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import { customFieldsFor } from '@/lib/custom-fields';
 import { userCan } from '@/lib/session';
 import { PartyForm } from '../party-form';
+import { PortalActivity } from './portal-activity';
 import { PortalLogins } from './portal-logins';
 
 export const metadata: Metadata = { title: 'Edit party' };
@@ -33,6 +34,7 @@ export default async function EditPartyPage({ params }: { params: Promise<{ id: 
       />
       <PartyForm party={party} fields={fields} />
       <PortalLogins owner={{ kind: 'PARTY', id }} users={logins} canManage={canManage} />
+      <PortalActivity partyId={id} />
       <DocumentsSection ownerType="PARTY" ownerId={id} revalidate={`/admin/parties/${id}`} />
     </>
   );

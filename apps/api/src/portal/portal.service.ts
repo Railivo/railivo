@@ -309,6 +309,16 @@ export class PortalService {
 
   /* ---------- Saved pickup addresses (decision 0040) ---------- */
 
+  /** For the office: a customer's saved pickup places, as their portal shows them. */
+  async addressesOf(tenantId: string, partyId: string): Promise<PartyAddressDto[]> {
+    await this.owner(tenantId, { kind: 'PARTY', id: partyId });
+    const rows = await this.prisma.partyAddress.findMany({
+      where: { tenantId, partyId },
+      orderBy: { label: 'asc' },
+    });
+    return rows.map(toAddress);
+  }
+
   async addresses(user: CurrentUserContext): Promise<PartyAddressDto[]> {
     const party = await this.myParty(user);
     const rows = await this.prisma.partyAddress.findMany({

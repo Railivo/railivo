@@ -56,7 +56,10 @@ import { PortalService } from './portal.service';
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('parties:VIEW')
 export class PortalUsersController {
-  constructor(private readonly portal: PortalService) {}
+  constructor(
+    private readonly portal: PortalService,
+    private readonly requirements: RequirementsService,
+  ) {}
 
   @Get('parties/:id/portal-users')
   list(
@@ -78,6 +81,25 @@ export class PortalUsersController {
   }
 
   /** Leaseholder logins (decision 0041): seen with the masters, made with the users area. */
+  /** The customer's saved pickup places, so the office sees what they see. */
+  @Get('parties/:id/addresses')
+  partyAddresses(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PartyAddressDto[]> {
+    return this.portal.addressesOf(user.tenantId, id);
+  }
+
+  /** The customer's requests from their portal, newest first. */
+  @Get('parties/:id/requests')
+  @Can('bilties:VIEW')
+  partyRequests(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalRequestDto[]> {
+    return this.requirements.forPartyAsOffice(user, id);
+  }
+
   @Get('leaseholders/:id/logins')
   @Can('masters:VIEW')
   listLeaseholderLogins(

@@ -233,9 +233,19 @@ export class RequirementsService {
     };
   }
 
-  async forParty(tenantId: string, partyId: string, onlyId?: string): Promise<PortalRequestDto[]> {
+  /** For the office: a customer's portal requests, within the user's branches. */
+  forPartyAsOffice(user: CurrentUserContext, partyId: string): Promise<PortalRequestDto[]> {
+    return this.forParty(user.tenantId, partyId, undefined, this.visible(user));
+  }
+
+  async forParty(
+    tenantId: string,
+    partyId: string,
+    onlyId?: string,
+    scope: Prisma.RequirementWhereInput = {},
+  ): Promise<PortalRequestDto[]> {
     const rows = await this.prisma.requirement.findMany({
-      where: { tenantId, partyId, ...(onlyId ? { id: onlyId } : {}) },
+      where: { AND: [scope, { tenantId, partyId, ...(onlyId ? { id: onlyId } : {}) }] },
       include: { bilty: { select: { id: true, number: true } } },
       orderBy: { createdAt: 'desc' },
       take: 100,
