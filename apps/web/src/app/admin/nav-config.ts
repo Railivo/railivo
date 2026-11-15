@@ -413,6 +413,13 @@ export const SECTIONS: NavSection[] = [
         need: [['settings', 'VIEW']],
       },
       {
+        label: 'Commissions',
+        hint: 'What agents and staff earn on each delivered bilty: percent of freight, per kg, per package or per bilty',
+        href: '/admin/settings/commissions',
+        icon: Percent,
+        need: [['settings', 'VIEW']],
+      },
+      {
         label: 'Stickers',
         hint: 'Design what is printed on marking stickers: your text, destination, agent, package counts',
         href: '/admin/settings/stickers',

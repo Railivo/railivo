@@ -250,6 +250,14 @@ export const REPORTS: readonly ReportDefinition[] = [
     permission: ['loads', 'VIEW'],
   }),
   R({
+    key: 'commissions',
+    group: 'Agents and leaseholders',
+    title: 'Commissions earned',
+    description:
+      'What each agent and staff member earned on delivered bilties, by your commission rules.',
+    filters: ['dateRange', 'branch'],
+  }),
+  R({
     key: 'leaseholder-loads',
     group: 'Agents and leaseholders',
     title: 'Loads by leaseholder',
