@@ -26,5 +26,6 @@ docs/PLAN.md 5.7 asks for exceptions from the start: hold, undeliverable, return
 
 ## Consequences
 
+- Task rules "Bilties on hold" (over a day, approval holds excluded) and "Returns not completed" (five days) remind ops; failed delivery attempts are already covered by "Deliveries waiting".
 - Return-to-origin charges and a revised estimate for the customer after a missed train come later.
 - Customers already hear about these steps where notification events exist for the status.

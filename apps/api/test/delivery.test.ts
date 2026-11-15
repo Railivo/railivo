@@ -316,7 +316,16 @@ describe('delivery', () => {
     ex = await list('ON_HOLD');
     expect(ex.counts).toMatchObject({ DELIVERY_FAILED: 0, ON_HOLD: 1 });
     expect(ex.rows[0].note).toBe('Receiver disputes the weight');
+    // Held for over a day, it becomes a task for ops; resuming closes it.
+    const tasks = async () =>
+      ((await ops.get('/office-tasks?view=all')).body as { title: string }[]).map((t) => t.title);
+    await prisma.bilty.update({
+      where: { id: b.id },
+      data: { updatedAt: new Date(Date.now() - 2 * 24 * 3600_000) },
+    });
+    expect(await tasks()).toContain(`Resolve the hold on ${b.number}`);
     expect((await act(ops, 'RESUME')).body).toEqual({ status: 'RECEIVED_AT_DESTINATION' });
+    expect(await tasks()).not.toContain(`Resolve the hold on ${b.number}`);
     expect((await act(ops, 'RESUME')).status).toBe(400);
 
     expect((await act(ops, 'RETURN', 'Receiver refused it')).body).toEqual({
