@@ -214,6 +214,26 @@ export class RequirementsService {
     return dto as PortalRequestDto;
   }
 
+  /**
+   * Many requests from one portal file (decision 0055). Every station is checked first, so a bad
+   * row refuses the file before any request is made; then each becomes its own request.
+   */
+  async createManyFromPortal(
+    user: CurrentUserContext,
+    party: { id: string; name: string; mobile: string | null; email: string | null },
+    rows: PortalBookingInput[],
+  ): Promise<PortalRequestDto[]> {
+    const ids = new Set(rows.flatMap((r) => [r.originStationId, r.destinationStationId]));
+    const found = await this.prisma.station.count({
+      where: { tenantId: user.tenantId, isActive: true, id: { in: [...ids] } },
+    });
+    if (found !== ids.size)
+      throw new BadRequestException('A station in the file is not one we serve');
+    const made: PortalRequestDto[] = [];
+    for (const row of rows) made.push(await this.createFromPortal(user, party, row));
+    return made;
+  }
+
   /** A customer's own requests, newest first, in words they understand. */
   /** One of the customer's own requests, to book the same again (decision 0047). */
   async bookAgain(tenantId: string, partyId: string, id: string): Promise<PortalBookAgainDto> {

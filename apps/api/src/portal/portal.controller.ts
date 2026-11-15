@@ -25,6 +25,7 @@ import {
   type PortalBiltyRow,
   type PortalBookAgainDto,
   type PortalBookingInput,
+  type PortalBulkBookingInput,
   type PortalOverviewDto,
   type PortalRequestDto,
   type PortalStage,
@@ -35,6 +36,7 @@ import {
   type PublicQuoteInput,
   partyAddressInputSchema,
   portalBookingSchema,
+  portalBulkBookingSchema,
   portalUserInputSchema,
   publicQuoteSchema,
   type StationRef,
@@ -239,6 +241,17 @@ export class PortalController {
   ): Promise<PortalRequestDto> {
     const party = await this.portal.myParty(user);
     return this.requirements.createFromPortal(user, party, body);
+  }
+
+  /** Many booking requests from one file (decision 0055). */
+  @Post('requests/bulk')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  async requestMany(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(portalBulkBookingSchema)) body: PortalBulkBookingInput,
+  ): Promise<PortalRequestDto[]> {
+    const party = await this.portal.myParty(user);
+    return this.requirements.createManyFromPortal(user, party, body.rows);
   }
 
   @Get('overview')
