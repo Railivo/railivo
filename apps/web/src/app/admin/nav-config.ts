@@ -36,6 +36,7 @@ import {
   Scale,
   Send,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sticker,
@@ -118,6 +119,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Every request to move goods lands here first: assign it to a leaseholder or agent, then book it',
         href: '/admin/requirements',
         icon: Inbox,
+        need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Claims',
+        hint: 'Damage, shortage or loss reported by customers or the office: look into each and settle or reject it',
+        href: '/admin/claims',
+        icon: ShieldAlert,
         need: [['bilties', 'VIEW']],
       },
       {

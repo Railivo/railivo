@@ -1,25 +1,36 @@
 import {
+  CLAIM_KIND_LABELS,
+  claimMessage,
   formatInr,
   PAYMENT_TYPE_LABELS,
   type PortalBiltyDto,
+  type PortalClaimDto,
   SHIPMENT_STATUS_LABELS,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
 import { formatDateTime, formatDay } from '@/lib/dates';
+import { PortalClaimForm } from '../../claims/claim-form';
 
 export const metadata: Metadata = { title: 'Shipment' };
 
 export default async function PortalShipment({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const b = await adminFetch<PortalBiltyDto>(`/portal/bilties/${id}`).catch((error) => {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
-    throw error;
-  });
+  const [b, allClaims] = await Promise.all([
+    adminFetch<PortalBiltyDto>(`/portal/bilties/${id}`).catch((error) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+      throw error;
+    }),
+    adminFetch<PortalClaimDto[]>('/portal/claims').catch(() => [] as PortalClaimDto[]),
+  ]);
+  const claims = allClaims.filter((c) => c.bilty.id === b.id);
+  const openClaim = claims.some((c) => c.status === 'OPEN' || c.status === 'INVESTIGATING');
   const facts: [string, string | null][] = [
     ['From', b.consignorName],
     ['To', b.consigneeName],
@@ -83,6 +94,36 @@ export default async function PortalShipment({ params }: { params: Promise<{ id:
           </dl>
         </Card>
       </div>
+      {claims.length ? (
+        <Card className="p-5">
+          <h2 className="mb-3 font-semibold text-ink">Your claims on this shipment</h2>
+          <ul className="space-y-2 text-sm">
+            {claims.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-start justify-between gap-2">
+                <span>
+                  <Link href="/portal/claims" className="font-mono font-semibold hover:underline">
+                    {c.number}
+                  </Link>{' '}
+                  · {CLAIM_KIND_LABELS[c.kind]}
+                  <span className="block text-xs text-slate-500">{claimMessage(c)}</span>
+                </span>
+                <ClaimStatusBadge status={c.status} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      {openClaim ? null : (
+        <Card className="p-5">
+          <details>
+            <summary className="cursor-pointer font-semibold text-ink">Report a problem</summary>
+            <p className="mt-2 mb-4 text-sm text-slate-600">
+              Arrived damaged, short or not at all? Tell us and our office will look into it.
+            </p>
+            <PortalClaimForm biltyId={b.id} />
+          </details>
+        </Card>
+      )}
     </div>
   );
 }
