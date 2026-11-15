@@ -70,6 +70,7 @@ const HREF: Record<TaskLinkType, (id: string) => string> = {
   DISPATCH: (id) => `/admin/dispatches/${id}`,
   LOADING_AGENT: (id) => `/admin/loading-agents/${id}`,
   REQUIREMENT: (id) => `/admin/requirements/${id}`,
+  CLAIM: (id) => `/admin/claims/${id}`,
 };
 
 /** Rule tasks are brought up to date at most this often (always in tests). */
@@ -975,6 +976,22 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
           branchId: r.branchId,
           since: waiting ? r.updatedAt : (r.assignedAt ?? r.updatedAt),
           mode: r.mode,
+        }));
+      }
+      case 'CLAIM_OPEN': {
+        // Decision 0051: open or being looked into, until settled or rejected.
+        const rows = await this.prisma.claim.findMany({
+          where: { tenantId, status: { in: ['OPEN', 'INVESTIGATING'] } },
+          include: { bilty: { select: { branchId: true } } },
+          take,
+        });
+        return rows.map((c) => ({
+          linkType: 'CLAIM' as const,
+          linkId: c.id,
+          label: c.number,
+          branchId: c.bilty.branchId,
+          since: c.createdAt,
+          amountPaise: c.claimedPaise ?? 0,
         }));
       }
       case 'AGENT_REMITTANCE_OVERDUE': {
