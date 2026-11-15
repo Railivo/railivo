@@ -153,6 +153,23 @@ describe('claims', () => {
     );
     expect((await ops.get('/claims/open-count')).body).toEqual({ count: 0 });
 
+    // The claims register lists it with what was asked and settled.
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const report = (await ops.get(`/reports/claims?from=${today}&to=${today}`)).body;
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0]).toMatchObject({
+      number: raised.body.number,
+      bilty: mine.number,
+      customer: 'Patel Traders',
+      status: 'Settled',
+      claimed: 250_000,
+      settled: 200_000,
+    });
+    expect(report.totals).toMatchObject({ claimed: 250_000, settled: 200_000 });
+    expect(
+      (await ops.get(`/reports/claims?from=${today}&to=${today}&partyId=${other.id}`)).body.rows,
+    ).toHaveLength(0);
+
     // The customer sees the outcome but not the office's note.
     const seen = (await customer.get('/portal/claims')).body;
     expect(seen).toHaveLength(1);
