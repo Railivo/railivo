@@ -3,6 +3,7 @@ export * from './approvals';
 export * from './auth';
 export * from './bilty';
 export * from './charge-formulas';
+export * from './claims';
 export * from './custom-fields';
 export * from './delivery';
 export * from './documents';

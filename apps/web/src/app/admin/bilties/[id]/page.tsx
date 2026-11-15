@@ -32,6 +32,7 @@ import { requireAdminUser } from '@/lib/session';
 import { StatusBadge } from '../status-badge';
 import { BiltyApprovals } from './approvals-panel';
 import { CancelBiltyForm } from './cancel-form';
+import { ClaimsCard } from './claims-card';
 import { BiltyMessages } from './messages';
 import { DeliveryAndPayments } from './payments';
 import { SubSteps } from './sub-steps';
@@ -435,6 +436,11 @@ View, print or save the bilty:`}
       <BiltyMessages biltyId={bilty.id} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
+
+      <ClaimsCard
+        biltyId={bilty.id}
+        canRaise={can(user.permissions, 'bilties', 'EDIT') && bilty.status !== 'CANCELLED'}
+      />
 
       {notes.length || canNote ? (
         <Card className="p-5">

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ClaimsController, PortalClaimsController } from '../claims/claims.controller';
+import { ClaimsService } from '../claims/claims.service';
 import { AgentDeliveriesController, DeliveriesController } from '../delivery/deliveries.controller';
 import { DeliveriesService } from '../delivery/deliveries.service';
 import { RemittancesService } from '../delivery/remittances.service';
@@ -82,6 +84,8 @@ import { BiltiesService } from './bilties.service';
     PortalController,
     PortalUsersController,
     LeaseholderAreaController,
+    ClaimsController,
+    PortalClaimsController,
   ],
   providers: [
     ApprovalsService,
@@ -102,6 +106,7 @@ import { BiltiesService } from './bilties.service';
     InvoicesService,
     NotesService,
     QuotationsService,
+    ClaimsService,
   ],
 })
 export class BiltiesModule {}

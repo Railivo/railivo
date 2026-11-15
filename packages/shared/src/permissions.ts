@@ -48,7 +48,7 @@ interface AreaInfo {
 export const PERMISSION_AREA_INFO: Record<PermissionArea, AreaInfo> = {
   bilties: {
     label: 'Bilties',
-    levels: { VIEW: 'See and print', EDIT: 'Create and edit', FULL: 'Cancel' },
+    levels: { VIEW: 'See and print', EDIT: 'Create and edit', FULL: 'Cancel, settle claims' },
   },
   loads: {
     label: 'Loads',

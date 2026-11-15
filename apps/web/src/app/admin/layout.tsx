@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const role = user.roles.includes('SUPER_ADMIN') ? 'Super admin' : (user.roleName ?? 'No role');
   // What is waiting for the office, as badges in the dock. A failure only hides the badges.
   const seesBilties = can(user.permissions, 'bilties', 'VIEW');
-  const [newRequirements, pendingApprovals] = seesBilties
+  const [newRequirements, pendingApprovals, openClaims] = seesBilties
     ? await Promise.all([
         adminFetch<{ count: number }>('/requirements/new-count')
           .then((r) => r.count)
@@ -23,8 +23,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         adminFetch<unknown[]>('/approvals?status=PENDING')
           .then((r) => r.length)
           .catch(() => 0),
+        adminFetch<{ count: number }>('/claims/open-count')
+          .then((r) => r.count)
+          .catch(() => 0),
       ])
-    : [0, 0];
+    : [0, 0, 0];
 
   return (
     <ThemeRoot theme={theme}>
@@ -34,7 +37,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           user={{ name: user.name, role, permissions: user.permissions }}
           canCreateBilty={can(user.permissions, 'bilties', 'EDIT')}
           theme={theme}
-          counts={{ '/admin/requirements': newRequirements, '/admin/approvals': pendingApprovals }}
+          counts={{
+            '/admin/requirements': newRequirements,
+            '/admin/approvals': pendingApprovals,
+            '/admin/claims': openClaims,
+          }}
         >
           {children}
         </AdminShell>
