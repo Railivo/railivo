@@ -26,6 +26,8 @@ import {
   missedTrainSchema,
   receiveSchema,
   statusNoteSchema,
+  type TrainLateInput,
+  trainLateSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
@@ -138,6 +140,17 @@ export class LoadsController {
     @Body(new ZodValidationPipe(missedTrainSchema)) body: MissedTrainInput,
   ): Promise<LoadDto> {
     return this.loads.missedTrain(user, id, body);
+  }
+
+  @Post('loads/:id/late')
+  @Can('loads:EDIT')
+  @HttpCode(200)
+  late(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(trainLateSchema)) body: TrainLateInput,
+  ): Promise<LoadDto> {
+    return this.loads.markLate(user, id, body);
   }
 
   @Post('loads/:id/departed')

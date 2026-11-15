@@ -18,6 +18,7 @@ export const NOTIFICATION_EVENTS = [
   'ON_HOLD',
   'RETURNING',
   'TRAIN_CHANGED',
+  'TRAIN_LATE',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -31,6 +32,7 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEvent, string> = {
   ON_HOLD: 'Put on hold by the office',
   RETURNING: 'Sent back to origin',
   TRAIN_CHANGED: 'Missed the train, moved to another',
+  TRAIN_LATE: 'Train running late',
 };
 
 /**
@@ -94,7 +96,8 @@ export const NOTIFICATION_PLACEHOLDERS = [
   { name: 'consignor', label: 'Consignor name' },
   { name: 'consignee', label: 'Consignee name' },
   { name: 'departure', label: 'Departure date of the train (from the load)' },
-  { name: 'reason', label: 'Reason given by the office (hold, return and missed-train messages)' },
+  { name: 'arrival', label: 'Expected arrival date at the destination (from the load)' },
+  { name: 'reason', label: 'Reason given by the office (hold, return, missed and late train)' },
   { name: 'track_link', label: 'Link to track the parcel (when your website address is set)' },
 ] as const;
 export type NotificationPlaceholder = (typeof NOTIFICATION_PLACEHOLDERS)[number]['name'];
@@ -140,6 +143,10 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: Record<
     en: '{company}: Bilty {number} missed its train ({reason}). It now goes on train {train} on {departure} to {to}.',
     hi: '{company}: बिल्टी {number} की ट्रेन छूट गई ({reason})। अब यह {departure} को ट्रेन {train} से {to} जाएगी।',
   },
+  TRAIN_LATE: {
+    en: '{company}: Train {train} with bilty {number} is running late ({reason}). It is now expected at {to} on {arrival}.',
+    hi: '{company}: ट्रेन {train} में बिल्टी {number} देर से चल रही है ({reason})। अब यह {arrival} को {to} पहुँचने की उम्मीद है।',
+  },
 };
 
 /** Who hears about each step until the company changes it. */
@@ -156,6 +163,7 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<
   ON_HOLD: { consignor: true, consignee: false },
   RETURNING: { consignor: true, consignee: true },
   TRAIN_CHANGED: { consignor: true, consignee: true },
+  TRAIN_LATE: { consignor: true, consignee: true },
 };
 
 /** Steps that send the consignee a delivery code when codes are on. */

@@ -108,8 +108,8 @@ export function LoadForm({
           />
         </section>
 
-        <section className="grid gap-5 sm:grid-cols-3">
-          <h2 className="font-semibold text-slate-900 sm:col-span-3">Train</h2>
+        <section className="grid gap-5 sm:grid-cols-4">
+          <h2 className="font-semibold text-slate-900 sm:col-span-4">Train</h2>
           <TextField
             label="Train number"
             name="trainNumber"
@@ -130,6 +130,14 @@ export function LoadForm({
             type="date"
             state={state}
             defaultValue={load?.departureDate}
+          />
+          <TextField
+            label="Expected arrival"
+            name="expectedArrivalDate"
+            type="date"
+            state={state}
+            defaultValue={load?.expectedArrivalDate}
+            hint="Customers see it when tracking, until it arrives."
           />
         </section>
 

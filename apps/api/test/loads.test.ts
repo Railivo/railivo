@@ -323,6 +323,69 @@ describe('loads', () => {
     ).toBe(400);
   });
 
+  it('shows customers the expected arrival, and tells them when the train runs late', async () => {
+    await admin.put('/settings/notifications', { enabled: true, language: 'en' });
+    const b = await bilty('HWH');
+    expect(
+      (
+        await ops.post('/loads', {
+          branchId,
+          originStationId: st.RJT,
+          departureDate: '2026-10-19',
+          expectedArrivalDate: '2026-10-18',
+        })
+      ).status,
+    ).toBe(400);
+    const load = await newLoad({
+      trainNumber: '22957',
+      departureDate: '2026-10-19',
+      expectedArrivalDate: '2026-10-21',
+    });
+    await ops.post(`/loads/${load.id}/bilties`, { biltyIds: [b.id] });
+    const late = (body: Record<string, unknown>) => ops.post(`/loads/${load.id}/late`, body);
+    // Not loaded yet: that's a missed train, not a late one.
+    expect((await late({ expectedArrivalDate: '2026-10-22', reason: 'Late' })).status).toBe(400);
+
+    const track = async () =>
+      (
+        await request(app.getHttpServer())
+          .post('/public/track/naad')
+          .send({ number: b.number, mobile: '9830000001' })
+      ).body as { expectedArrival: string | null };
+    expect((await track()).expectedArrival).toBe('2026-10-21');
+
+    await ops.post(`/loads/${load.id}/loaded`, { reportedBy: 'Leaseholder' });
+    await ops.post(`/loads/${load.id}/departed`, {});
+    expect((await late({ expectedArrivalDate: '2026-10-21', reason: 'Late' })).status).toBe(400);
+    const res = await late({ expectedArrivalDate: '2026-10-23', reason: 'Line blocked by floods' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ status: 'IN_TRANSIT', expectedArrivalDate: '2026-10-23' });
+    expect((await track()).expectedArrival).toBe('2026-10-23');
+
+    const steps = (await ops.get(`/bilties/${b.id}/events`)).body as {
+      label: string | null;
+      note: string;
+    }[];
+    expect(steps.find((e) => e.label === 'Running late')?.note).toBe(
+      'Running late: Line blocked by floods. Expected at the destination on 2026-10-23 (was 2026-10-21)',
+    );
+    const msgs = (await ops.get(`/bilties/${b.id}/messages`)).body as {
+      event: string;
+      body: string;
+    }[];
+    const told = msgs.filter((m) => m.event === 'TRAIN_LATE');
+    expect(told).toHaveLength(2);
+    expect(told[0]?.body).toBe(
+      `Naad Logistics: Train 22957 with bilty ${b.number} is running late (Line blocked by floods). It is now expected at Kolkata on 23 Oct 2026.`,
+    );
+    expect(await prisma.auditLog.count({ where: { action: 'load.late' } })).toBe(1);
+
+    // Once it has arrived the estimate no longer shows, and it can't be late any more.
+    await ops.post(`/loads/${load.id}/arrived`, {});
+    expect((await track()).expectedArrival).toBeNull();
+    expect((await late({ expectedArrivalDate: '2026-10-24', reason: 'Late' })).status).toBe(400);
+  });
+
   it("keeps each company's loads apart", async () => {
     const load = await newLoad();
     expect((await other.get(`/loads/${load.id}`)).status).toBe(404);

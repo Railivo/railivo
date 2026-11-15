@@ -42,6 +42,7 @@ export default async function PortalShipment({ params }: { params: Promise<{ id:
         .join(' · '),
     ],
     ['Train', b.trainNumber],
+    ['Expected by', b.expectedArrival ? formatDay(b.expectedArrival) : null],
     ['Payment', `${PAYMENT_TYPE_LABELS[b.paymentType]} · ${formatInr(b.grandTotalPaise)}`],
     ['You owe', b.duePaise ? formatInr(b.duePaise) : null],
   ];

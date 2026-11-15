@@ -97,6 +97,8 @@ export interface PortalBiltyDto extends PortalBiltyRow {
   contents: string | null;
   grandTotalPaise: number;
   trainNumber: string | null;
+  /** Expected at the destination, while still on the way (decision 0058). */
+  expectedArrival: string | null;
   timeline: { status: ShipmentStatus; at: string }[];
 }
 
