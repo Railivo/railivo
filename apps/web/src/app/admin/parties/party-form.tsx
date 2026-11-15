@@ -5,6 +5,7 @@ import {
   CREDIT_CYCLES,
   type CustomFieldDto,
   type PartyDto,
+  paiseToRupeesInput,
 } from '@railivo/shared';
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
@@ -76,7 +77,7 @@ export function PartyForm({ party, fields = [] }: { party?: PartyDto; fields?: C
             </span>
           </label>
           {credit ? (
-            <div className="mt-4 max-w-xs">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <SelectField
                 label="Billed"
                 name="creditCycle"
@@ -84,6 +85,17 @@ export function PartyForm({ party, fields = [] }: { party?: PartyDto; fields?: C
                 defaultValue={party?.creditCycle ?? 'MONTHLY'}
                 options={CREDIT_CYCLES.map((c) => ({ value: c, label: CREDIT_CYCLE_LABELS[c] }))}
                 required
+              />
+              <TextField
+                label="Credit limit (₹)"
+                name="creditLimit"
+                errorKey="creditLimitPaise"
+                inputMode="decimal"
+                state={state}
+                defaultValue={
+                  party?.creditLimitPaise != null ? paiseToRupeesInput(party.creditLimitPaise) : ''
+                }
+                hint="Most they may owe on TBB bilties. A bilty that goes over it is booked but held until a manager approves. Leave empty for no limit."
               />
             </div>
           ) : null}

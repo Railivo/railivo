@@ -92,7 +92,7 @@ describe('approvals: freight below the floor', () => {
     const priceTask = async () =>
       (
         (await admin.get('/office-tasks?view=mine')).body as { title: string; priority: string }[]
-      ).find((t) => t.title === `Approve or reject the price on ${b.number}`);
+      ).find((t) => t.title === `Approve or reject the hold on ${b.number}`);
     expect(await priceTask()).toMatchObject({ priority: 'HIGH' });
     // A held bilty can't go on a load.
     const load = (
@@ -146,5 +146,66 @@ describe('approvals: freight below the floor', () => {
     );
     expect(history).toEqual(['APPROVED', 'REJECTED']);
     expect(await prisma.auditLog.count({ where: { action: 'approval.requested' } })).toBe(2);
+  });
+});
+
+describe('approvals: over the credit limit', () => {
+  it('holds a TBB bilty that takes the customer over their limit until a manager approves', async () => {
+    const party = (
+      await admin.post('/parties', {
+        name: 'Shah Traders',
+        isCreditCustomer: true,
+        creditCycle: 'MONTHLY',
+        creditLimitPaise: 50_000,
+      })
+    ).body;
+    expect(party.creditLimitPaise).toBe(50_000);
+    const tbb = (fixedAmountPaise: number) => ({
+      ...input(fixedAmountPaise),
+      paymentType: 'TBB',
+      billTo: 'CONSIGNOR',
+      consignor: { partyId: party.id, name: 'Shah Traders' },
+    });
+
+    const first = (await ops.post('/bilties', tbb(20_000))).body;
+    expect(first.status).toBe('LR_GENERATED');
+    // A paid bilty isn't credit: it doesn't count.
+    expect(
+      (
+        await ops.post('/bilties', {
+          ...input(40_000),
+          consignor: { partyId: party.id, name: 'Shah Traders' },
+        })
+      ).body.status,
+    ).toBe('LR_GENERATED');
+
+    const over = (await ops.post('/bilties', tbb(40_000))).body;
+    expect(over.status).toBe('ON_HOLD');
+    const pending = (await admin.get(`/approvals?status=PENDING&entityId=${over.id}`)).body;
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      kind: 'OVER_CREDIT_LIMIT',
+      details: {
+        partyName: 'Shah Traders',
+        limitPaise: 50_000,
+        owedPaise: 21_000,
+        biltyPaise: 42_000,
+      },
+      canDecide: true,
+    });
+
+    expect((await admin.post(`/approvals/${pending[0].id}/decide`, { approve: true })).status).toBe(
+      204,
+    );
+    expect((await ops.get(`/bilties/${over.id}`)).body.status).toBe('LR_GENERATED');
+    const events = (await ops.get(`/bilties/${over.id}/events`)).body as { note: string }[];
+    expect(events.at(-1)?.note).toBe('Credit approved');
+
+    // The yes covers the bilty as approved; it is asked again only if it grows.
+    expect((await ops.put(`/bilties/${over.id}`, tbb(40_000))).body.status).toBe('LR_GENERATED');
+    expect((await ops.put(`/bilties/${over.id}`, tbb(45_000))).body.status).toBe('ON_HOLD');
+    // Brought within the limit: the request is withdrawn and the bilty released.
+    expect((await ops.put(`/bilties/${over.id}`, tbb(10_000))).body.status).toBe('LR_GENERATED');
+    expect((await admin.get('/approvals?status=PENDING')).body).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalDecisionSchema, belowFloor } from './approvals';
+import { approvalDecisionSchema, belowFloor, overCreditLimit } from './approvals';
 
 describe('approvals', () => {
   it('flags a freight more than the floor below the rate master', () => {
@@ -23,5 +23,18 @@ describe('approvals', () => {
     expect(approvalDecisionSchema.safeParse({ approve: false, note: 'Too low' }).success).toBe(
       true,
     );
+  });
+});
+
+describe('overCreditLimit', () => {
+  const base = { partyName: 'Shah', limitPaise: 50_000, owedPaise: 30_000 };
+  it('flags a bilty only when it takes the customer past their limit', () => {
+    expect(overCreditLimit({ ...base, biltyPaise: 20_000 })).toBeNull();
+    expect(overCreditLimit({ ...base, biltyPaise: 20_001 })).toEqual({
+      ...base,
+      biltyPaise: 20_001,
+    });
+    expect(overCreditLimit({ ...base, limitPaise: null, biltyPaise: 1_000_000 })).toBeNull();
+    expect(overCreditLimit({ ...base, owedPaise: 90_000, biltyPaise: 0 })).toBeNull();
   });
 });

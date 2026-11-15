@@ -2,13 +2,15 @@ import { z } from 'zod';
 
 /**
  * Approvals (docs/decisions/0031-approvals.md): something waits for a manager's yes or no before
- * it goes ahead. The first kind is a bilty priced below the company's floor.
+ * it goes ahead: a bilty priced below the company's floor, or a TBB bilty that takes a customer
+ * over their credit limit (decision 0059).
  */
 
-export const APPROVAL_KINDS = ['BELOW_FLOOR'] as const;
+export const APPROVAL_KINDS = ['BELOW_FLOOR', 'OVER_CREDIT_LIMIT'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   BELOW_FLOOR: 'Freight below the floor',
+  OVER_CREDIT_LIMIT: 'Over the credit limit',
 };
 
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'] as const;
@@ -47,11 +49,19 @@ export interface BelowFloorDetails {
   floorPercent: number;
 }
 
-export interface ApprovalDto {
+/** What an over-the-limit request carries (decision 0059). */
+export interface OverCreditDetails {
+  partyName: string;
+  limitPaise: number;
+  /** What the customer already owes on their other TBB bilties. */
+  owedPaise: number;
+  /** What this bilty adds. */
+  biltyPaise: number;
+}
+
+export type ApprovalDto = {
   id: string;
-  kind: ApprovalKind;
   entity: { type: 'BILTY'; id: string; label: string; href: string };
-  details: BelowFloorDetails;
   status: ApprovalStatus;
   requestedByName: string | null;
   createdAt: string;
@@ -60,6 +70,29 @@ export interface ApprovalDto {
   decisionNote: string | null;
   /** The person looking may decide it: right access, and not the one who asked. */
   canDecide: boolean;
+} & (
+  | { kind: 'BELOW_FLOOR'; details: BelowFloorDetails }
+  | { kind: 'OVER_CREDIT_LIMIT'; details: OverCreditDetails }
+);
+
+/**
+ * Whether a TBB bilty takes a customer over their credit limit: what they owe on their other TBB
+ * bilties plus this one, above the limit. Null when it doesn't, or they have no limit.
+ */
+export function overCreditLimit(args: {
+  partyName: string;
+  limitPaise: number | null;
+  owedPaise: number;
+  biltyPaise: number;
+}): OverCreditDetails | null {
+  if (args.limitPaise === null || args.biltyPaise <= 0) return null;
+  if (args.owedPaise + args.biltyPaise <= args.limitPaise) return null;
+  return {
+    partyName: args.partyName,
+    limitPaise: args.limitPaise,
+    owedPaise: args.owedPaise,
+    biltyPaise: args.biltyPaise,
+  };
 }
 
 /**
