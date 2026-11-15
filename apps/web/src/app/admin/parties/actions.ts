@@ -3,6 +3,7 @@
 import { partyInputSchema } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { adminSend } from '@/lib/admin';
+import { readRupees } from '@/lib/amounts';
 import {
   checkbox,
   customFieldsFrom,
@@ -17,6 +18,13 @@ export async function savePartyAction(
   _prev: FormState,
   form: FormData,
 ): Promise<FormState> {
+  const limit = readRupees(text(form, 'creditLimit'));
+  if (limit.error) {
+    return {
+      error: 'Please correct the highlighted fields.',
+      fieldErrors: { creditLimitPaise: limit.error },
+    };
+  }
   const parsed = partyInputSchema.safeParse({
     customFields: customFieldsFrom(form),
     name: text(form, 'name'),
@@ -27,6 +35,7 @@ export async function savePartyAction(
     email: text(form, 'email'),
     isCreditCustomer: checkbox(form, 'isCreditCustomer'),
     creditCycle: text(form, 'creditCycle'),
+    creditLimitPaise: limit.paise,
     notes: text(form, 'notes'),
   });
   if (!parsed.success) {

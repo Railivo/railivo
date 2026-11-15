@@ -136,10 +136,10 @@ export const TASK_TRIGGERS = {
     title: 'Approve loading charges from {ref}',
   },
   APPROVAL_WAITING: {
-    label: 'Bilty price waiting for a manager’s approval',
+    label: 'Bilty waiting for a manager’s approval (price or credit limit)',
     link: 'BILTY',
     conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
-    title: 'Approve or reject the price on {ref}',
+    title: 'Approve or reject the hold on {ref}',
   },
   REQUIREMENT_WAITING: {
     label: 'Requirement not yet assigned to a leaseholder or agent',

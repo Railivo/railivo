@@ -35,7 +35,6 @@ export function ApprovalCard({ a, showBilty = true }: { a: ApprovalDto; showBilt
     decideAction.bind(null, a.id, a.entity.id),
     {},
   );
-  const d = a.details;
   return (
     <div className="rise space-y-3 rounded-3xl border border-white/80 bg-white p-5 shadow-soft">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -54,11 +53,20 @@ export function ApprovalCard({ a, showBilty = true }: { a: ApprovalDto; showBilt
           {APPROVAL_STATUS_LABELS[a.status]}
         </span>
       </div>
-      <p className="text-sm text-slate-700">
-        Freight <strong>{formatInr(d.freightPaise)}</strong> is{' '}
-        <strong>{d.discountPercent}%</strong> below the rate master’s{' '}
-        {formatInr(d.masterFreightPaise)} (floor {d.floorPercent}%).
-      </p>
+      {a.kind === 'OVER_CREDIT_LIMIT' ? (
+        <p className="text-sm text-slate-700">
+          {a.details.partyName} already owes <strong>{formatInr(a.details.owedPaise)}</strong> on
+          TBB bilties. This one adds {formatInr(a.details.biltyPaise)}, taking them to{' '}
+          <strong>{formatInr(a.details.owedPaise + a.details.biltyPaise)}</strong> against a credit
+          limit of {formatInr(a.details.limitPaise)}.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-700">
+          Freight <strong>{formatInr(a.details.freightPaise)}</strong> is{' '}
+          <strong>{a.details.discountPercent}%</strong> below the rate master’s{' '}
+          {formatInr(a.details.masterFreightPaise)} (floor {a.details.floorPercent}%).
+        </p>
+      )}
       <p className="text-xs text-slate-500">
         Asked by {a.requestedByName ?? 'someone'} · {when(a.createdAt)}
         {a.decidedAt

@@ -332,6 +332,14 @@ export const partyInputSchema = z
     ),
     isCreditCustomer: z.boolean().default(false),
     creditCycle: z.preprocess(blankToUndefined, z.enum(CREDIT_CYCLES).optional()),
+    /**
+     * Most a credit customer may owe on TBB bilties; a bilty beyond it waits for a manager's
+     * approval (decision 0059). Empty means no limit.
+     */
+    creditLimitPaise: z.preprocess(
+      (v) => (v === '' ? null : v),
+      z.number().int().min(0).max(100_000_000_00).nullable().optional(),
+    ),
     notes: optionalText(1000),
   })
   .superRefine((party, ctx) => {
@@ -634,6 +642,7 @@ export interface PartyDto {
   email: string | null;
   isCreditCustomer: boolean;
   creditCycle: CreditCycle | null;
+  creditLimitPaise: number | null;
   notes: string | null;
 }
 

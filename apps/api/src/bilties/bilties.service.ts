@@ -277,6 +277,7 @@ export class BiltiesService {
           );
           await this.syncBooks(tx, user, bilty.id);
           await this.approvals.reviewFloor(tx, user, bilty, prepared.floor);
+          await this.approvals.reviewCredit(tx, user, bilty.id);
           // Booked from a requirement: it is booked with this bilty, or the bilty is not made.
           if (input.requirementId) {
             await this.requirements.markBooked(tx, user, input.requirementId, bilty);
@@ -301,9 +302,10 @@ export class BiltiesService {
             tx,
           );
           // A bilty put on hold for approval is shown as it now is.
-          const saved = prepared.floor
-            ? await tx.bilty.findUniqueOrThrow({ where: { id: bilty.id }, include: biltyInclude })
-            : bilty;
+          const saved =
+            prepared.floor || bilty.paymentType === 'TBB'
+              ? await tx.bilty.findUniqueOrThrow({ where: { id: bilty.id }, include: biltyInclude })
+              : bilty;
           return this.toDto(saved, profile);
         },
         { timeout: 30_000 },
@@ -358,6 +360,7 @@ export class BiltiesService {
         });
         await this.syncBooks(tx, user, id);
         await this.approvals.reviewFloor(tx, user, updated, prepared.floor);
+        await this.approvals.reviewCredit(tx, user, id);
 
         await this.audit.record(
           {

@@ -519,6 +519,8 @@ model Party {
   email            String?
   isCreditCustomer Boolean      @default(false)
   creditCycle      CreditCycle?
+  /// Most a credit customer may owe on TBB bilties, in paise; empty means no limit (decision 0059).
+  creditLimitPaise Int?
   notes            String?
   /// Values of the company's custom fields (docs/PLAN.md 9d): { key: value }.
   customFields     Json         @default("{}")

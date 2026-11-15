@@ -18,6 +18,7 @@ export function toPartyDto(p: Party): PartyDto {
     isCreditCustomer: p.isCreditCustomer,
     customFields: storedValues(p.customFields),
     creditCycle: p.creditCycle,
+    creditLimitPaise: p.creditLimitPaise,
     notes: p.notes,
   };
 }
@@ -32,6 +33,7 @@ function partyData(input: PartyInput) {
     email: input.email ?? null,
     isCreditCustomer: input.isCreditCustomer,
     creditCycle: input.isCreditCustomer ? (input.creditCycle ?? null) : null,
+    creditLimitPaise: input.isCreditCustomer ? (input.creditLimitPaise ?? null) : null,
     notes: input.notes ?? null,
   };
 }
