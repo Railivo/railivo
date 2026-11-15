@@ -231,4 +231,43 @@ describe('claims', () => {
       201,
     );
   });
+
+  it('tells the customer when their claim is closed, when messages are on', async () => {
+    const messages = () =>
+      prisma.notificationMessage.findMany({
+        where: { recipient: 'CUSTOMER' },
+        orderBy: { createdAt: 'asc' },
+      });
+    // Messages off (the default): nothing is queued.
+    const first = (await ops.post('/claims', damaged((await bilty(patel)).id))).body;
+    await admin.post(`/claims/${first.id}/reject`, { reason: 'Packing was not adequate' });
+    expect(await messages()).toHaveLength(0);
+
+    expect((await admin.put('/settings/notifications', { enabled: true })).status).toBe(200);
+    const b = await bilty(patel);
+    const c = (await ops.post('/claims', damaged(b.id))).body;
+    await ops.post(`/claims/${c.id}/investigate`, { note: 'Asked the agent' });
+    expect(await messages()).toHaveLength(0);
+    // A refused close sends nothing.
+    expect(
+      (await ops.post(`/claims/${c.id}/settle`, { settledPaise: 1, note: 'x x' })).status,
+    ).toBe(403);
+    await admin.post(`/claims/${c.id}/settle`, {
+      settledPaise: 150_000,
+      note: 'Credit note on next bill',
+    });
+    const sent = await messages();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ mobile: '9876543210', event: 'CLAIM_SETTLED' });
+    expect(sent[0]?.body).toContain(c.number);
+    expect(sent[0]?.body).toContain(b.number);
+    expect(sent[0]?.body).toContain('Credit note on next bill');
+    expect(sent[0]?.body).not.toContain('Asked the agent');
+
+    // No mobile on the customer record: nothing.
+    const quiet = await bilty(other);
+    const q = (await ops.post('/claims', damaged(quiet.id))).body;
+    await admin.post(`/claims/${q.id}/reject`, { reason: 'Not reported at delivery' });
+    expect(await messages()).toHaveLength(1);
+  });
 });

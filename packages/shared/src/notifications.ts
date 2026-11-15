@@ -359,3 +359,33 @@ export function requestDeclinedText(
     ? `${v.company}: क्षमा करें, हम आपका अनुरोध ${v.number} (${v.route}) नहीं ले सके।${call}`
     : `${v.company}: sorry, we could not take your request ${v.number} (${v.route}).${call}`;
 }
+
+/**
+ * Tells the customer their claim is closed (decision 0053): the amount and how when settled, the
+ * office's reason when rejected (the customer sees that reason in their portal too).
+ */
+export function claimClosedText(
+  language: NotificationLanguage,
+  v: {
+    company: string;
+    number: string;
+    bilty: string;
+    settled: string | null;
+    note: string;
+    phone: string | null;
+  },
+): string {
+  const call = v.phone
+    ? language === 'hi'
+      ? ` प्रश्न हों तो ${v.phone} पर कॉल करें।`
+      : ` Questions? Call ${v.phone}.`
+    : '';
+  if (v.settled) {
+    return language === 'hi'
+      ? `${v.company}: बिल्टी ${v.bilty} पर आपका क्लेम ${v.number} ${v.settled} में निपटाया गया (${v.note}).${call}`
+      : `${v.company}: your claim ${v.number} on bilty ${v.bilty} is settled for ${v.settled} (${v.note}).${call}`;
+  }
+  return language === 'hi'
+    ? `${v.company}: बिल्टी ${v.bilty} पर आपका क्लेम ${v.number} स्वीकार नहीं हुआ। कारण: ${v.note}.${call}`
+    : `${v.company}: your claim ${v.number} on bilty ${v.bilty} was not accepted. Reason: ${v.note}.${call}`;
+}
