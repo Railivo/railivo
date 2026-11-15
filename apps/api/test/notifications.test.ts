@@ -145,6 +145,35 @@ describe('customer notifications', () => {
     expect(log[1].body).toContain('train 22957 to Howrah');
   });
 
+  it('tells the sender why a bilty is held, and both parties when it is sent back', async () => {
+    await admin.put('/settings/notifications', { enabled: true, language: 'en' });
+    const b = await bilty('9800000001', '9830000002');
+    const held = await ops.post(`/bilties/${b.id}/exception`, {
+      action: 'HOLD',
+      note: 'Weight is 14 kg, not 10 kg',
+    });
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    await ops.post(`/bilties/${b.id}/exception`, { action: 'RESUME' });
+    await ops.post(`/bilties/${b.id}/exception`, { action: 'RETURN', note: 'Receiver refused' });
+    const log = (await ops.get(`/bilties/${b.id}/messages`)).body as {
+      event: string;
+      recipient: string;
+      body: string;
+    }[];
+    const hold = log.filter((m) => m.event === 'ON_HOLD');
+    expect(hold).toEqual([
+      expect.objectContaining({
+        recipient: 'CONSIGNOR',
+        body: `Naad Logistics: Bilty ${b.number} is on hold: Weight is 14 kg, not 10 kg. Please call us so we can send it on.`,
+      }),
+    ]);
+    const back = log.filter((m) => m.event === 'RETURNING');
+    expect(back.map((m) => m.recipient).sort()).toEqual(['CONSIGNEE', 'CONSIGNOR']);
+    expect(back[0]?.body).toContain('sent back to Rajkot: Receiver refused.');
+    // Resuming sends nothing.
+    expect(log).toHaveLength(5);
+  });
+
   it('records messages as not sent while no provider is connected, and retries failures', async () => {
     await admin.put('/settings/notifications', { enabled: true });
     notifications.useDriver(new NoDriver());
