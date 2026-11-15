@@ -21,6 +21,7 @@ import { branchScope } from '../access/access.service';
 import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
+import { CommissionsService } from '../commissions/commissions.service';
 import type { Prisma } from '../generated/prisma/client';
 import { nextReceiptNumber, refreshInvoiceStatus } from '../invoices/billing';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -97,6 +98,7 @@ export class DeliveriesService {
     private readonly events: ShipmentEventsService,
     private readonly postings: PostingsService,
     private readonly notifications: NotificationsService,
+    private readonly commissions: CommissionsService,
   ) {}
 
   /* ---------- Lists ---------- */
@@ -280,6 +282,8 @@ export class DeliveriesService {
             deliveryOtpHash: null,
           },
         );
+        // What agents and staff earn on it, by the company's rules (decision 0061).
+        await this.commissions.earn(tx, user.tenantId, id);
         if (otpRequired && input.withoutOtp) {
           // Only ops or an admin get here (deliveryProblems), always with a note.
           await this.audit.record(

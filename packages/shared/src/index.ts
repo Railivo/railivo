@@ -5,6 +5,7 @@ export * from './bilty';
 export * from './bulk-booking';
 export * from './charge-formulas';
 export * from './claims';
+export * from './commissions';
 export * from './custom-fields';
 export * from './delivery';
 export * from './documents';

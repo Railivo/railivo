@@ -73,6 +73,8 @@ model Tenant {
   requirements    Requirement[]
   partyAddresses  PartyAddress[]
   claims          Claim[]
+  commissionRules CommissionRule[]
+  commissions     Commission[]
 }
 
 model User {
@@ -754,6 +756,7 @@ model Bilty {
   messages           NotificationMessage[]
   requirement        Requirement?
   claims             Claim[]
+  commissions        Commission[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, mode, fy, seq])
@@ -2002,4 +2005,52 @@ model ClaimSequence {
   lastSeq  Int    @default(0)
 
   @@id([tenantId, fy])
+}
+
+/// A company's rule for what an agent or staff member earns on a bilty (decision 0061).
+model CommissionRule {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  /// ORIGIN_AGENT, DESTINATION_AGENT or STAFF.
+  earner    String
+  /// One agent or staff member; empty means all of that kind.
+  earnerId  String?  @db.Uuid
+  /// Only bilties billed to this customer; empty means every customer.
+  partyId   String?  @db.Uuid
+  /// PERCENT_OF_FREIGHT, PER_KG, PER_PACKAGE or PER_BILTY.
+  basis     String
+  /// Percent in hundredths (250 = 2.5%), or paise for the other kinds.
+  value     Int
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, isActive])
+}
+
+/// What one earner got on one delivered bilty, at the rule and rate of that day (decision 0061).
+model Commission {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @db.Uuid
+  biltyId     String   @db.Uuid
+  branchId    String   @db.Uuid
+  ruleId      String   @db.Uuid
+  ruleName    String
+  earner      String
+  /// The agent's or staff member's id.
+  earnerId    String   @db.Uuid
+  earnerName  String
+  /// The rate as it was, e.g. "2.5% of freight".
+  rateText    String
+  amountPaise Int
+  earnedAt    DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  bilty  Bilty  @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+
+  @@unique([biltyId, earner, earnerId])
+  @@index([tenantId, earnedAt])
 }

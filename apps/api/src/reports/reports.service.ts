@@ -5,6 +5,8 @@ import {
   CLAIM_STATUS_LABELS,
   type ClaimKind,
   type ClaimStatus,
+  COMMISSION_EARNER_LABELS,
+  type CommissionEarner,
   can,
   displayCustomValue,
   formatInr,
@@ -167,6 +169,7 @@ export class ReportsService {
       'loading-charges': (x) => this.loadingCharges(x),
       'deliveries-pending': (x) => this.deliveriesPending(x),
       claims: (x) => this.claims(x),
+      commissions: (x) => this.commissions(x),
       'transit-time': (x) => this.transitTime(x),
       'eway-compliance': (x) => this.ewayCompliance(x),
       'agent-work': (x) => this.agentWork(x),
@@ -502,6 +505,36 @@ export class ReportsService {
         settled: x.settledPaise,
         closedAt: x.resolvedAt?.toISOString() ?? null,
         outcome: x.resolution,
+      })),
+    };
+  }
+
+  /** Commissions earned in the period (decision 0061), on bilties the user may see. */
+  private async commissions(ctx: ReportContext): Promise<Body> {
+    const rows = await this.prisma.commission.findMany({
+      where: { tenantId: ctx.tenantId, earnedAt: timeRange(ctx), bilty: branchWhere(ctx) },
+      include: { bilty: { select: { number: true } } },
+      orderBy: [{ earnerName: 'asc' }, { earnedAt: 'asc' }],
+      take: REPORT_ROW_LIMIT + 1,
+    });
+    return {
+      columns: [
+        c('earnedAt', 'Delivered', 'datetime'),
+        c('who', 'Earned by'),
+        c('as', 'As'),
+        c('bilty', 'Bilty no.'),
+        c('rule', 'Rule'),
+        c('rate', 'Rate'),
+        c('amount', 'Commission', 'money'),
+      ],
+      rows: rows.map((x) => ({
+        earnedAt: x.earnedAt.toISOString(),
+        who: x.earnerName,
+        as: COMMISSION_EARNER_LABELS[x.earner as CommissionEarner] ?? x.earner,
+        bilty: x.bilty.number,
+        rule: x.ruleName,
+        rate: x.rateText,
+        amount: x.amountPaise,
       })),
     };
   }
