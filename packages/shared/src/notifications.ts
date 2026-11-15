@@ -15,6 +15,8 @@ export const NOTIFICATION_EVENTS = [
   'READY_FOR_COLLECTION',
   'OUT_FOR_DELIVERY',
   'DELIVERED',
+  'ON_HOLD',
+  'RETURNING',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -25,7 +27,18 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEvent, string> = {
   READY_FOR_COLLECTION: 'Ready for collection',
   OUT_FOR_DELIVERY: 'Out for delivery',
   DELIVERED: 'Delivered',
+  ON_HOLD: 'Put on hold by the office',
+  RETURNING: 'Sent back to origin',
 };
+
+/**
+ * Office actions on a stuck bilty that tell the customer, with the reason given (decision 0056).
+ * Sent from the action, not the status: a hold while a price waits for approval stays internal.
+ */
+export const EXCEPTION_NOTIFICATION_EVENTS = {
+  HOLD: 'ON_HOLD',
+  RETURN: 'RETURNING',
+} as const satisfies Record<string, NotificationEvent>;
 
 /** The status a bilty moves into that sends each message (booking is sent on creation). */
 export const NOTIFICATION_EVENT_FOR_STATUS: Partial<Record<ShipmentStatus, NotificationEvent>> = {
@@ -78,6 +91,7 @@ export const NOTIFICATION_PLACEHOLDERS = [
   { name: 'train', label: 'Train number (from the load)' },
   { name: 'consignor', label: 'Consignor name' },
   { name: 'consignee', label: 'Consignee name' },
+  { name: 'reason', label: 'Reason given by the office (hold and return messages)' },
   { name: 'track_link', label: 'Link to track the parcel (when your website address is set)' },
 ] as const;
 export type NotificationPlaceholder = (typeof NOTIFICATION_PLACEHOLDERS)[number]['name'];
@@ -111,6 +125,14 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: Record<
     en: '{company}: Bilty {number} has been delivered. Thank you.',
     hi: '{company}: बिल्टी {number} डिलीवर हो गई है। धन्यवाद।',
   },
+  ON_HOLD: {
+    en: '{company}: Bilty {number} is on hold: {reason}. Please call us so we can send it on.',
+    hi: '{company}: बिल्टी {number} रोकी गई है: {reason}। कृपया हमें कॉल करें ताकि हम इसे आगे भेज सकें।',
+  },
+  RETURNING: {
+    en: '{company}: Bilty {number} is being sent back to {from}: {reason}.',
+    hi: '{company}: बिल्टी {number} वापस {from} भेजी जा रही है: {reason}।',
+  },
 };
 
 /** Who hears about each step until the company changes it. */
@@ -124,6 +146,8 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<
   READY_FOR_COLLECTION: { consignor: false, consignee: true },
   OUT_FOR_DELIVERY: { consignor: false, consignee: true },
   DELIVERED: { consignor: true, consignee: true },
+  ON_HOLD: { consignor: true, consignee: false },
+  RETURNING: { consignor: true, consignee: true },
 };
 
 /** Steps that send the consignee a delivery code when codes are on. */

@@ -9,6 +9,7 @@ import {
   can,
   EXCEPTION_ACTION_LABELS,
   EXCEPTION_KINDS,
+  EXCEPTION_NOTIFICATION_EVENTS,
   EXCEPTION_STATUS,
   type ExceptionAction,
   type ExceptionActionInput,
@@ -22,6 +23,7 @@ import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
 
@@ -34,6 +36,7 @@ export class ExceptionsService {
     private readonly prisma: PrismaService,
     private readonly events: ShipmentEventsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** What the user may do to this bilty now; Lost needs Bilties: Full. */
@@ -100,6 +103,16 @@ export class ExceptionsService {
             ? { heldFrom: null }
             : {},
       );
+      // The customer hears why it is held or coming back (decision 0056), if the company chose so.
+      if (input.action === 'HOLD' || input.action === 'RETURN') {
+        await this.notifications.queue(
+          tx,
+          user.tenantId,
+          bilty.id,
+          EXCEPTION_NOTIFICATION_EVENTS[input.action],
+          { reason: input.note },
+        );
+      }
       await this.audit.record(
         {
           tenantId: user.tenantId,

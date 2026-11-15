@@ -124,7 +124,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     tenantId: string,
     biltyId: string,
     event: NotificationEvent,
-    opts: { codeOnly?: boolean } = {},
+    opts: { codeOnly?: boolean; reason?: string | null } = {},
   ): Promise<void> {
     const profile = await this.settings.ensureDefaults(tenantId, tx);
     const s = resolveNotificationSettings(profile.notificationSettings);
@@ -160,6 +160,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       train: b.load?.trainNumber ?? b.vehicleNumber,
       consignor: b.consignorName,
       consignee: b.consigneeName,
+      reason: opts.reason,
       track_link: this.env.PUBLIC_WEB_URL
         ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/track`
         : null,
