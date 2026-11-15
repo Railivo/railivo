@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  claimClosedText,
   DEFAULT_NOTIFICATION_TEMPLATES,
   indianMobile,
   leaseholderWorkText,
@@ -125,5 +126,24 @@ describe('request declined message', () => {
       'Naad: sorry, we could not take your request NL/REQ/26-27/0009 (RJT → HWH).',
     );
     expect(requestDeclinedText('hi', v)).toContain('NL/REQ/26-27/0009');
+  });
+});
+
+describe('claim closed message', () => {
+  const v = {
+    company: 'Naad Logistics',
+    number: 'NL/CLM/26-27/0001',
+    bilty: 'NL/RJT/26-27/0007',
+    note: 'Credit note on next bill',
+    phone: '9800000000',
+  };
+  it('gives the amount when settled and the reason when rejected', () => {
+    expect(claimClosedText('en', { ...v, settled: '₹1,500.00' })).toBe(
+      'Naad Logistics: your claim NL/CLM/26-27/0001 on bilty NL/RJT/26-27/0007 is settled for ₹1,500.00 (Credit note on next bill). Questions? Call 9800000000.',
+    );
+    expect(claimClosedText('en', { ...v, settled: null, phone: null })).toBe(
+      'Naad Logistics: your claim NL/CLM/26-27/0001 on bilty NL/RJT/26-27/0007 was not accepted. Reason: Credit note on next bill.',
+    );
+    expect(claimClosedText('hi', { ...v, settled: null })).toContain('स्वीकार नहीं हुआ');
   });
 });

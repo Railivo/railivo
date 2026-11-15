@@ -106,7 +106,7 @@ export function SettleForm({ id, claimedRupees }: { id: string; claimedRupees: s
         />
         <SubmitButton
           pendingText="Settling…"
-          hint="Closes the claim as Settled with this amount; the customer sees the amount and how. Issue a credit note or payment separately in Accounts."
+          hint="Closes the claim as Settled with this amount. The customer sees the amount and how, and gets a message if messages are on. Issue a credit note or payment separately in Accounts."
         >
           Settle claim
         </SubmitButton>
@@ -132,7 +132,7 @@ export function RejectForm({ id }: { id: string }) {
         <SubmitButton
           variant="secondary"
           pendingText="Rejecting…"
-          hint="Closes the claim as Rejected. The customer sees your reason in their portal."
+          hint="Closes the claim as Rejected. The customer sees your reason in their portal, and gets a message if messages are on."
         >
           Reject claim
         </SubmitButton>

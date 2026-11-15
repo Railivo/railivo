@@ -10,14 +10,19 @@ import {
   type ClaimSettleInput,
   type ClaimStatus,
   canMoveClaim,
+  claimClosedText,
   financialYear,
+  formatInr,
+  indianMobile,
   type PortalClaimDto,
+  resolveNotificationSettings,
   toPortalClaim,
 } from '@railivo/shared';
 import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -39,6 +44,7 @@ export class ClaimsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Claims the office user may see: those on bilties of their branches. */
@@ -197,6 +203,7 @@ export class ClaimsService {
         },
       });
       if (!count) throw new BadRequestException('Someone else just changed this claim');
+      if (final) await this.tellCustomer(tx, user.tenantId, before, to, data);
       await this.audit.record(
         {
           tenantId: user.tenantId,
@@ -210,6 +217,45 @@ export class ClaimsService {
       );
     });
     return this.get(user, id);
+  }
+
+  /**
+   * The customer hears that their claim is closed (decision 0053), when messages are on and their
+   * customer record has a mobile. Queued with the close, so a refused close sends nothing.
+   */
+  private async tellCustomer(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    claim: ClaimRow,
+    to: ClaimStatus,
+    data: Prisma.ClaimUpdateInput,
+  ) {
+    if (!claim.partyId) return;
+    const party = await tx.party.findFirst({
+      where: { id: claim.partyId, tenantId },
+      select: { mobile: true },
+    });
+    const mobile = indianMobile(party?.mobile);
+    if (!mobile) return;
+    const profile = await this.settings.ensureDefaults(tenantId, tx);
+    const settings = resolveNotificationSettings(profile.notificationSettings);
+    if (!settings.enabled) return;
+    await this.notifications.queuePartner(tx, {
+      tenantId,
+      recipient: 'CUSTOMER',
+      mobile,
+      event: to === 'SETTLED' ? 'CLAIM_SETTLED' : 'CLAIM_REJECTED',
+      language: settings.language,
+      body: claimClosedText(settings.language, {
+        company: profile.brandName ?? profile.legalName,
+        number: claim.number,
+        bilty: claim.bilty.number,
+        settled: to === 'SETTLED' ? formatInr(Number(data.settledPaise ?? 0)) : null,
+        note: String(data.resolution ?? ''),
+        phone: profile.phone,
+      }),
+      dedupeKey: `claim:${claim.id}:${to}`,
+    });
   }
 
   /** Numbers and saves a new claim, retrying once if two take the same number. */
