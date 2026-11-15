@@ -762,6 +762,8 @@ model Bilty {
   @@index([loadId])
   @@index([hubDispatchId])
   @@index([invoiceId])
+  @@index([tenantId, consignorPartyId])
+  @@index([tenantId, consigneePartyId])
 }
 
 enum EventSource {
@@ -856,6 +858,7 @@ model Load {
   @@unique([tenantId, number])
   @@unique([tenantId, branchId, fy, seq])
   @@index([tenantId, status])
+  @@index([leaseId])
 }
 
 enum LoadBookingType {
@@ -1918,6 +1921,7 @@ model Requirement {
   @@unique([tenantId, number])
   @@unique([tenantId, fy, seq])
   @@index([tenantId, status])
+  @@index([tenantId, partyId])
 }
 
 model RequirementSequence {
