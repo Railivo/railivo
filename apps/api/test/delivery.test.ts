@@ -284,6 +284,65 @@ describe('delivery', () => {
     ).toBe(200);
   });
 
+  it('lists stuck bilties as exceptions, and lets the office hold, return or mark them', async () => {
+    const b = await received('HWH', {
+      deliveryType: 'DOOR',
+      deliveryAddress: 'Salt Lake, Kolkata',
+      paymentType: 'PAID',
+    });
+    await ops.post(`/bilties/${b.id}/delivery-step`, { step: 'OUT_FOR_DELIVERY' });
+    await ops.post(`/bilties/${b.id}/delivery-step`, {
+      step: 'RECEIVED_AT_DESTINATION',
+      note: 'Shop closed',
+    });
+    const list = async (kind = 'DELIVERY_FAILED') =>
+      (await ops.get(`/bilties/exceptions?kind=${kind}`)).body;
+    let ex = await list();
+    expect(ex.counts).toMatchObject({ DELIVERY_FAILED: 1, ON_HOLD: 0, LOST: 0 });
+    expect(ex.rows[0]).toMatchObject({ number: b.number, note: 'Shop closed', route: 'RJT → HWH' });
+
+    // Ops can hold and return it, but marking it lost needs Bilties: Full.
+    const actions = (await ops.get(`/bilties/${b.id}/exception-actions`)).body;
+    expect(actions).toEqual(expect.arrayContaining(['HOLD', 'RETURN', 'DAMAGED']));
+    expect(actions).not.toContain('LOST');
+    expect((await admin.get(`/bilties/${b.id}/exception-actions`)).body).toContain('LOST');
+    const act = (who: typeof ops, action: string, note?: string) =>
+      who.post(`/bilties/${b.id}/exception`, { action, note });
+
+    expect((await act(ops, 'HOLD')).status).toBe(400);
+    expect((await act(ops, 'HOLD', 'Receiver disputes the weight')).body).toEqual({
+      status: 'ON_HOLD',
+    });
+    ex = await list('ON_HOLD');
+    expect(ex.counts).toMatchObject({ DELIVERY_FAILED: 0, ON_HOLD: 1 });
+    expect(ex.rows[0].note).toBe('Receiver disputes the weight');
+    expect((await act(ops, 'RESUME')).body).toEqual({ status: 'RECEIVED_AT_DESTINATION' });
+    expect((await act(ops, 'RESUME')).status).toBe(400);
+
+    expect((await act(ops, 'RETURN', 'Receiver refused it')).body).toEqual({
+      status: 'RETURN_TO_ORIGIN',
+    });
+    expect((await list('RETURN_TO_ORIGIN')).rows).toHaveLength(1);
+    expect((await act(ops, 'LOST', 'Not found at Howrah')).status).toBe(403);
+    expect((await act(admin, 'LOST', 'Not found at Howrah')).body).toEqual({ status: 'LOST' });
+    expect((await act(admin, 'RETURNED')).status).toBe(400);
+    expect((await list('LOST')).counts.LOST).toBe(1);
+
+    const audit = await prisma.auditLog.findMany({
+      where: {
+        entityId: b.id,
+        action: { in: ['bilty.hold', 'bilty.resume', 'bilty.return', 'bilty.lost'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(audit.map((x) => x.action)).toEqual([
+      'bilty.hold',
+      'bilty.resume',
+      'bilty.return',
+      'bilty.lost',
+    ]);
+  });
+
   it('sends door deliveries out, and back to the agent after a failed attempt', async () => {
     const b = await received('HWH', {
       deliveryType: 'DOOR',
