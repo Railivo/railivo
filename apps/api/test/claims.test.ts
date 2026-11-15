@@ -67,11 +67,24 @@ async function portalLogin(partyId: string, email: string) {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   const token = res.body.accessToken as string;
   return {
+    token,
     get: (path: string) =>
       request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`),
     post: (path: string, body?: object) =>
       request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send(body),
   };
+}
+
+// A real JPEG header is enough: the API checks the bytes, not the name.
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+
+function upload(token: string, path: string, fields: Record<string, string> = {}) {
+  let req = request(app.getHttpServer())
+    .post(path)
+    .set('Authorization', `Bearer ${token}`)
+    .attach('file', JPEG, 'photo.jpg');
+  for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
+  return req;
 }
 
 const damaged = (biltyId: string, extra: Record<string, unknown> = {}) => ({
@@ -170,5 +183,42 @@ describe('claims', () => {
     // A claim the office raised for them shows in the customer's portal too.
     const customer = await portalLogin(patel.id, 'asha@patel.test');
     expect((await customer.get('/portal/claims')).body).toHaveLength(1);
+  });
+
+  it('takes photos from the customer while open, and shows them on the claim and the bilty', async () => {
+    const mine = await bilty(patel);
+    const customer = await portalLogin(patel.id, 'asha@patel.test');
+    const id = (await customer.post('/portal/claims', damaged(mine.id))).body.id as string;
+
+    // Saved as a Damage photo whatever the form said; no staff names for the customer.
+    const added = await upload(customer.token, `/portal/claims/${id}/photos`, {
+      category: 'PARCEL',
+      caption: 'Crushed corner',
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    expect(added.body).toMatchObject({ category: 'DAMAGE', caption: 'Crushed corner' });
+    expect(added.body).not.toHaveProperty('takenByName');
+    expect((await upload(ops.token, `/claims/${id}/photos`, { category: 'DAMAGE' })).status).toBe(
+      201,
+    );
+    expect((await customer.get(`/portal/claims/${id}/photos`)).body).toHaveLength(2);
+    expect((await ops.get(`/claims/${id}/photos`)).body).toHaveLength(2);
+    expect((await ops.get(`/photos?biltyId=${mine.id}&category=DAMAGE`)).body).toHaveLength(2);
+
+    // Another customer can't see or add to it.
+    const someone = await portalLogin(other.id, 'someone@else.test');
+    expect((await someone.get(`/portal/claims/${id}/photos`)).status).toBe(404);
+    expect(
+      (await upload(someone.token, `/portal/claims/${id}/photos`, { category: 'DAMAGE' })).status,
+    ).toBe(404);
+
+    // Once closed, the customer can't add more; the office still can.
+    await admin.post(`/claims/${id}/reject`, { reason: 'Packing was not adequate' });
+    expect(
+      (await upload(customer.token, `/portal/claims/${id}/photos`, { category: 'DAMAGE' })).status,
+    ).toBe(400);
+    expect((await upload(ops.token, `/claims/${id}/photos`, { category: 'DAMAGE' })).status).toBe(
+      201,
+    );
   });
 });

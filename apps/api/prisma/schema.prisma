@@ -1534,6 +1534,8 @@ model Photo {
   branchId      String        @db.Uuid
   biltyId       String?       @db.Uuid
   loadId        String?       @db.Uuid
+  /// The claim it supports (decision 0052); such photos are also on the bilty.
+  claimId       String?       @db.Uuid
   category      PhotoCategory
   caption       String?
   storageKey    String
@@ -1551,8 +1553,10 @@ model Photo {
   tenant Tenant @relation(fields: [tenantId], references: [id])
   bilty  Bilty? @relation(fields: [biltyId], references: [id])
   load   Load?  @relation(fields: [loadId], references: [id])
+  claim  Claim? @relation(fields: [claimId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, createdAt])
+  @@index([tenantId, claimId])
   @@index([tenantId, biltyId])
   @@index([tenantId, loadId])
 }
@@ -1969,9 +1973,10 @@ model Claim {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
-  bilty  Bilty  @relation(fields: [biltyId], references: [id], onDelete: Restrict)
-  party  Party? @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  bilty  Bilty   @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+  party  Party?  @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  photos Photo[]
 
   @@unique([tenantId, number])
   @@unique([tenantId, fy, seq])

@@ -20,4 +20,4 @@ docs/PLAN.md 5.7 lists damage, shortage or loss claims as an exception the produ
 ## Consequences
 
 - Settling a claim records the decision only. The credit note or payment is made separately in Accounts; posting it automatically comes later.
-- Photos on a claim come later, through `StorageService` like bilty photos.
+- Photos on a claim: added in decision 0052.

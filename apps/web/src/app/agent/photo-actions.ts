@@ -13,10 +13,10 @@ function message(error: unknown) {
 
 /** An agent adds one photo to a bilty or load at their stations (docs/PLAN.md 5.10). */
 export async function uploadAgentPhotoAction(
-  target: { kind: 'bilty' | 'load'; id: string },
+  target: { kind: 'bilty' | 'load' | 'claim'; id: string },
   form: FormData,
 ): Promise<{ error?: string; photo?: PhotoDto }> {
-  if (!UUID.test(target.id)) return { error: 'Not found' };
+  if (target.kind === 'claim' || !UUID.test(target.id)) return { error: 'Not found' };
   const file = form.get('file');
   if (!(file instanceof File) || file.size === 0) return { error: 'Choose a photo' };
   const meta = photoMetaSchema.safeParse({

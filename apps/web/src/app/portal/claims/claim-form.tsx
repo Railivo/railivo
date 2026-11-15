@@ -37,7 +37,7 @@ export function PortalClaimForm({ biltyId }: { biltyId: string }) {
       />
       <SubmitButton
         pendingText="Sending…"
-        hint="Sends your claim to our office. You can follow it under Claims."
+        hint="Sends your claim to our office. Next you can add photos, and follow it under Claims."
       >
         Send claim
       </SubmitButton>
