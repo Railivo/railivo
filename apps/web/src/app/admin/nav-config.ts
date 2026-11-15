@@ -42,6 +42,7 @@ import {
   Sticker,
   Tags,
   TrainFront,
+  TriangleAlert,
   Truck,
   Users,
   Wallet,
@@ -126,6 +127,13 @@ export const SECTIONS: NavSection[] = [
         hint: 'Damage, shortage or loss reported by customers or the office: look into each and settle or reject it',
         href: '/admin/claims',
         icon: ShieldAlert,
+        need: [['bilties', 'VIEW']],
+      },
+      {
+        label: 'Exceptions',
+        hint: 'Bilties stuck or with a problem: failed delivery attempts, on hold, returning, damaged or lost',
+        href: '/admin/exceptions',
+        icon: TriangleAlert,
         need: [['bilties', 'VIEW']],
       },
       {

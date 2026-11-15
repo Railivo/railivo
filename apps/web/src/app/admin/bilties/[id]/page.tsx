@@ -5,6 +5,7 @@ import {
   can,
   canTransition,
   DELIVERY_TYPE_LABELS,
+  type ExceptionAction,
   formatGstRate,
   formatInr,
   type NoteListItem,
@@ -33,6 +34,7 @@ import { StatusBadge } from '../status-badge';
 import { BiltyApprovals } from './approvals-panel';
 import { CancelBiltyForm } from './cancel-form';
 import { ClaimsCard } from './claims-card';
+import { ExceptionActions } from './exception-actions';
 import { BiltyMessages } from './messages';
 import { DeliveryAndPayments } from './payments';
 import { SubSteps } from './sub-steps';
@@ -436,6 +438,17 @@ View, print or save the bilty:`}
       <BiltyMessages biltyId={bilty.id} />
 
       <DeliveryAndPayments bilty={bilty} user={user} />
+
+      {can(user.permissions, 'bilties', 'EDIT') ? (
+        <ExceptionActions
+          biltyId={bilty.id}
+          actions={
+            await adminFetch<ExceptionAction[]>(`/bilties/${bilty.id}/exception-actions`).catch(
+              () => [] as ExceptionAction[],
+            )
+          }
+        />
+      ) : null}
 
       <ClaimsCard
         biltyId={bilty.id}

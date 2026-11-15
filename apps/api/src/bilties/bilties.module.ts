@@ -49,6 +49,7 @@ import { ApprovalsController } from './approvals.controller';
 import { ApprovalsService } from './approvals.service';
 import { BiltiesController } from './bilties.controller';
 import { BiltiesService } from './bilties.service';
+import { ExceptionsService } from './exceptions.service';
 
 /**
  * Settings, parties, bilties, loads, hubs, tracking, delivery and To Pay (docs/PLAN.md 5.5–5.8, 9a).
@@ -107,6 +108,7 @@ import { BiltiesService } from './bilties.service';
     NotesService,
     QuotationsService,
     ClaimsService,
+    ExceptionsService,
   ],
 })
 export class BiltiesModule {}

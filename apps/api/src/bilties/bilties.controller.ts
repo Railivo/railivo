@@ -16,6 +16,12 @@ import {
   type BiltyListItem,
   biltyCancelSchema,
   biltyInputSchema,
+  EXCEPTION_KINDS,
+  type ExceptionAction,
+  type ExceptionActionInput,
+  type ExceptionKind,
+  type ExceptionsDto,
+  exceptionActionSchema,
   type QuickLookupDto,
   type QuickLookupInput,
   quickLookupSchema,
@@ -28,6 +34,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { BiltiesService } from './bilties.service';
+import { ExceptionsService } from './exceptions.service';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,7 +42,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('bilties:VIEW')
 export class BiltiesController {
-  constructor(private readonly bilties: BiltiesService) {}
+  constructor(
+    private readonly bilties: BiltiesService,
+    private readonly exceptions: ExceptionsService,
+  ) {}
 
   @Get()
   list(
@@ -72,6 +82,38 @@ export class BiltiesController {
     @Body(new ZodValidationPipe(quickLookupSchema)) body: QuickLookupInput,
   ): Promise<QuickLookupDto> {
     return this.bilties.quickLookup(user, body.q);
+  }
+
+  /** Stuck bilties by kind, with counts for every kind (decision 0054). Before ':id'. */
+  @Get('exceptions')
+  listExceptions(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('kind') kind?: string,
+  ): Promise<ExceptionsDto> {
+    return this.exceptions.list(
+      user,
+      EXCEPTION_KINDS.includes(kind as ExceptionKind) ? (kind as ExceptionKind) : 'DELIVERY_FAILED',
+    );
+  }
+
+  @Get(':id/exception-actions')
+  exceptionActions(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ExceptionAction[]> {
+    return this.exceptions.actionsFor(user, id);
+  }
+
+  /** Hold, resume, return, or mark damaged or lost (decision 0054). */
+  @Post(':id/exception')
+  @HttpCode(200)
+  @Can('bilties:EDIT')
+  act(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(exceptionActionSchema)) body: ExceptionActionInput,
+  ): Promise<{ status: string }> {
+    return this.exceptions.act(user, id, body);
   }
 
   @Get(':id')

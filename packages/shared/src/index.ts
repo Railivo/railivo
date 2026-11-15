@@ -7,6 +7,7 @@ export * from './claims';
 export * from './custom-fields';
 export * from './delivery';
 export * from './documents';
+export * from './exceptions';
 export * from './form-layouts';
 export * from './formula';
 export * from './freight';
