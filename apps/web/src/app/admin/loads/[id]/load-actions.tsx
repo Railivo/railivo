@@ -17,6 +17,7 @@ import {
   ewayUpdatedAction,
   loadStepAction,
   markLoadedAction,
+  missedTrainAction,
   receiveAction,
   removeBiltyAction,
 } from '../actions';
@@ -52,6 +53,63 @@ export function MarkLoadedForm({
             hint="Tells Railivo the parcels are in the train. Every bilty on the load becomes 'Handed to rail'. Bilties can't be added or taken off after this."
           >
             Mark loaded
+          </SubmitButton>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** The load missed its train: the new train, date and why (decision 0057). */
+export function MissedTrainForm({ loadId }: { loadId: string }) {
+  return (
+    <ActionForm action={missedTrainAction.bind(null, loadId)}>
+      {(state) => (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-sm font-medium text-slate-700">
+              New train number <span className="text-red-600">*</span>
+              <input
+                name="trainNumber"
+                required
+                maxLength={6}
+                placeholder="e.g. 12905"
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Train name
+              <input name="trainName" maxLength={120} className={inputClass} />
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Departure date <span className="text-red-600">*</span>
+              <input name="departureDate" type="date" required className={inputClass} />
+            </label>
+          </div>
+          {state.fieldErrors?.trainNumber || state.fieldErrors?.departureDate ? (
+            <p className="text-sm text-red-600">
+              {state.fieldErrors.trainNumber ?? state.fieldErrors.departureDate}
+            </p>
+          ) : null}
+          <label className="block text-sm font-medium text-slate-700">
+            Why was it missed? <span className="text-red-600">*</span>
+            <input
+              name="reason"
+              required
+              maxLength={300}
+              placeholder="e.g. Parcel van was full"
+              className={inputClass}
+            />
+          </label>
+          {state.fieldErrors?.reason ? (
+            <p className="text-sm text-red-600">{state.fieldErrors.reason}</p>
+          ) : null}
+          <SubmitButton
+            variant="secondary"
+            pendingText="Saving…"
+            hint="Moves the whole load to the new train and date. Each bilty keeps its status; its history records the missed train and the reason, and the sender and receiver are told the new train when messages are on. Change the lease, if needed, with Edit."
+          >
+            Move to this train
           </SubmitButton>
         </>
       )}

@@ -17,6 +17,7 @@ export const NOTIFICATION_EVENTS = [
   'DELIVERED',
   'ON_HOLD',
   'RETURNING',
+  'TRAIN_CHANGED',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -29,6 +30,7 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEvent, string> = {
   DELIVERED: 'Delivered',
   ON_HOLD: 'Put on hold by the office',
   RETURNING: 'Sent back to origin',
+  TRAIN_CHANGED: 'Missed the train, moved to another',
 };
 
 /**
@@ -91,7 +93,8 @@ export const NOTIFICATION_PLACEHOLDERS = [
   { name: 'train', label: 'Train number (from the load)' },
   { name: 'consignor', label: 'Consignor name' },
   { name: 'consignee', label: 'Consignee name' },
-  { name: 'reason', label: 'Reason given by the office (hold and return messages)' },
+  { name: 'departure', label: 'Departure date of the train (from the load)' },
+  { name: 'reason', label: 'Reason given by the office (hold, return and missed-train messages)' },
   { name: 'track_link', label: 'Link to track the parcel (when your website address is set)' },
 ] as const;
 export type NotificationPlaceholder = (typeof NOTIFICATION_PLACEHOLDERS)[number]['name'];
@@ -133,6 +136,10 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: Record<
     en: '{company}: Bilty {number} is being sent back to {from}: {reason}.',
     hi: '{company}: बिल्टी {number} वापस {from} भेजी जा रही है: {reason}।',
   },
+  TRAIN_CHANGED: {
+    en: '{company}: Bilty {number} missed its train ({reason}). It now goes on train {train} on {departure} to {to}.',
+    hi: '{company}: बिल्टी {number} की ट्रेन छूट गई ({reason})। अब यह {departure} को ट्रेन {train} से {to} जाएगी।',
+  },
 };
 
 /** Who hears about each step until the company changes it. */
@@ -148,6 +155,7 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<
   DELIVERED: { consignor: true, consignee: true },
   ON_HOLD: { consignor: true, consignee: false },
   RETURNING: { consignor: true, consignee: true },
+  TRAIN_CHANGED: { consignor: true, consignee: true },
 };
 
 /** Steps that send the consignee a delivery code when codes are on. */

@@ -80,6 +80,18 @@ export const markLoadedSchema = z.object({
   confirmed: confirmedSchema,
 });
 
+/**
+ * A load that missed its train moves to another one (decision 0057). Only before it is in transit;
+ * the bilties keep their status, their history records the change and the customers are told.
+ */
+export const missedTrainSchema = z.object({
+  trainNumber: trainNumberSchema,
+  trainName: optionalText(120),
+  departureDate: z.iso.date('Choose the new departure date'),
+  reason: z.string().trim().min(3, 'Say why the train was missed').max(300),
+});
+export type MissedTrainInput = z.infer<typeof missedTrainSchema>;
+
 export const statusNoteSchema = z.object({
   note: optionalText(500),
   /** Workflow checklist ticks (docs/PLAN.md 9d). */

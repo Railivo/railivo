@@ -6,6 +6,7 @@ import {
   loadBiltiesSchema,
   loadInputSchema,
   markLoadedSchema,
+  missedTrainSchema,
   receiveSchema,
   statusNoteSchema,
 } from '@railivo/shared';
@@ -124,6 +125,27 @@ export async function markLoadedAction(
   });
   if (!parsed.success) return invalid(parsed.error);
   return onLoad(id, '/loaded', parsed.data, 'Marked loaded. Next: enter the train number.');
+}
+
+/** The load missed its train and goes on another (decision 0057). */
+export async function missedTrainAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = missedTrainSchema.safeParse({
+    trainNumber: text(form, 'trainNumber'),
+    trainName: text(form, 'trainName'),
+    departureDate: text(form, 'departureDate'),
+    reason: text(form, 'reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error);
+  return onLoad(
+    id,
+    '/missed-train',
+    parsed.data,
+    `Moved to train ${parsed.data.trainNumber}. Customers are told when messages are on.`,
+  );
 }
 
 export async function loadStepAction(

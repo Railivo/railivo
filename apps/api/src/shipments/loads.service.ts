@@ -11,6 +11,7 @@ import {
   type LoadInput,
   type LoadListItem,
   type LoadStatus,
+  type MissedTrainInput,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { PostingsService } from '../accounts/postings.service';
@@ -20,6 +21,7 @@ import { CustomFieldsService, storedValues } from '../custom-fields/custom-field
 import { Prisma } from '../generated/prisma/client';
 import { HubsService } from '../hubs/hubs.service';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { type Actor, ShipmentEventsService } from './shipment-events.service';
@@ -55,6 +57,7 @@ export class LoadsService {
     private readonly customFields: CustomFieldsService,
     private readonly hubs: HubsService,
     private readonly postings: PostingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /* ---------- Reading ---------- */
@@ -513,6 +516,70 @@ export class LoadsService {
         { tenantId: user.tenantId, userId: user.userId },
         'LOAD_LEASE',
         updated.id,
+      );
+      return this.toDto(updated, tx);
+    });
+  }
+
+  /**
+   * The load missed its train and goes on another (decision 0057), before it is in transit. The
+   * bilties keep their status; each one's history says why, and the customers are told the new
+   * train and date when messages are on. The lease is not changed here: edit the load for that.
+   */
+  async missedTrain(user: CurrentUserContext, id: string, input: MissedTrainInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
+      if (load.status !== 'OPEN' && load.status !== 'LOADED') {
+        throw new BadRequestException(
+          `${load.number} has already left. Only a load not yet in transit can move to another train.`,
+        );
+      }
+      const bilties = await tx.bilty.findMany({
+        where: { loadId: id, status: { not: 'CANCELLED' } },
+        select: { id: true, status: true },
+      });
+      if (bilties.length === 0) throw new BadRequestException('There are no bilties on this load');
+      const oldDate = isoDate(load.departureDate);
+      if (load.trainNumber === input.trainNumber && oldDate === input.departureDate) {
+        throw new BadRequestException('That is the same train and date. Choose the new train.');
+      }
+      const updated = await tx.load.update({
+        where: { id },
+        data: {
+          trainNumber: input.trainNumber,
+          trainName: input.trainName ?? null,
+          departureDate: new Date(input.departureDate),
+        },
+        include: loadInclude,
+      });
+      await tx.bilty.updateMany({
+        where: { loadId: id },
+        data: { vehicleNumber: input.trainNumber },
+      });
+      const missed = load.trainNumber ? `train ${load.trainNumber}` : 'the train';
+      const text = `Missed ${missed}${oldDate ? ` of ${oldDate}` : ''}: ${input.reason}. Now on train ${input.trainNumber} of ${input.departureDate}`;
+      const actor = await this.events.actorFor(user, 'OFFICE', tx);
+      for (const b of bilties) {
+        await this.events.recordStep(tx, actor, b, 'Missed train', text);
+        await this.notifications.queue(tx, user.tenantId, b.id, 'TRAIN_CHANGED', {
+          reason: input.reason,
+        });
+      }
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'load.train_missed',
+          entityType: 'Load',
+          entityId: id,
+          data: toJson({
+            number: load.number,
+            reason: input.reason,
+            before: { trainNumber: load.trainNumber, departureDate: oldDate },
+            after: { trainNumber: input.trainNumber, departureDate: input.departureDate },
+          }),
+        },
+        tx,
       );
       return this.toDto(updated, tx);
     });

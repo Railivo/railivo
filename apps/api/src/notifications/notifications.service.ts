@@ -147,7 +147,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         consigneeName: true,
         consigneeMobile: true,
         vehicleNumber: true,
-        load: { select: { trainNumber: true } },
+        load: { select: { trainNumber: true, departureDate: true } },
       },
     });
     const language: NotificationLanguage = s.language;
@@ -161,6 +161,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       consignor: b.consignorName,
       consignee: b.consigneeName,
       reason: opts.reason,
+      departure: b.load?.departureDate?.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
       track_link: this.env.PUBLIC_WEB_URL
         ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/track`
         : null,

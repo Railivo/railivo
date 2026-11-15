@@ -270,6 +270,59 @@ describe('loads', () => {
     ]);
   });
 
+  it('moves a load that missed its train to another, telling the customers', async () => {
+    await admin.put('/settings/notifications', { enabled: true, language: 'en' });
+    const b = await bilty('HWH');
+    const load = await newLoad({ trainNumber: '22957', departureDate: '2026-10-19' });
+    await ops.post(`/loads/${load.id}/bilties`, { biltyIds: [b.id] });
+    const move = (body: Record<string, unknown>) =>
+      ops.post(`/loads/${load.id}/missed-train`, body);
+
+    expect(
+      (await move({ trainNumber: '22957', departureDate: '2026-10-19', reason: 'Late' })).status,
+    ).toBe(400);
+    expect((await move({ trainNumber: '12905', departureDate: '2026-10-21' })).status).toBe(400);
+    const res = await move({
+      trainNumber: '12905',
+      trainName: 'Shalimar Exp',
+      departureDate: '2026-10-21',
+      reason: 'Parcel van was full',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'OPEN',
+      trainNumber: '12905',
+      departureDate: '2026-10-21',
+    });
+
+    const detail = (await ops.get(`/bilties/${b.id}`)).body;
+    expect(detail).toMatchObject({ status: 'MANIFESTED', vehicleNumber: '12905' });
+    const steps = (await ops.get(`/bilties/${b.id}/events`)).body as {
+      label: string | null;
+      note: string;
+    }[];
+    expect(steps.find((e) => e.label === 'Missed train')?.note).toBe(
+      'Missed train 22957 of 2026-10-19: Parcel van was full. Now on train 12905 of 2026-10-21',
+    );
+    const msgs = (await ops.get(`/bilties/${b.id}/messages`)).body as {
+      event: string;
+      body: string;
+    }[];
+    const moved = msgs.filter((m) => m.event === 'TRAIN_CHANGED');
+    expect(moved).toHaveLength(2);
+    expect(moved[0]?.body).toBe(
+      `Naad Logistics: Bilty ${b.number} missed its train (Parcel van was full). It now goes on train 12905 on 21 Oct 2026 to Kolkata.`,
+    );
+    expect(await prisma.auditLog.count({ where: { action: 'load.train_missed' } })).toBe(1);
+
+    // Once in transit it can't move.
+    await ops.post(`/loads/${load.id}/loaded`, { reportedBy: 'Leaseholder' });
+    await ops.post(`/loads/${load.id}/departed`, {});
+    expect(
+      (await move({ trainNumber: '12345', departureDate: '2026-10-22', reason: 'Late' })).status,
+    ).toBe(400);
+  });
+
   it("keeps each company's loads apart", async () => {
     const load = await newLoad();
     expect((await other.get(`/loads/${load.id}`)).status).toBe(404);
