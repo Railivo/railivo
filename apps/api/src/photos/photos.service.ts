@@ -45,6 +45,8 @@ const EXT: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+/** How many photos a customer can add to one claim. */
+const CLAIM_PHOTO_LIMIT = 10;
 const istDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 export interface PhotoFilters {
@@ -100,9 +102,60 @@ export class PhotosService {
     return this.save(user, { branchId: load.branchId, loadId: load.id }, file, meta);
   }
 
+  /**
+   * A photo for a claim (decision 0052): saved on the claim's bilty as a Damage photo. The
+   * customer adds theirs while the claim is open (`partyId` set); the office at any time.
+   */
+  async addToClaim(
+    user: CurrentUserContext,
+    claimId: string,
+    file: UploadedImage | undefined,
+    meta: PhotoMeta,
+    partyId?: string,
+  ): Promise<PublicPhotoDto> {
+    const claim = await this.prisma.claim.findFirst({
+      where: {
+        id: claimId,
+        tenantId: user.tenantId,
+        ...(partyId ? { partyId } : { bilty: branchScope(user.branchIds) }),
+      },
+      select: { id: true, status: true, bilty: { select: { id: true, branchId: true } } },
+    });
+    if (!claim) throw new NotFoundException('Claim not found');
+    if (partyId) {
+      if (claim.status === 'SETTLED' || claim.status === 'REJECTED') {
+        throw new BadRequestException('This claim is closed');
+      }
+      const count = await this.prisma.photo.count({
+        where: { tenantId: user.tenantId, claimId: claim.id, removedAt: null },
+      });
+      if (count >= CLAIM_PHOTO_LIMIT) {
+        throw new BadRequestException(`A claim can have up to ${CLAIM_PHOTO_LIMIT} photos`);
+      }
+    }
+    const photo = await this.save(
+      user,
+      { branchId: claim.bilty.branchId, biltyId: claim.bilty.id, claimId: claim.id },
+      file,
+      { ...meta, category: 'DAMAGE' },
+    );
+    return {
+      id: photo.id,
+      url: photo.url,
+      category: photo.category,
+      caption: photo.caption,
+      createdAt: photo.createdAt,
+    };
+  }
+
+  /** A claim's photos, for the office and the customer alike: no names of who took them. */
+  async forClaim(tenantId: string, claimId: string): Promise<PublicPhotoDto[]> {
+    return this.forShare(tenantId, { claimId });
+  }
+
   private async save(
     user: CurrentUserContext,
-    target: { branchId: string; biltyId?: string; loadId?: string },
+    target: { branchId: string; biltyId?: string; loadId?: string; claimId?: string },
     file: UploadedImage | undefined,
     meta: PhotoMeta,
   ): Promise<PhotoDto> {
@@ -125,6 +178,7 @@ export class PhotosService {
         branchId: target.branchId,
         biltyId: target.biltyId ?? null,
         loadId: target.loadId ?? null,
+        claimId: target.claimId ?? null,
         category: meta.category,
         caption: meta.caption ?? null,
         storageKey: key,
@@ -324,7 +378,7 @@ export class PhotosService {
   /** Photos for a shared link: a load's own photos, or a bilty's. */
   async forShare(
     tenantId: string,
-    where: { biltyId?: string; loadId?: string },
+    where: { biltyId?: string; loadId?: string; claimId?: string },
   ): Promise<PublicPhotoDto[]> {
     const rows = await this.prisma.photo.findMany({
       where: { tenantId, removedAt: null, ...where },

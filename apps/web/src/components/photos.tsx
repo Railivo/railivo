@@ -17,7 +17,7 @@ import { removePhotoAction, uploadPhotoAction } from '@/app/admin/photo-actions'
 import { Hint } from './hint';
 import { buttonClass } from './ui';
 
-type Target = { kind: 'bilty' | 'load'; id: string };
+type Target = { kind: 'bilty' | 'load' | 'claim'; id: string };
 /** Sends one photo: the office or the agent upload action. */
 export type PhotoUpload = (target: Target, form: FormData) => Promise<{ error?: string }>;
 
@@ -52,10 +52,13 @@ export function PhotoUploader({
   target,
   defaultCategory = 'PARCEL',
   upload = uploadPhotoAction,
+  lockCategory = false,
 }: {
   target: Target;
   defaultCategory?: PhotoCategory;
   upload?: PhotoUpload;
+  /** Hide "Shows": every photo is `defaultCategory`, e.g. Damage on a claim. */
+  lockCategory?: boolean;
 }) {
   const router = useRouter();
   const camera = useRef<HTMLInputElement>(null);
@@ -98,8 +101,10 @@ export function PhotoUploader({
   const busy = progress != null;
   return (
     <div className="space-y-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3">
-      <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-        <label className="block text-sm font-medium text-slate-700">
+      <div className={`grid gap-3 ${lockCategory ? '' : 'sm:grid-cols-[12rem_1fr]'}`}>
+        <label
+          className={`block text-sm font-medium text-slate-700 ${lockCategory ? 'hidden' : ''}`}
+        >
           Shows
           <select
             value={category}

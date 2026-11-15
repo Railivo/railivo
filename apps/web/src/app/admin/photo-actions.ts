@@ -14,7 +14,7 @@ function message(error: unknown) {
 
 /** Adds one photo to a bilty or a load. The browser sends them one after another. */
 export async function uploadPhotoAction(
-  target: { kind: 'bilty' | 'load'; id: string },
+  target: { kind: 'bilty' | 'load' | 'claim'; id: string },
   form: FormData,
 ): Promise<{ error?: string; photo?: PhotoDto }> {
   if (!UUID.test(target.id)) return { error: 'Not found' };
@@ -33,8 +33,11 @@ export async function uploadPhotoAction(
   if (meta.data.caption) body.set('caption', meta.data.caption);
   if (meta.data.width) body.set('width', String(meta.data.width));
   if (meta.data.height) body.set('height', String(meta.data.height));
-  const path =
-    target.kind === 'bilty' ? `/bilties/${target.id}/photos` : `/loads/${target.id}/photos`;
+  const path = {
+    bilty: `/bilties/${target.id}/photos`,
+    load: `/loads/${target.id}/photos`,
+    claim: `/claims/${target.id}/photos`,
+  }[target.kind];
   try {
     return { photo: await adminUpload<PhotoDto>(path, body) };
   } catch (error) {

@@ -3,12 +3,15 @@ import {
   type ClaimDto,
   can,
   formatInr,
+  type PublicPhotoDto,
   paiseToRupeesInput,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ClaimPhotos } from '@/components/claim-photos';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
+import { PhotoUploader } from '@/components/photos';
 import { Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
@@ -33,6 +36,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   });
+  const photos = await adminFetch<PublicPhotoDto[]>(`/claims/${id}/photos`).catch(
+    () => [] as PublicPhotoDto[],
+  );
   const closed = c.status === 'SETTLED' || c.status === 'REJECTED';
   const canEdit = can(user.permissions, 'bilties', 'EDIT');
   const canClose = can(user.permissions, 'bilties', 'FULL');
@@ -84,6 +90,22 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
             {c.status === 'REJECTED' ? <Row label="Rejected">{c.resolution}</Row> : null}
             {c.resolvedAt ? <Row label="Closed">{formatDateTime(c.resolvedAt)}</Row> : null}
           </dl>
+          <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Photos ({photos.length})
+            </p>
+            {canEdit ? (
+              <PhotoUploader
+                target={{ kind: 'claim', id: c.id }}
+                defaultCategory="DAMAGE"
+                lockCategory
+              />
+            ) : null}
+            <ClaimPhotos photos={photos} />
+            <p className="text-xs text-slate-500">
+              Also kept with the bilty’s photos as Damage. The customer sees these on their claim.
+            </p>
+          </div>
         </Card>
         {closed ? null : (
           <div className="space-y-4">
