@@ -210,6 +210,14 @@ export const REPORTS: readonly ReportDefinition[] = [
     permission: ['deliveries', 'VIEW'],
   }),
   R({
+    key: 'claims',
+    group: 'Operations',
+    title: 'Claims register',
+    description:
+      'Damage, shortage and loss claims raised in the period: asked, settled and status.',
+    filters: ['dateRange', 'branch', 'party'],
+  }),
+  R({
     key: 'transit-time',
     group: 'Operations',
     title: 'Transit time by route',

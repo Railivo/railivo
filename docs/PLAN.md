@@ -417,7 +417,7 @@ Each tenant controls who can do what, from **Settings → Users** and **Settings
 | Bookings | Bilty register; bookings by day / month / branch / mode; by route and station; by party (consignor, consignee, billing party); cancelled bilties; charges breakdown (hamali, packing, etc.) |
 | Money | Day book (all receipts by mode); To Pay outstanding; collections by agent; agent balance and remittance statement; TBB outstanding with ageing (0–30, 31–60, 61–90, 90+ days); party ledger |
 | GST | GST sales register (GSTR-1-ready: B2B, B2C, HSN/SAC summary); tax summary by rate and state (CGST/SGST, IGST, UTGST) |
-| Operations | Load register; in-transit bilties; arrived not received; deliveries pending with ageing; transit time by route; e-way bill compliance |
+| Operations | Load register; in-transit bilties; arrived not received; deliveries pending with ageing; transit time by route; e-way bill compliance; claims register (decision 0051) |
 | Agents and leaseholders | Agent work log (every status update; the basis for paying agents); agent performance (time to load, receive, deliver); loads and MR amounts by leaseholder |
 | Hubs | Sent to hubs (on the way, at the hub, not loaded, with waiting time); hub loading register (loads from each hub, trains, booking type); loading charges by agent, type and period; loading agent statement and payments |
 | Margin | Freight earned against MR cost and loading charges, per load and per route |

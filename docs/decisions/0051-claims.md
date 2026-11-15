@@ -19,6 +19,7 @@ docs/PLAN.md 5.7 lists damage, shortage or loss claims as an exception the produ
 
 ## Consequences
 
+- The Claims register (Reports → Operations) lists claims raised in a period with what was asked and settled.
 - Claims left open more than three days become a task for an admin ("Open claims", editable under Task rules).
 - Settling a claim records the decision only. The credit note or payment is made separately in Accounts; posting it automatically comes later.
 - Photos on a claim: added in decision 0052.

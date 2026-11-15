@@ -1,6 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AT_DESTINATION_STATUSES,
+  CLAIM_KIND_LABELS,
+  CLAIM_STATUS_LABELS,
+  type ClaimKind,
+  type ClaimStatus,
   can,
   displayCustomValue,
   formatInr,
@@ -162,6 +166,7 @@ export class ReportsService {
       'sent-to-hubs': (x) => this.sentToHubs(x),
       'loading-charges': (x) => this.loadingCharges(x),
       'deliveries-pending': (x) => this.deliveriesPending(x),
+      claims: (x) => this.claims(x),
       'transit-time': (x) => this.transitTime(x),
       'eway-compliance': (x) => this.ewayCompliance(x),
       'agent-work': (x) => this.agentWork(x),
@@ -453,6 +458,50 @@ export class ReportsService {
         reason: b.cancelReason,
         consignor: b.consignorName,
         total: b.grandTotalPaise,
+      })),
+    };
+  }
+
+  /** Claims raised in the period (decision 0051), on bilties the user may see. */
+  private async claims(ctx: ReportContext): Promise<Body> {
+    const claims = await this.prisma.claim.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        createdAt: timeRange(ctx),
+        bilty: branchWhere(ctx),
+        ...(ctx.partyId ? { partyId: ctx.partyId } : {}),
+      },
+      include: {
+        bilty: { select: { number: true } },
+        party: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: REPORT_ROW_LIMIT + 1,
+    });
+    return {
+      columns: [
+        c('number', 'Claim no.'),
+        c('raisedAt', 'Raised', 'datetime'),
+        c('bilty', 'Bilty no.'),
+        c('customer', 'Customer'),
+        c('kind', 'What happened'),
+        c('status', 'Status'),
+        c('claimed', 'Asked', 'money'),
+        c('settled', 'Settled', 'money'),
+        c('closedAt', 'Closed', 'datetime'),
+        c('outcome', 'How settled / why rejected'),
+      ],
+      rows: claims.map((x) => ({
+        number: x.number,
+        raisedAt: x.createdAt.toISOString(),
+        bilty: x.bilty.number,
+        customer: x.party?.name ?? null,
+        kind: CLAIM_KIND_LABELS[x.kind as ClaimKind] ?? x.kind,
+        status: CLAIM_STATUS_LABELS[x.status as ClaimStatus] ?? x.status,
+        claimed: x.claimedPaise,
+        settled: x.settledPaise,
+        closedAt: x.resolvedAt?.toISOString() ?? null,
+        outcome: x.resolution,
       })),
     };
   }
