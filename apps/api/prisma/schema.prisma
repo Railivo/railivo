@@ -1978,6 +1978,9 @@ model Claim {
   createdByName     String?
   resolvedAt        DateTime?
   resolvedByName    String?
+  /// The credit note issued when it was settled (decision 0060).
+  creditNoteId      String?   @db.Uuid
+  creditNoteNumber  String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

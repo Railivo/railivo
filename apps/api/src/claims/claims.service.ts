@@ -14,6 +14,7 @@ import {
   financialYear,
   formatInr,
   indianMobile,
+  noteTaxableForTotal,
   type PortalClaimDto,
   resolveNotificationSettings,
   toPortalClaim,
@@ -22,6 +23,7 @@ import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Prisma } from '../generated/prisma/client';
+import { NotesService } from '../invoices/notes.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
@@ -45,6 +47,7 @@ export class ClaimsService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
+    private readonly notes: NotesService,
   ) {}
 
   /** Claims the office user may see: those on bilties of their branches. */
@@ -162,14 +165,65 @@ export class ClaimsService {
     return this.move(user, id, 'INVESTIGATING', { investigationNote: input.note ?? null }, {});
   }
 
+  /**
+   * Settles the claim and, unless told not to, issues a credit note on the bilty for the amount,
+   * GST included (decision 0060). Both happen together or neither does.
+   */
   async settle(user: CurrentUserContext, id: string, input: ClaimSettleInput): Promise<ClaimDto> {
+    const withNote = input.creditNote && input.settledPaise > 0;
     return this.move(
       user,
       id,
       'SETTLED',
       { settledPaise: input.settledPaise, resolution: input.note },
-      { settledPaise: input.settledPaise },
+      { settledPaise: input.settledPaise, creditNote: withNote },
+      withNote ? (tx, claim) => this.creditFor(tx, user, claim, input) : undefined,
     );
+  }
+
+  /** The credit note for a settled claim: its total, with GST, is the settled amount. */
+  private async creditFor(
+    tx: Prisma.TransactionClient,
+    user: CurrentUserContext,
+    claim: ClaimRow,
+    input: ClaimSettleInput,
+  ) {
+    const bilty = await tx.bilty.findFirstOrThrow({
+      where: { id: claim.bilty.id, tenantId: user.tenantId },
+      select: {
+        number: true,
+        gstRateBps: true,
+        branchStateCode: true,
+        placeOfSupply: true,
+        grandTotalPaise: true,
+        notesPaise: true,
+      },
+    });
+    const most = bilty.grandTotalPaise + bilty.notesPaise;
+    if (input.settledPaise > most) {
+      throw new BadRequestException(
+        `A credit note on ${bilty.number} can be at most ${formatInr(most)}, what was charged on it. Settle up to that with a credit note, or untick "Issue a credit note" and pay the amount separately.`,
+      );
+    }
+    const taxablePaise = noteTaxableForTotal({
+      totalPaise: input.settledPaise,
+      gstRateBps: bilty.gstRateBps,
+      supplierStateCode: bilty.branchStateCode,
+      placeOfSupply: bilty.placeOfSupply,
+    });
+    if (taxablePaise < 1)
+      throw new BadRequestException('The amount is too small for a credit note');
+    const note = await this.notes.createIn(tx, user, {
+      biltyId: claim.bilty.id,
+      kind: 'CREDIT',
+      noteDate: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      taxablePaise,
+      reason: `Claim ${claim.number}: ${input.note}`.slice(0, 300),
+    });
+    await tx.claim.update({
+      where: { id: claim.id },
+      data: { creditNoteId: note.id, creditNoteNumber: note.number },
+    });
   }
 
   async reject(user: CurrentUserContext, id: string, input: ClaimRejectInput): Promise<ClaimDto> {
@@ -182,6 +236,8 @@ export class ClaimsService {
     to: ClaimStatus,
     data: Prisma.ClaimUpdateInput,
     auditData: Record<string, unknown>,
+    /** More to do in the same transaction once the claim has moved. */
+    then?: (tx: Prisma.TransactionClient, claim: ClaimRow) => Promise<void>,
   ): Promise<ClaimDto> {
     await this.prisma.$transaction(async (tx) => {
       const before = await this.find(tx, user, id);
@@ -203,6 +259,7 @@ export class ClaimsService {
         },
       });
       if (!count) throw new BadRequestException('Someone else just changed this claim');
+      if (then) await then(tx, before);
       if (final) await this.tellCustomer(tx, user.tenantId, before, to, data);
       await this.audit.record(
         {
@@ -359,5 +416,9 @@ function toDto(r: ClaimRow): ClaimDto {
     raisedByName: r.createdByName,
     createdAt: r.createdAt.toISOString(),
     resolvedAt: r.resolvedAt?.toISOString() ?? null,
+    creditNote:
+      r.creditNoteId && r.creditNoteNumber
+        ? { id: r.creditNoteId, number: r.creditNoteNumber }
+        : null,
   };
 }

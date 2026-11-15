@@ -66,6 +66,26 @@ export function calculateNoteTax(input: {
   };
 }
 
+/**
+ * The amount before GST for a note whose total, with GST, should be `totalPaise` (decision 0060).
+ * Rounding can make an exact match impossible by a paisa; then the closest total below is used.
+ */
+export function noteTaxableForTotal(input: {
+  totalPaise: number;
+  gstRateBps: number;
+  supplierStateCode: string;
+  placeOfSupply: string;
+}): number {
+  const guess = Math.round((input.totalPaise * 10_000) / (10_000 + input.gstRateBps));
+  let best = 0;
+  for (let t = Math.max(1, guess - 3); t <= guess + 3; t++) {
+    const total = calculateNoteTax({ ...input, taxablePaise: t }).totalPaise;
+    if (total === input.totalPaise) return t;
+    if (total < input.totalPaise) best = t;
+  }
+  return best;
+}
+
 /** What a note does to the amount owed on its bilty: down for credit, up for debit. */
 export function noteEffectPaise(kind: NoteKind, totalPaise: number) {
   return kind === 'CREDIT' ? -totalPaise : totalPaise;

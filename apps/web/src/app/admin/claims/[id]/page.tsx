@@ -87,6 +87,16 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
                 {formatInr(c.settledPaise ?? 0)} · {c.resolution}
               </Row>
             ) : null}
+            {c.creditNote ? (
+              <Row label="Credit note">
+                <Link
+                  href={`/admin/notes/${c.creditNote.id}`}
+                  className="font-mono text-brand-700 hover:underline"
+                >
+                  {c.creditNote.number}
+                </Link>
+              </Row>
+            ) : null}
             {c.status === 'REJECTED' ? <Row label="Rejected">{c.resolution}</Row> : null}
             {c.resolvedAt ? <Row label="Closed">{formatDateTime(c.resolvedAt)}</Row> : null}
           </dl>

@@ -102,11 +102,26 @@ export function SettleForm({ id, claimedRupees }: { id: string; claimedRupees: s
           name="note"
           rows={2}
           state={state}
-          placeholder="e.g. Credit note against the next bill, or paid by UPI"
+          placeholder="e.g. Two cartons damaged in transit"
         />
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            name="creditNote"
+            defaultChecked
+            className="mt-0.5 h-4 w-4 rounded border-slate-300"
+          />
+          <span>
+            Issue a credit note for this amount
+            <span className="block text-xs text-slate-500">
+              The amount includes GST. It comes off what the customer owes on this bilty. Untick if
+              it is paid another way, such as by an insurer.
+            </span>
+          </span>
+        </label>
         <SubmitButton
           pendingText="Settling…"
-          hint="Closes the claim as Settled with this amount. The customer sees the amount and how, and gets a message if messages are on. Issue a credit note or payment separately in Accounts."
+          hint="Closes the claim as Settled with this amount. The customer sees the amount and how, and gets a message if messages are on. When ticked, a credit note for the amount (GST included) is issued on the bilty in the same step and posted to the accounts."
         >
           Settle claim
         </SubmitButton>

@@ -80,94 +80,9 @@ export class NotesService {
   async create(user: CurrentUserContext, input: NoteInput): Promise<BiltyNoteDto> {
     for (let attempt = 1; ; attempt++) {
       try {
-        const id = await this.prisma.$transaction(async (tx) => {
-          const bilty = await tx.bilty.findFirst({
-            where: { id: input.biltyId, tenantId: user.tenantId, ...branchScope(user.branchIds) },
-          });
-          if (!bilty) throw new NotFoundException('Bilty not found');
-          assertBranchAllowed(user, bilty.branchId);
-          if (bilty.status === 'CANCELLED') {
-            throw new BadRequestException('This bilty is cancelled');
-          }
-          if (input.noteDate < isoDate(bilty.biltyDate)) {
-            throw new BadRequestException('A note cannot be dated before its bilty');
-          }
-          const tax = calculateNoteTax({
-            taxablePaise: input.taxablePaise,
-            gstRateBps: bilty.gstRateBps,
-            supplierStateCode: bilty.branchStateCode,
-            placeOfSupply: bilty.placeOfSupply,
-          });
-          const effect = noteEffectPaise(input.kind, tax.totalPaise);
-          // Credit notes can't take the bilty below nothing: at most its total plus debit notes.
-          if (bilty.grandTotalPaise + bilty.notesPaise + effect < 0) {
-            throw new BadRequestException(
-              `A credit note can be at most ${formatInr(bilty.grandTotalPaise + bilty.notesPaise)} with GST on this bilty`,
-            );
-          }
-
-          const profile = await this.settings.ensureDefaults(user.tenantId, tx);
-          const branch = await tx.branch.findUniqueOrThrow({
-            where: { id: bilty.branchId },
-            select: { code: true },
-          });
-          const fy = financialYear(input.noteDate);
-          const seq = await tx.biltyNoteSequence.upsert({
-            where: {
-              tenantId_branchId_fy_kind: {
-                tenantId: user.tenantId,
-                branchId: bilty.branchId,
-                fy,
-                kind: input.kind,
-              },
-            },
-            create: {
-              tenantId: user.tenantId,
-              branchId: bilty.branchId,
-              fy,
-              kind: input.kind,
-              lastSeq: 1,
-            },
-            update: { lastSeq: { increment: 1 } },
-          });
-          const number = `${profile.tenantCode}/${branch.code}/${NOTE_KIND_CODES[input.kind]}/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
-          const me = await tx.user.findUnique({
-            where: { id: user.userId },
-            select: { name: true },
-          });
-          const note = await tx.biltyNote.create({
-            data: {
-              tenantId: user.tenantId,
-              branchId: bilty.branchId,
-              biltyId: bilty.id,
-              invoiceId: bilty.invoiceId,
-              kind: input.kind,
-              fy,
-              seq: seq.lastSeq,
-              number,
-              noteDate: new Date(input.noteDate),
-              reason: input.reason,
-              ...tax,
-              createdById: user.userId,
-              createdByName: me?.name ?? null,
-            },
-          });
-          await this.apply(tx, bilty.id, bilty.invoiceId, effect);
-          await this.postings.sync(
-            tx,
-            { tenantId: user.tenantId, userId: user.userId },
-            'NOTE',
-            note.id,
-          );
-          await this.record(tx, user, 'note.created', note.id, {
-            number,
-            kind: input.kind,
-            bilty: bilty.number,
-            totalPaise: tax.totalPaise,
-            reason: input.reason,
-          });
-          return note.id;
-        });
+        const id = await this.prisma.$transaction(
+          async (tx) => (await this.createIn(tx, user, input)).id,
+        );
         return this.get(user, id);
       } catch (error) {
         const race =
@@ -177,6 +92,98 @@ export class NotesService {
         if (!race || attempt >= 2) throw error;
       }
     }
+  }
+
+  /**
+   * Issues the note inside the caller's transaction, e.g. with a claim being settled (decision
+   * 0060), so both happen or neither does.
+   */
+  async createIn(
+    tx: Db,
+    user: CurrentUserContext,
+    input: NoteInput,
+  ): Promise<{ id: string; number: string; totalPaise: number }> {
+    const bilty = await tx.bilty.findFirst({
+      where: { id: input.biltyId, tenantId: user.tenantId, ...branchScope(user.branchIds) },
+    });
+    if (!bilty) throw new NotFoundException('Bilty not found');
+    assertBranchAllowed(user, bilty.branchId);
+    if (bilty.status === 'CANCELLED') {
+      throw new BadRequestException('This bilty is cancelled');
+    }
+    if (input.noteDate < isoDate(bilty.biltyDate)) {
+      throw new BadRequestException('A note cannot be dated before its bilty');
+    }
+    const tax = calculateNoteTax({
+      taxablePaise: input.taxablePaise,
+      gstRateBps: bilty.gstRateBps,
+      supplierStateCode: bilty.branchStateCode,
+      placeOfSupply: bilty.placeOfSupply,
+    });
+    const effect = noteEffectPaise(input.kind, tax.totalPaise);
+    // Credit notes can't take the bilty below nothing: at most its total plus debit notes.
+    if (bilty.grandTotalPaise + bilty.notesPaise + effect < 0) {
+      throw new BadRequestException(
+        `A credit note can be at most ${formatInr(bilty.grandTotalPaise + bilty.notesPaise)} with GST on this bilty`,
+      );
+    }
+
+    const profile = await this.settings.ensureDefaults(user.tenantId, tx);
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: bilty.branchId },
+      select: { code: true },
+    });
+    const fy = financialYear(input.noteDate);
+    const seq = await tx.biltyNoteSequence.upsert({
+      where: {
+        tenantId_branchId_fy_kind: {
+          tenantId: user.tenantId,
+          branchId: bilty.branchId,
+          fy,
+          kind: input.kind,
+        },
+      },
+      create: {
+        tenantId: user.tenantId,
+        branchId: bilty.branchId,
+        fy,
+        kind: input.kind,
+        lastSeq: 1,
+      },
+      update: { lastSeq: { increment: 1 } },
+    });
+    const number = `${profile.tenantCode}/${branch.code}/${NOTE_KIND_CODES[input.kind]}/${fy}/${String(seq.lastSeq).padStart(4, '0')}`;
+    const me = await tx.user.findUnique({
+      where: { id: user.userId },
+      select: { name: true },
+    });
+    const note = await tx.biltyNote.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId: bilty.branchId,
+        biltyId: bilty.id,
+        invoiceId: bilty.invoiceId,
+        kind: input.kind,
+        fy,
+        seq: seq.lastSeq,
+        number,
+        noteDate: new Date(input.noteDate),
+        reason: input.reason,
+        ...tax,
+        createdById: user.userId,
+        createdByName: me?.name ?? null,
+      },
+    });
+    await this.apply(tx, bilty.id, bilty.invoiceId, effect);
+    await this.postings.sync(tx, { tenantId: user.tenantId, userId: user.userId }, 'NOTE', note.id);
+    await this.record(tx, user, 'note.created', note.id, {
+      number,
+      kind: input.kind,
+      bilty: bilty.number,
+      totalPaise: tax.totalPaise,
+      reason: input.reason,
+    });
+    return { id: note.id, number, totalPaise: tax.totalPaise };
   }
 
   /** Cancels a note and undoes what it did to the bilty's balance. The note stays on record. */
