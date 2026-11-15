@@ -31,6 +31,7 @@ export const TASK_LINK_TYPES = [
   'DISPATCH',
   'LOADING_AGENT',
   'REQUIREMENT',
+  'CLAIM',
 ] as const;
 export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
 
@@ -145,6 +146,12 @@ export const TASK_TRIGGERS = {
     link: 'REQUIREMENT',
     conditions: ['minAgeHours', 'branchIds', 'modes'],
     title: 'Follow up requirement {ref}',
+  },
+  CLAIM_OPEN: {
+    label: 'Claim not yet settled or rejected',
+    link: 'CLAIM',
+    conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
+    title: 'Settle or reject claim {ref}',
   },
 } as const satisfies Record<
   string,
@@ -332,6 +339,16 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     priority: 'NORMAL',
     enabled: true,
     assignToBuiltInRole: 'OPS',
+  },
+  {
+    name: 'Open claims',
+    trigger: 'CLAIM_OPEN',
+    conditions: { minAgeHours: 72, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'HIGH',
+    enabled: true,
+    // Settling or rejecting needs Bilties: Full (decision 0051).
+    assignToBuiltInRole: 'ADMIN',
   },
   {
     name: 'Price approvals',

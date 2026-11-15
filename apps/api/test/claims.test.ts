@@ -176,10 +176,20 @@ describe('claims', () => {
       claimedPaise: null,
       kind: 'SHORTAGE',
     });
+    // Left open for three days, it becomes a task for whoever can settle it.
+    const tasks = async () =>
+      ((await admin.get('/office-tasks?view=all')).body as { title: string }[]).map((t) => t.title);
+    expect(await tasks()).not.toContain(`Settle or reject claim ${made.body.number}`);
+    await prisma.claim.update({
+      where: { id: made.body.id },
+      data: { createdAt: new Date(Date.now() - 4 * 24 * 3600_000) },
+    });
+    expect(await tasks()).toContain(`Settle or reject claim ${made.body.number}`);
     const rejected = await admin.post(`/claims/${made.body.id}/reject`, {
       reason: 'All packages were delivered and signed for',
     });
     expect(rejected.body).toMatchObject({ status: 'REJECTED', settledPaise: null });
+    expect(await tasks()).not.toContain(`Settle or reject claim ${made.body.number}`);
     // A claim the office raised for them shows in the customer's portal too.
     const customer = await portalLogin(patel.id, 'asha@patel.test');
     expect((await customer.get('/portal/claims')).body).toHaveLength(1);
