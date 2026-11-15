@@ -41,6 +41,8 @@ export const loadInputSchema = z
     trainNumber: z.preprocess(blank, trainNumberSchema.optional()),
     trainName: optionalText(120),
     departureDate: z.preprocess(blank, z.iso.date().optional()),
+    /** When the train should reach the destination; customers see it (decision 0058). */
+    expectedArrivalDate: z.preprocess(blank, z.iso.date().optional()),
     /** Lease through a leaseholder, or booked directly with the railway (docs/PLAN.md 5.5a). */
     bookingType: z.enum(LOAD_BOOKING_TYPES).default('LEASE'),
     leaseholderId: optionalId(),
@@ -63,7 +65,11 @@ export const loadInputSchema = z
   .refine((l) => !l.destinationStationId || l.destinationStationId !== l.originStationId, {
     message: 'Destination must be different from the loading station',
     path: ['destinationStationId'],
-  });
+  })
+  .refine(
+    (l) => !l.expectedArrivalDate || !l.departureDate || l.expectedArrivalDate >= l.departureDate,
+    { message: 'Arrival can’t be before departure', path: ['expectedArrivalDate'] },
+  );
 export type LoadInput = z.infer<typeof loadInputSchema>;
 
 export const loadBiltiesSchema = z.object({
@@ -84,13 +90,42 @@ export const markLoadedSchema = z.object({
  * A load that missed its train moves to another one (decision 0057). Only before it is in transit;
  * the bilties keep their status, their history records the change and the customers are told.
  */
-export const missedTrainSchema = z.object({
-  trainNumber: trainNumberSchema,
-  trainName: optionalText(120),
-  departureDate: z.iso.date('Choose the new departure date'),
-  reason: z.string().trim().min(3, 'Say why the train was missed').max(300),
-});
+export const missedTrainSchema = z
+  .object({
+    trainNumber: trainNumberSchema,
+    trainName: optionalText(120),
+    departureDate: z.iso.date('Choose the new departure date'),
+    /** The new train's expected arrival; left empty, the old estimate is cleared. */
+    expectedArrivalDate: z.preprocess(blank, z.iso.date().optional()),
+    reason: z.string().trim().min(3, 'Say why the train was missed').max(300),
+  })
+  .refine((l) => !l.expectedArrivalDate || l.expectedArrivalDate >= l.departureDate, {
+    message: 'Arrival can’t be before departure',
+    path: ['expectedArrivalDate'],
+  });
 export type MissedTrainInput = z.infer<typeof missedTrainSchema>;
+
+/** The train is running late: the new expected arrival and why (decision 0058). */
+export const trainLateSchema = z.object({
+  expectedArrivalDate: z.iso.date('Choose the new expected arrival date'),
+  reason: z.string().trim().min(3, 'Say why it is late').max(300),
+});
+export type TrainLateInput = z.infer<typeof trainLateSchema>;
+
+/** Statuses in which a bilty is still on its way to the destination, so an arrival estimate shows. */
+export const ARRIVAL_PENDING_STATUSES: readonly ShipmentStatus[] = [
+  'MANIFESTED',
+  'HANDED_TO_RAIL',
+  'IN_TRANSIT',
+];
+
+/** The arrival estimate a customer sees: the load's, only while the bilty is still on its way. */
+export function expectedArrivalFor(
+  status: ShipmentStatus,
+  date: Date | null | undefined,
+): string | null {
+  return date && ARRIVAL_PENDING_STATUSES.includes(status) ? date.toISOString().slice(0, 10) : null;
+}
 
 export const statusNoteSchema = z.object({
   note: optionalText(500),
@@ -169,6 +204,7 @@ export interface LoadDto {
   trainNumber: string | null;
   trainName: string | null;
   departureDate: string | null;
+  expectedArrivalDate: string | null;
   bookingType: LoadBookingType;
   railwayFreightPaise: number | null;
   leaseholder: { id: string; name: string } | null;
@@ -210,6 +246,8 @@ export interface PublicTracking {
   to: string;
   status: ShipmentStatus;
   trainNumber: string | null;
+  /** Expected at the destination, while still on the way (decision 0058). */
+  expectedArrival: string | null;
   packages: number;
   biltyDate: string;
   timeline: { status: ShipmentStatus; at: string }[];

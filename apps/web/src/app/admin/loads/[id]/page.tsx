@@ -37,6 +37,7 @@ import {
   ReceiveForm,
   RemoveBiltyButton,
   StepForm,
+  TrainLateForm,
 } from './load-actions';
 
 export const metadata: Metadata = { title: 'Load' };
@@ -311,6 +312,24 @@ Load details for your lease (no customer details):`}
               </details>
             </Card>
           ) : null}
+          {canEdit &&
+          load.bilties.length &&
+          (load.status === 'LOADED' || load.status === 'IN_TRANSIT') ? (
+            <Card className="p-5">
+              <details>
+                <summary className="cursor-pointer font-semibold text-slate-900">
+                  Train running late?
+                </summary>
+                <p className="mt-2 mb-3 text-sm text-slate-600">
+                  {load.expectedArrivalDate
+                    ? `Expected at the destination on ${formatDay(load.expectedArrivalDate)}. `
+                    : ''}
+                  Set the new date and customers hear about the delay.
+                </p>
+                <TrainLateForm loadId={id} current={load.expectedArrivalDate} />
+              </details>
+            </Card>
+          ) : null}
           {canEdit && ewayPending.length && !open ? (
             <Card className="border-amber-200 p-5">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
@@ -377,6 +396,9 @@ Load details for your lease (no customer details):`}
                   </span>
                 ) : null}
               </Row>
+            ) : null}
+            {load.expectedArrivalDate ? (
+              <Row label="Expected arrival">{formatDay(load.expectedArrivalDate)}</Row>
             ) : null}
             {load.departedAt ? <Row label="Departed">{formatDateTime(load.departedAt)}</Row> : null}
             {load.arrivedAt ? <Row label="Arrived">{formatDateTime(load.arrivedAt)}</Row> : null}

@@ -65,6 +65,14 @@ export function TrackForm() {
             })}
             {r.trainNumber ? ` · Train ${r.trainNumber}` : ''}
           </p>
+          {r.expectedArrival ? (
+            <p className="mt-1 text-sm font-medium text-slate-800">
+              Expected at {r.to} by{' '}
+              {new Date(`${r.expectedArrival}T00:00:00`).toLocaleDateString('en-IN', {
+                dateStyle: 'medium',
+              })}
+            </p>
+          ) : null}
           <p className="mt-4 inline-flex rounded bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700">
             {SHIPMENT_STATUS_LABELS[r.status]}
           </p>

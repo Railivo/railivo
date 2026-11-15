@@ -45,6 +45,16 @@ const STUCK_AFTER_MS = 10 * 60_000;
  * transaction as the step that causes them, so a step that is rolled back sends nothing, and a
  * dispatcher sends them afterwards.
  */
+/** A date in messages, e.g. 21 Oct 2026. */
+function day(d: Date | null | undefined) {
+  return d?.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Notifications');
@@ -147,7 +157,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         consigneeName: true,
         consigneeMobile: true,
         vehicleNumber: true,
-        load: { select: { trainNumber: true, departureDate: true } },
+        load: { select: { trainNumber: true, departureDate: true, expectedArrivalDate: true } },
       },
     });
     const language: NotificationLanguage = s.language;
@@ -161,12 +171,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       consignor: b.consignorName,
       consignee: b.consigneeName,
       reason: opts.reason,
-      departure: b.load?.departureDate?.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }),
+      departure: day(b.load?.departureDate),
+      arrival: day(b.load?.expectedArrivalDate),
       track_link: this.env.PUBLIC_WEB_URL
         ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/track`
         : null,

@@ -9,6 +9,7 @@ import {
   missedTrainSchema,
   receiveSchema,
   statusNoteSchema,
+  trainLateSchema,
 } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -52,6 +53,7 @@ export async function saveLoadAction(
     trainNumber: text(form, 'trainNumber'),
     trainName: text(form, 'trainName'),
     departureDate: text(form, 'departureDate'),
+    expectedArrivalDate: text(form, 'expectedArrivalDate'),
     bookingType: railway ? 'RAILWAY' : 'LEASE',
     leaseholderId: railway ? '' : text(form, 'leaseholderId'),
     leaseId: railway ? '' : text(form, 'leaseId'),
@@ -137,6 +139,7 @@ export async function missedTrainAction(
     trainNumber: text(form, 'trainNumber'),
     trainName: text(form, 'trainName'),
     departureDate: text(form, 'departureDate'),
+    expectedArrivalDate: text(form, 'expectedArrivalDate'),
     reason: text(form, 'reason'),
   });
   if (!parsed.success) return invalid(parsed.error);
@@ -145,6 +148,25 @@ export async function missedTrainAction(
     '/missed-train',
     parsed.data,
     `Moved to train ${parsed.data.trainNumber}. Customers are told when messages are on.`,
+  );
+}
+
+/** The train is running late: the new expected arrival (decision 0058). */
+export async function trainLateAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = trainLateSchema.safeParse({
+    expectedArrivalDate: text(form, 'expectedArrivalDate'),
+    reason: text(form, 'reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error);
+  return onLoad(
+    id,
+    '/late',
+    parsed.data,
+    'New arrival date saved. Customers are told when messages are on.',
   );
 }
 

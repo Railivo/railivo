@@ -12,6 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   ADMIN_PANEL_ROLES,
   type BiltyEventDto,
+  expectedArrivalFor,
   mobilesMatch,
   type PublicTracking,
   trackQuerySchema,
@@ -69,6 +70,7 @@ export class TrackingController {
     const bilty = await this.prisma.bilty.findFirst({
       where: { tenantId: tenant.id, number: query.number, status: { not: 'CANCELLED' } },
       include: {
+        load: { select: { expectedArrivalDate: true } },
         // Status changes only; hub steps stay internal.
         events: {
           where: { label: null },
@@ -93,6 +95,7 @@ export class TrackingController {
       to: bilty.destinationCity,
       status: bilty.status,
       trainNumber: bilty.vehicleNumber,
+      expectedArrival: expectedArrivalFor(bilty.status, bilty.load?.expectedArrivalDate),
       packages: bilty.packages,
       biltyDate: bilty.biltyDate.toISOString().slice(0, 10),
       timeline: bilty.events.length

@@ -818,6 +818,8 @@ model Load {
   trainNumber          String?
   trainName            String?
   departureDate        DateTime?       @db.Date
+  /// When the train is expected at the destination; moved by "Running late" (decision 0058).
+  expectedArrivalDate  DateTime?       @db.Date
   /// Lease through a leaseholder, or booked directly with the railway.
   bookingType          LoadBookingType @default(LEASE)
   /// Railway freight paid, for railway bookings.

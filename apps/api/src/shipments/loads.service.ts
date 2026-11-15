@@ -12,6 +12,7 @@ import {
   type LoadListItem,
   type LoadStatus,
   type MissedTrainInput,
+  type TrainLateInput,
 } from '@railivo/shared';
 import { assertBranchAllowed, branchScope } from '../access/access.service';
 import { PostingsService } from '../accounts/postings.service';
@@ -549,6 +550,9 @@ export class LoadsService {
           trainNumber: input.trainNumber,
           trainName: input.trainName ?? null,
           departureDate: new Date(input.departureDate),
+          expectedArrivalDate: input.expectedArrivalDate
+            ? new Date(input.expectedArrivalDate)
+            : null,
         },
         include: loadInclude,
       });
@@ -577,6 +581,65 @@ export class LoadsService {
             reason: input.reason,
             before: { trainNumber: load.trainNumber, departureDate: oldDate },
             after: { trainNumber: input.trainNumber, departureDate: input.departureDate },
+          }),
+        },
+        tx,
+      );
+      return this.toDto(updated, tx);
+    });
+  }
+
+  /**
+   * The train is running late (decision 0058): the load gets a new expected arrival, each bilty's
+   * history says why, and the customers are told the new date when messages are on.
+   */
+  async markLate(user: CurrentUserContext, id: string, input: TrainLateInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const load = await this.findLoad(tx, user.tenantId, id, user.branchIds);
+      if (load.status !== 'LOADED' && load.status !== 'IN_TRANSIT') {
+        throw new BadRequestException(
+          load.status === 'OPEN'
+            ? `${load.number} isn't loaded yet. If it missed its train, use "Missed the train?".`
+            : `${load.number} has already arrived`,
+        );
+      }
+      const before = isoDate(load.expectedArrivalDate);
+      if (before === input.expectedArrivalDate) {
+        throw new BadRequestException('That is already the expected arrival date');
+      }
+      const departed = isoDate(load.departureDate);
+      if (departed && input.expectedArrivalDate < departed) {
+        throw new BadRequestException('Arrival can’t be before the departure date');
+      }
+      const updated = await tx.load.update({
+        where: { id },
+        data: { expectedArrivalDate: new Date(input.expectedArrivalDate) },
+        include: loadInclude,
+      });
+      const bilties = await tx.bilty.findMany({
+        where: { loadId: id, status: { in: ['HANDED_TO_RAIL', 'IN_TRANSIT'] } },
+        select: { id: true, status: true },
+      });
+      const text = `Running late: ${input.reason}. Expected at the destination on ${input.expectedArrivalDate}${before ? ` (was ${before})` : ''}`;
+      const actor = await this.events.actorFor(user, 'OFFICE', tx);
+      for (const b of bilties) {
+        await this.events.recordStep(tx, actor, b, 'Running late', text);
+        await this.notifications.queue(tx, user.tenantId, b.id, 'TRAIN_LATE', {
+          reason: input.reason,
+        });
+      }
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'load.late',
+          entityType: 'Load',
+          entityId: id,
+          data: toJson({
+            number: load.number,
+            reason: input.reason,
+            before,
+            after: input.expectedArrivalDate,
           }),
         },
         tx,
@@ -879,6 +942,7 @@ export class LoadsService {
       trainNumber: input.trainNumber ?? null,
       trainName: input.trainName ?? null,
       departureDate: input.departureDate ? new Date(input.departureDate) : null,
+      expectedArrivalDate: input.expectedArrivalDate ? new Date(input.expectedArrivalDate) : null,
       bookingType: input.bookingType ?? 'LEASE',
       railwayFreightPaise: input.railwayFreightPaise ?? null,
       leaseholderId: input.leaseholderId ?? null,
@@ -896,6 +960,7 @@ export class LoadsService {
     return {
       trainNumber: l.trainNumber,
       departureDate: isoDate(l.departureDate),
+      expectedArrivalDate: isoDate(l.expectedArrivalDate),
       leaseholderId: l.leaseholderId,
       originAgentId: l.originAgentId,
       destinationAgentId: l.destinationAgentId,
@@ -998,6 +1063,7 @@ export class LoadsService {
       trainNumber: l.trainNumber,
       trainName: l.trainName,
       departureDate: isoDate(l.departureDate),
+      expectedArrivalDate: isoDate(l.expectedArrivalDate),
       bookingType: l.bookingType,
       railwayFreightPaise: l.railwayFreightPaise,
       leaseholder,

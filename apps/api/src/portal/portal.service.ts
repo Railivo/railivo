@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  expectedArrivalFor,
   MAX_PARTY_ADDRESSES,
   type PartyAddressDto,
   type PartyAddressInput,
@@ -284,6 +285,7 @@ export class PortalService {
         contents: true,
         grandTotalPaise: true,
         vehicleNumber: true,
+        load: { select: { expectedArrivalDate: true } },
         // Status changes only; internal hub steps stay inside.
         events: {
           where: { label: null },
@@ -300,6 +302,7 @@ export class PortalService {
       contents: b.contents,
       grandTotalPaise: b.grandTotalPaise,
       trainNumber: b.vehicleNumber,
+      expectedArrival: expectedArrivalFor(b.status as ShipmentStatus, b.load?.expectedArrivalDate),
       timeline: b.events.map((e) => ({
         status: e.toStatus as ShipmentStatus,
         at: e.createdAt.toISOString(),

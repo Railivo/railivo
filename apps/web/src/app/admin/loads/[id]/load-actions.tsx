@@ -20,6 +20,7 @@ import {
   missedTrainAction,
   receiveAction,
   removeBiltyAction,
+  trainLateAction,
 } from '../actions';
 
 export function MarkLoadedForm({
@@ -66,7 +67,7 @@ export function MissedTrainForm({ loadId }: { loadId: string }) {
     <ActionForm action={missedTrainAction.bind(null, loadId)}>
       {(state) => (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-700">
               New train number <span className="text-red-600">*</span>
               <input
@@ -85,11 +86,18 @@ export function MissedTrainForm({ loadId }: { loadId: string }) {
               Departure date <span className="text-red-600">*</span>
               <input name="departureDate" type="date" required className={inputClass} />
             </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Expected arrival
+              <input name="expectedArrivalDate" type="date" className={inputClass} />
+            </label>
           </div>
           {state.fieldErrors?.trainNumber || state.fieldErrors?.departureDate ? (
             <p className="text-sm text-red-600">
               {state.fieldErrors.trainNumber ?? state.fieldErrors.departureDate}
             </p>
+          ) : null}
+          {state.fieldErrors?.expectedArrivalDate ? (
+            <p className="text-sm text-red-600">{state.fieldErrors.expectedArrivalDate}</p>
           ) : null}
           <label className="block text-sm font-medium text-slate-700">
             Why was it missed? <span className="text-red-600">*</span>
@@ -110,6 +118,51 @@ export function MissedTrainForm({ loadId }: { loadId: string }) {
             hint="Moves the whole load to the new train and date. Each bilty keeps its status; its history records the missed train and the reason, and the sender and receiver are told the new train when messages are on. Change the lease, if needed, with Edit."
           >
             Move to this train
+          </SubmitButton>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** The train is running late: the new expected arrival and why (decision 0058). */
+export function TrainLateForm({ loadId, current }: { loadId: string; current: string | null }) {
+  return (
+    <ActionForm action={trainLateAction.bind(null, loadId)}>
+      {(state) => (
+        <>
+          <label className="block text-sm font-medium text-slate-700">
+            New expected arrival <span className="text-red-600">*</span>
+            <input
+              name="expectedArrivalDate"
+              type="date"
+              required
+              defaultValue={current ?? undefined}
+              className={inputClass}
+            />
+          </label>
+          {state.fieldErrors?.expectedArrivalDate ? (
+            <p className="text-sm text-red-600">{state.fieldErrors.expectedArrivalDate}</p>
+          ) : null}
+          <label className="block text-sm font-medium text-slate-700">
+            Why is it late? <span className="text-red-600">*</span>
+            <input
+              name="reason"
+              required
+              maxLength={300}
+              placeholder="e.g. Line blocked by floods"
+              className={inputClass}
+            />
+          </label>
+          {state.fieldErrors?.reason ? (
+            <p className="text-sm text-red-600">{state.fieldErrors.reason}</p>
+          ) : null}
+          <SubmitButton
+            variant="secondary"
+            pendingText="Saving…"
+            hint="Saves the new expected arrival. Customers see it when tracking; each bilty's history records the delay and the reason, and the sender and receiver are told when messages are on. Statuses don't change."
+          >
+            Save new arrival date
           </SubmitButton>
         </>
       )}
