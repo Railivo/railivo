@@ -235,6 +235,11 @@ describe('customer portal', () => {
       createdByName: 'Someone (customer)',
     });
 
+    // The office sees it on the customer's page too.
+    expect((await ops.get(`/parties/${patel.id}/requests`)).body).toMatchObject([
+      { id: made.body.id, status: 'NEW' },
+    ]);
+
     // Only their own requests.
     expect((await stranger.get('/portal/requests')).body).toEqual([]);
     expect((await stranger.get(`/portal/requests/${made.body.id}/again`)).status).toBe(404);
@@ -340,6 +345,10 @@ describe('customer portal', () => {
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     expect(made.body).toMatchObject({ ...place, contactName: 'Ramesh' });
     expect((await customer.get('/portal/addresses')).body).toHaveLength(1);
+    // The office sees the same places on the customer's page.
+    expect((await ops.get(`/parties/${patel.id}/addresses`)).body).toMatchObject([
+      { label: 'Rajkot godown' },
+    ]);
 
     // Theirs only: another customer neither sees nor removes it.
     expect((await stranger.get('/portal/addresses')).body).toEqual([]);
