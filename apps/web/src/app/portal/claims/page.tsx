@@ -65,7 +65,7 @@ export default async function PortalClaims() {
               <p className="mt-3 text-sm font-medium text-ink">
                 {claimMessage(c)}
                 {c.status === 'SETTLED' && c.settledPaise != null
-                  ? ` ${formatInr(c.settledPaise)}: ${c.resolution}`
+                  ? ` ${formatInr(c.settledPaise)}: ${c.resolution}${c.creditNote ? ` (credit note ${c.creditNote.number})` : ''}`
                   : c.status === 'REJECTED' && c.resolution
                     ? ` Reason: ${c.resolution}`
                     : ''}

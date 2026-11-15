@@ -61,6 +61,11 @@ export const claimSettleSchema = z.object({
   /** What is paid or credited to the customer, in paise. */
   settledPaise: amount,
   note: z.string().trim().min(3, 'Say how it was settled, for the record').max(500),
+  /**
+   * Issue a credit note on the bilty for this amount, GST included (decision 0060). Off when it
+   * is paid another way, e.g. by an insurer.
+   */
+  creditNote: z.boolean().default(true),
 });
 export type ClaimSettleInput = z.infer<typeof claimSettleSchema>;
 
@@ -88,6 +93,8 @@ export interface ClaimDto {
   raisedByName: string | null;
   createdAt: string;
   resolvedAt: string | null;
+  /** The credit note issued when it was settled. */
+  creditNote: { id: string; number: string } | null;
 }
 
 /** A claim as the customer sees it in their portal: no office notes or staff names. */

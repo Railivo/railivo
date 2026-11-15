@@ -141,6 +141,7 @@ describe('claims', () => {
     const settled = await admin.post(`/claims/${id}/settle`, {
       settledPaise: 200_000,
       note: 'Credit note for two cartons',
+      creditNote: false,
     });
     expect(settled.body).toMatchObject({
       status: 'SETTLED',
@@ -272,6 +273,7 @@ describe('claims', () => {
     await admin.post(`/claims/${c.id}/settle`, {
       settledPaise: 150_000,
       note: 'Credit note on next bill',
+      creditNote: false,
     });
     const sent = await messages();
     expect(sent).toHaveLength(1);
@@ -286,5 +288,40 @@ describe('claims', () => {
     const q = (await ops.post('/claims', damaged(quiet.id))).body;
     await admin.post(`/claims/${q.id}/reject`, { reason: 'Not reported at delivery' });
     expect(await messages()).toHaveLength(1);
+  });
+
+  it('issues a credit note with GST on the bilty when a claim is settled', async () => {
+    const b = await bilty(patel);
+    const before = (await ops.get(`/bilties/${b.id}`)).body;
+    const c = (await ops.post('/claims', damaged(b.id))).body;
+    // More than was charged on the bilty: no credit note that large, and the claim stays open.
+    const tooMuch = await admin.post(`/claims/${c.id}/settle`, {
+      settledPaise: 200_000,
+      note: 'Two cartons',
+    });
+    expect(tooMuch.status).toBe(400);
+    expect(tooMuch.body.message).toMatch(/can be at most/);
+    expect((await ops.get(`/claims/${c.id}`)).body.status).toBe('OPEN');
+
+    const settled = await admin.post(`/claims/${c.id}/settle`, {
+      settledPaise: 21_000,
+      note: 'Two cartons',
+    });
+    expect(settled.body).toMatchObject({
+      status: 'SETTLED',
+      settledPaise: 21_000,
+      creditNote: { number: expect.stringMatching(/\/CN\//) },
+    });
+    const note = (await admin.get(`/notes/${settled.body.creditNote.id}`)).body;
+    expect(note).toMatchObject({
+      kind: 'CREDIT',
+      totalPaise: 21_000,
+      reason: `Claim ${c.number}: Two cartons`,
+    });
+    expect(note.taxablePaise + note.totalTaxPaise).toBe(21_000);
+    expect(note.totalTaxPaise).toBeGreaterThan(0);
+    const after = (await ops.get(`/bilties/${b.id}`)).body;
+    expect(after.outstandingPaise).toBe(before.outstandingPaise - 21_000);
+    expect(after.notesPaise).toBe(-21_000);
   });
 });

@@ -62,6 +62,7 @@ export async function settleClaimAction(
   const parsed = claimSettleSchema.safeParse({
     settledPaise: settled.paise,
     note: text(form, 'note'),
+    creditNote: form.get('creditNote') === 'on',
   });
   if (!parsed.success) return { error: FIX, fieldErrors: zodFieldErrors(parsed.error) };
   try {
