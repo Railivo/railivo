@@ -3,6 +3,8 @@
 import {
   type BranchDto,
   type ModeSettingDto,
+  type PartyAddressDto,
+  type PartyDto,
   paiseToRupeesInput,
   REQUIREMENT_SOURCE_LABELS,
   REQUIREMENT_SOURCES,
@@ -12,13 +14,17 @@ import {
   type TransportMode,
 } from '@railivo/shared';
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { FormAlert, SelectField, SubmitButton, TextAreaField, TextField } from '@/components/form';
 import { StationCombobox } from '@/components/station-combobox';
 import { buttonClass, Card } from '@/components/ui';
 import { gramsToKgInput } from '@/lib/amounts';
 import type { FormState } from '@/lib/forms';
-import { saveRequirementAction } from './actions';
+import { partyPlacesAction, saveRequirementAction } from './actions';
+
+function partyLabel(p: PartyDto) {
+  return [p.name, p.mobile, p.city].filter(Boolean).join(' · ');
+}
 
 /** A request to move goods, as the office takes it down: route, goods, customer, pickup. */
 export function RequirementForm({
@@ -26,11 +32,14 @@ export function RequirementForm({
   branches,
   modes,
   stations,
+  parties,
 }: {
   requirement?: RequirementDto;
   branches: BranchDto[];
   modes: ModeSettingDto[];
   stations: StationRef[];
+  /** The address book; a customer picked from it is linked to the requirement. */
+  parties: PartyDto[];
 }) {
   const [state, action] = useActionState<FormState, FormData>(
     saveRequirementAction.bind(null, r?.id ?? null),
@@ -41,6 +50,43 @@ export function RequirementForm({
   const [origin, setOrigin] = useState(r?.originStation?.id ?? '');
   const [destination, setDestination] = useState(r?.destinationStation?.id ?? '');
   const [pickup, setPickup] = useState(r?.pickup ?? false);
+  const [partyId, setPartyId] = useState(r?.partyId ?? '');
+  const [customer, setCustomer] = useState({
+    name: r?.customerName ?? '',
+    mobile: r?.customerMobile ?? '',
+    email: r?.customerEmail ?? '',
+  });
+  const [place, setPlace] = useState({
+    address: r?.pickupAddress ?? '',
+    pincode: r?.pickupPincode ?? '',
+  });
+  const [places, setPlaces] = useState<PartyAddressDto[]>([]);
+  const linked = partyId ? parties.find((p) => p.id === partyId) : undefined;
+
+  // The linked customer's saved pickup places (decision 0050).
+  useEffect(() => {
+    let live = true;
+    if (!partyId) {
+      setPlaces([]);
+      return;
+    }
+    partyPlacesAction(partyId).then((rows) => {
+      if (live) setPlaces(rows);
+    });
+    return () => {
+      live = false;
+    };
+  }, [partyId]);
+
+  function onName(value: string) {
+    const match = parties.find((p) => partyLabel(p) === value);
+    if (match) {
+      setPartyId(match.id);
+      setCustomer({ name: match.name, mobile: match.mobile ?? '', email: match.email ?? '' });
+    } else {
+      setCustomer({ ...customer, name: value });
+    }
+  }
   const rail = mode === 'RAIL';
   const noAdd = async () => ({ error: 'Add stations under Masters → Stations' });
 
@@ -169,27 +215,60 @@ export function RequirementForm({
         </section>
 
         <section className="grid gap-5 sm:grid-cols-3">
-          <h2 className="font-semibold text-slate-900 sm:col-span-3">Customer</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-3">
+            <h2 className="font-semibold text-slate-900">Customer</h2>
+            {linked ? (
+              <span className="text-xs text-slate-500">
+                From the address book ·{' '}
+                <Link href={`/admin/parties/${linked.id}`} className="text-brand-700 underline">
+                  {linked.name}
+                </Link>{' '}
+                ·{' '}
+                <button
+                  type="button"
+                  className="text-brand-700 underline"
+                  onClick={() => setPartyId('')}
+                >
+                  unlink
+                </button>
+              </span>
+            ) : parties.length ? (
+              <span className="text-xs text-slate-500">
+                Type a saved customer’s name to link them and fill their details
+              </span>
+            ) : null}
+          </div>
+          <input type="hidden" name="partyId" value={partyId} />
+          <datalist id="requirement-parties">
+            {parties.map((p) => (
+              <option key={p.id} value={partyLabel(p)} />
+            ))}
+          </datalist>
           <TextField
             label="Name"
             name="customerName"
             required
+            list="requirement-parties"
+            autoComplete="off"
             state={state}
-            defaultValue={r?.customerName}
+            value={customer.name}
+            onChange={(e) => onName(e.target.value)}
           />
           <TextField
             label="Mobile"
             name="customerMobile"
             type="tel"
             state={state}
-            defaultValue={r?.customerMobile}
+            value={customer.mobile}
+            onChange={(e) => setCustomer({ ...customer, mobile: e.target.value })}
           />
           <TextField
             label="Email"
             name="customerEmail"
             type="email"
             state={state}
-            defaultValue={r?.customerEmail}
+            value={customer.email}
+            onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
           />
           <label className="flex items-start gap-2 text-sm text-slate-800 sm:col-span-3">
             <input
@@ -208,13 +287,40 @@ export function RequirementForm({
           </label>
           {pickup ? (
             <>
+              {places.length ? (
+                <div className="sm:col-span-3">
+                  <p className="text-sm font-medium text-slate-700">Their saved places</p>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    {places.map((p) => {
+                      const on = place.address === p.address && place.pincode === p.pincode;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          title={`${p.address} · ${p.pincode}`}
+                          aria-pressed={on}
+                          onClick={() => setPlace({ address: p.address, pincode: p.pincode })}
+                          className={`rounded-full border px-3 py-1 text-xs ${
+                            on
+                              ? 'border-brand-600 bg-brand-50 text-brand-800'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
               <div className="sm:col-span-2">
                 <TextAreaField
                   label="Pickup address"
                   name="pickupAddress"
                   rows={2}
                   state={state}
-                  defaultValue={r?.pickupAddress}
+                  value={place.address}
+                  onChange={(e) => setPlace({ ...place, address: e.target.value })}
                 />
               </div>
               <TextField
@@ -222,7 +328,8 @@ export function RequirementForm({
                 name="pickupPincode"
                 inputMode="numeric"
                 state={state}
-                defaultValue={r?.pickupPincode}
+                value={place.pincode}
+                onChange={(e) => setPlace({ ...place, pincode: e.target.value })}
               />
             </>
           ) : null}

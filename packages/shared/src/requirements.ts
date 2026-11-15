@@ -85,6 +85,8 @@ export const requirementInputSchema = z
     destinationStationId: optionalId(),
     originCity: optionalText(80),
     destinationCity: optionalText(80),
+    /** The customer from the address book, when they are one (decision 0050). */
+    partyId: optionalId(),
     customerName: z.string().trim().min(1, 'Enter the customer’s name').max(120),
     customerMobile: z.preprocess(blank, mobile.optional()),
     customerEmail: z.preprocess(blank, z.email('Enter a valid email').optional()),
