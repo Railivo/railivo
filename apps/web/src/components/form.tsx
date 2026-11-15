@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import type { FormState } from '@/lib/forms';
 import { WithHint } from './hint';
@@ -64,6 +64,8 @@ export function TextField({
   inputMode,
   list,
   autoComplete,
+  value,
+  onChange,
   ...props
 }: FieldProps & {
   defaultValue?: string | number | null;
@@ -73,6 +75,9 @@ export function TextField({
   list?: string;
   /** Lets the browser fill it in, e.g. "tel" or "postal-code". */
   autoComplete?: string;
+  /** Set both to control the field from the form's state instead of defaultValue. */
+  value?: string;
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const error = state?.fieldErrors?.[errorKey ?? props.name];
   return (
@@ -81,7 +86,9 @@ export function TextField({
         id={props.name}
         name={props.name}
         type={type}
-        defaultValue={defaultValue ?? undefined}
+        {...(value !== undefined
+          ? { value, onChange }
+          : { defaultValue: defaultValue ?? undefined })}
         placeholder={placeholder}
         inputMode={inputMode}
         list={list}
@@ -101,8 +108,16 @@ export function TextAreaField({
   defaultValue,
   rows = 3,
   placeholder,
+  value,
+  onChange,
   ...props
-}: FieldProps & { defaultValue?: string | null; rows?: number; placeholder?: string }) {
+}: FieldProps & {
+  defaultValue?: string | null;
+  rows?: number;
+  placeholder?: string;
+  value?: string;
+  onChange?: (e: ChangeEvent<HTMLTextAreaElement>) => void;
+}) {
   const error = state?.fieldErrors?.[errorKey ?? props.name];
   return (
     <FieldShell {...props} error={error}>
@@ -110,7 +125,9 @@ export function TextAreaField({
         id={props.name}
         name={props.name}
         rows={rows}
-        defaultValue={defaultValue ?? undefined}
+        {...(value !== undefined
+          ? { value, onChange }
+          : { defaultValue: defaultValue ?? undefined })}
         placeholder={placeholder}
         required={props.required}
         aria-invalid={error ? true : undefined}

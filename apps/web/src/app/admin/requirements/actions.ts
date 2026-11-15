@@ -1,6 +1,7 @@
 'use server';
 
 import {
+  type PartyAddressDto,
   type RequirementDto,
   requirementAssignSchema,
   requirementDeclineSchema,
@@ -8,7 +9,7 @@ import {
 } from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { adminSend } from '@/lib/admin';
+import { adminFetch, adminSend } from '@/lib/admin';
 import { readKg, readRupees } from '@/lib/amounts';
 import { checkbox, errorState, type FormState, text, zodFieldErrors } from '@/lib/forms';
 
@@ -32,6 +33,7 @@ export async function saveRequirementAction(
     destinationStationId: text(form, 'destinationStationId'),
     originCity: text(form, 'originCity'),
     destinationCity: text(form, 'destinationCity'),
+    partyId: text(form, 'partyId'),
     customerName: text(form, 'customerName'),
     customerMobile: text(form, 'customerMobile'),
     customerEmail: text(form, 'customerEmail'),
@@ -125,4 +127,11 @@ export async function moveRequirementAction(
   }
   revalidatePath(`/admin/requirements/${id}`);
   return {};
+}
+
+/** A customer's saved pickup places, for the requirement form (decision 0050). */
+export async function partyPlacesAction(partyId: string): Promise<PartyAddressDto[]> {
+  return adminFetch<PartyAddressDto[]>(`/parties/${encodeURIComponent(partyId)}/addresses`).catch(
+    () => [],
+  );
 }

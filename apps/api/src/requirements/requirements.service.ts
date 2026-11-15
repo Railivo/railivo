@@ -164,6 +164,7 @@ export class RequirementsService {
       return {
         data: {
           ...this.data(input),
+          partyId: input.partyId ?? null,
           createdById: user.userId,
           createdByName: await this.me(tx, user),
         },
@@ -446,7 +447,13 @@ export class RequirementsService {
         throw new BadRequestException('A booked or declined requirement can’t be changed');
       }
       await this.assertRefs(tx, user, input);
-      await tx.requirement.update({ where: { id }, data: this.data(input) });
+      await tx.requirement.update({
+        where: { id },
+        data: {
+          ...this.data(input),
+          ...(input.partyId !== undefined ? { partyId: input.partyId } : {}),
+        },
+      });
       await this.record(tx, user, 'requirement.updated', id, { number: before.number });
     });
     return this.get(user, id);
@@ -829,6 +836,12 @@ export class RequirementsService {
         new Set(ids).size
     ) {
       throw new NotFoundException('Station not found');
+    }
+    if (
+      input.partyId &&
+      !(await tx.party.count({ where: { id: input.partyId, tenantId: user.tenantId } }))
+    ) {
+      throw new NotFoundException('Customer not found');
     }
   }
 

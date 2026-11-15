@@ -28,7 +28,7 @@ export async function PortalActivity({ partyId }: { partyId: string }) {
     <div className="mt-6 grid max-w-3xl gap-6 md:grid-cols-2">
       {requests.length ? (
         <Card className="p-6">
-          <h2 className="mb-3 font-semibold text-ink">Requests from their portal</h2>
+          <h2 className="mb-3 font-semibold text-ink">Their requests</h2>
           <ul className="space-y-2 text-sm">
             {requests.slice(0, 8).map((r) => (
               <li key={r.id} className="flex items-start justify-between gap-2">

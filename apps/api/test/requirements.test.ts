@@ -236,6 +236,28 @@ describe('requirements', () => {
     expect(await found('source=WEBSITE')).toEqual([]);
   });
 
+  it('links to a customer from the address book', async () => {
+    const partyId = (await admin.post('/parties', { name: 'Patel Traders', mobile: '9876543210' }))
+      .body.id;
+    expect(
+      (await ops.post('/requirements', asked({ partyId: '00000000-0000-4000-8000-000000000000' })))
+        .status,
+    ).toBe(404);
+    const r = (await ops.post('/requirements', asked({ partyId }))).body;
+    expect(r.partyId).toBe(partyId);
+    // The customer's page and portal list it with their own requests.
+    expect(
+      (await ops.get(`/parties/${partyId}/requests`)).body.map((x: { id: string }) => x.id),
+    ).toEqual([r.id]);
+    // An edit that doesn't mention the customer keeps the link; an empty one removes it.
+    expect((await ops.put(`/requirements/${r.id}`, asked({ goods: 'Brass' }))).body.partyId).toBe(
+      partyId,
+    );
+    expect((await ops.put(`/requirements/${r.id}`, asked({ partyId: '' }))).body.partyId).toBe(
+      null,
+    );
+  });
+
   it('tells the leaseholder about new work, when messages are on', async () => {
     const r = (await ops.post('/requirements', asked())).body;
     const messages = () =>
