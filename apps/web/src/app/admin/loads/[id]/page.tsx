@@ -33,6 +33,7 @@ import {
   type EligibleBilty,
   EwayForm,
   MarkLoadedForm,
+  MissedTrainForm,
   ReceiveForm,
   RemoveBiltyButton,
   StepForm,
@@ -293,6 +294,23 @@ Load details for your lease (no customer details):`}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           {canEdit ? <NextStep load={load} /> : null}
+          {canEdit &&
+          load.trainNumber &&
+          load.bilties.length &&
+          (load.status === 'OPEN' || load.status === 'LOADED') ? (
+            <Card className="p-5">
+              <details>
+                <summary className="cursor-pointer font-semibold text-slate-900">
+                  Missed the train?
+                </summary>
+                <p className="mt-2 mb-3 text-sm text-slate-600">
+                  If train {load.trainNumber} went without these parcels, move the load to the next
+                  train. Customers hear the new train and date.
+                </p>
+                <MissedTrainForm loadId={id} />
+              </details>
+            </Card>
+          ) : null}
           {canEdit && ewayPending.length && !open ? (
             <Card className="border-amber-200 p-5">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">

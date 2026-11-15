@@ -21,7 +21,9 @@ import {
   type LoadStatus,
   loadBiltiesSchema,
   loadInputSchema,
+  type MissedTrainInput,
   markLoadedSchema,
+  missedTrainSchema,
   receiveSchema,
   statusNoteSchema,
 } from '@railivo/shared';
@@ -125,6 +127,17 @@ export class LoadsController {
     },
   ): Promise<LoadDto> {
     return this.loads.markLoaded(user, id, body.reportedBy, body.note, 'OFFICE', body.confirmed);
+  }
+
+  @Post('loads/:id/missed-train')
+  @Can('loads:EDIT')
+  @HttpCode(200)
+  missedTrain(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(missedTrainSchema)) body: MissedTrainInput,
+  ): Promise<LoadDto> {
+    return this.loads.missedTrain(user, id, body);
   }
 
   @Post('loads/:id/departed')
