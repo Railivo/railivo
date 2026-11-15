@@ -1,7 +1,7 @@
 import type { PartyAddressDto, PortalBookAgainDto, StationRef } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { BookingForm } from '@/app/book/booking-form';
-import { PageHeader } from '@/components/ui';
+import { LinkButton, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 
 export const metadata: Metadata = { title: 'Book' };
@@ -29,6 +29,15 @@ export default async function PortalBook({
       <PageHeader
         title="Book a parcel"
         description="Tell us where and what. You see an estimate now; the office confirms the price and pickup, then it appears under Requests and Shipments."
+        actions={
+          <LinkButton
+            href="/portal/book/bulk"
+            variant="secondary"
+            hint="Send many bookings at once from a spreadsheet (CSV). Each becomes its own request."
+          >
+            Book many at once
+          </LinkButton>
+        }
       />
       <BookingForm stations={stations} variant="portal" places={places} initial={initial} />
     </div>

@@ -273,6 +273,47 @@ describe('customer portal', () => {
     expect((await customer.get(`/portal/bilties/${b.body.id}`)).status).toBe(200);
   });
 
+  it('takes many bookings from one file, each a request for the office', async () => {
+    const made = await admin.post(`/parties/${patel.id}/portal-users`, {
+      name: 'Asha',
+      email: 'asha@patel.test',
+    });
+    const customer = await portalLogin('asha@patel.test', made.body.temporaryPassword);
+    const row = (goods: string) => ({
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      packages: 2,
+      weightGrams: 20_000,
+      goods,
+      receiverName: 'Kolkata Buyer',
+      acceptTerms: true,
+    });
+    // A station that isn't ours refuses the whole file; nothing is made.
+    expect(
+      (
+        await customer.post('/portal/requests/bulk', {
+          rows: [row('Cloth'), { ...row('Tiles'), destinationStationId: other.id }],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await customer.get('/portal/requests')).body).toHaveLength(0);
+    expect((await customer.post('/portal/requests/bulk', { rows: [] })).status).toBe(400);
+    expect(
+      (await customer.post('/portal/requests/bulk', { rows: Array(101).fill(row('Cloth')) }))
+        .status,
+    ).toBe(400);
+
+    const sent = await customer.post('/portal/requests/bulk', {
+      rows: [row('Cloth'), row('Tiles'), row('Pipes')],
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    expect(sent.body.map((r: { goods: string }) => r.goods)).toEqual(['Cloth', 'Tiles', 'Pipes']);
+    // Each lands with the office as its own new requirement from the portal, for this customer.
+    const office = (await ops.get('/requirements?status=NEW&source=PORTAL')).body;
+    expect(office).toHaveLength(3);
+    expect(new Set(office.map((r: { partyId: string }) => r.partyId))).toEqual(new Set([patel.id]));
+  });
+
   it('shows a customer their own bills', async () => {
     const credit = (
       await admin.post('/parties', {

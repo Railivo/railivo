@@ -2,6 +2,7 @@ export * from './accounts';
 export * from './approvals';
 export * from './auth';
 export * from './bilty';
+export * from './bulk-booking';
 export * from './charge-formulas';
 export * from './claims';
 export * from './custom-fields';
