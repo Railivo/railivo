@@ -842,6 +842,29 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
         });
         return rows.map((b) => bilty(b, b.updatedAt));
       }
+      case 'BILTY_ON_HOLD': {
+        // Decision 0054. Holds for a price approval have their own rule (APPROVAL_WAITING).
+        const waiting = await this.prisma.approvalRequest.findMany({
+          where: { tenantId, status: 'PENDING', entityType: 'BILTY' },
+          select: { entityId: true },
+        });
+        const rows = await this.prisma.bilty.findMany({
+          where: {
+            tenantId,
+            status: 'ON_HOLD',
+            id: { notIn: waiting.map((w) => w.entityId) },
+          },
+          take,
+        });
+        return rows.map((b) => bilty(b, b.updatedAt));
+      }
+      case 'BILTY_RETURNING': {
+        const rows = await this.prisma.bilty.findMany({
+          where: { tenantId, status: 'RETURN_TO_ORIGIN' },
+          take,
+        });
+        return rows.map((b) => bilty(b, b.updatedAt));
+      }
       case 'TO_PAY_DUE_AFTER_DELIVERY': {
         const rows = await this.prisma.bilty.findMany({
           where: {
