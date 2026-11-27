@@ -224,4 +224,68 @@ describe('commissions', () => {
     });
     expect((await ops.get('/agent/commissions')).status).toBe(403);
   });
+
+  it('pays commissions out, posting them to the books, and can cancel a payment', async () => {
+    await admin.post('/commission-rules', rule({ basis: 'PER_BILTY', value: 2_500 }));
+    await admin.post(
+      '/commission-rules',
+      rule({ name: 'Booking staff', earner: 'STAFF', basis: 'PER_BILTY', value: 1_000 }),
+    );
+    await delivered();
+    await delivered();
+
+    // What a ledger is owed: credits less debits.
+    const owed = async (where: { agentId?: string; systemKey?: string }) => {
+      const ledger = await prisma.ledger.findFirstOrThrow({ where });
+      const lines = await prisma.voucherLine.findMany({ where: { ledgerId: ledger.id } });
+      return lines.reduce((s, l) => s + Number(l.creditPaise) - Number(l.debitPaise), 0);
+    };
+    expect(await owed({ agentId })).toBe(5_000);
+    expect(await owed({ systemKey: 'STAFF_COMMISSION_PAYABLE' })).toBe(2_000);
+    expect(-(await owed({ systemKey: 'COMMISSION' }))).toBe(7_000);
+
+    const toPay = (await admin.get('/commission-payouts')).body;
+    expect(toPay.payees).toHaveLength(2);
+    const agent = toPay.payees.find((p: { payee: string }) => p.payee === 'AGENT');
+    expect(agent).toMatchObject({ payeeId: agentId, name: 'HWH Agent', unpaidPaise: 5_000 });
+    const ids = agent.commissions.map((c: { id: string }) => c.id);
+    const staff = toPay.payees.find((p: { payee: string }) => p.payee === 'STAFF');
+
+    const pay = (client: Client, body: Record<string, unknown>) =>
+      client.post('/commission-payouts', {
+        payee: 'AGENT',
+        payeeId: agentId,
+        commissionIds: ids,
+        paidOn: today,
+        mode: 'UPI',
+        reference: 'UTR123',
+        ...body,
+      });
+    // Operations has no Edit on accounts; staff commissions can't be paid as the agent's.
+    expect((await pay(ops, {})).status).toBe(403);
+    expect(
+      (await pay(admin, { commissionIds: [...ids, staff.commissions[0].id] })).body.message,
+    ).toMatch(/someone else/);
+
+    const paid = await pay(admin, {});
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(paid.body).toMatchObject({ amountPaise: 5_000, commissions: 2, mode: 'UPI' });
+    expect(await owed({ agentId })).toBe(0);
+    expect((await pay(admin, {})).status).toBe(400);
+    expect((await admin.get('/commission-payouts')).body.payees).toHaveLength(1);
+
+    // Cancelling makes them unpaid again and reverses the payment in the books.
+    const cancelled = await admin.post(`/commission-payouts/${paid.body.id}/cancel`, {
+      reason: 'Paid to the wrong UPI',
+    });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect(cancelled.body.cancelledAt).toBeTruthy();
+    expect(await owed({ agentId })).toBe(5_000);
+    expect((await admin.get('/commission-payouts')).body.payees).toHaveLength(2);
+    expect(
+      await prisma.auditLog.count({
+        where: { action: { in: ['commission_payment.recorded', 'commission_payment.cancelled'] } },
+      }),
+    ).toBe(2);
+  });
 });

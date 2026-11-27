@@ -3,6 +3,7 @@ import { ClaimsController, PortalClaimsController } from '../claims/claims.contr
 import { ClaimsService } from '../claims/claims.service';
 import {
   AgentCommissionsController,
+  CommissionPayoutsController,
   CommissionsController,
 } from '../commissions/commissions.controller';
 import { CommissionsService } from '../commissions/commissions.service';
@@ -94,6 +95,7 @@ import { ExceptionsService } from './exceptions.service';
     PortalClaimsController,
     CommissionsController,
     AgentCommissionsController,
+    CommissionPayoutsController,
   ],
   providers: [
     ApprovalsService,
