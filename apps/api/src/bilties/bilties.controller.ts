@@ -112,7 +112,7 @@ export class BiltiesController {
     @CurrentUser() user: CurrentUserContext,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(exceptionActionSchema)) body: ExceptionActionInput,
-  ): Promise<{ status: string }> {
+  ): Promise<{ status: string; debitNote: string | null }> {
     return this.exceptions.act(user, id, body);
   }
 

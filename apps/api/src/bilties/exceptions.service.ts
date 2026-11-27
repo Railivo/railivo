@@ -23,6 +23,7 @@ import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
+import { NotesService } from '../invoices/notes.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
@@ -37,6 +38,7 @@ export class ExceptionsService {
     private readonly events: ShipmentEventsService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly notes: NotesService,
   ) {}
 
   /** What the user may do to this bilty now; Lost needs Bilties: Full. */
@@ -57,9 +59,18 @@ export class ExceptionsService {
     user: CurrentUserContext,
     biltyId: string,
     input: ExceptionActionInput,
-  ): Promise<{ status: string }> {
+  ): Promise<{ status: string; debitNote: string | null }> {
     if (input.action === 'LOST' && !this.full(user)) {
       throw new ForbiddenException('Marking a bilty lost needs Bilties: Full access');
+    }
+    if (
+      input.returnChargesPaise &&
+      !user.roles.includes('SUPER_ADMIN') &&
+      !can(user.permissions, 'deliveries', 'EDIT')
+    ) {
+      throw new ForbiddenException(
+        'Adding return charges makes a debit note, which needs Deliveries: Edit access',
+      );
     }
     return this.prisma.$transaction(async (tx) => {
       const bilty = await tx.bilty.findFirst({
@@ -103,6 +114,18 @@ export class ExceptionsService {
             ? { heldFrom: null }
             : {},
       );
+      // Bringing it back is charged as a debit note on the bilty, with GST (decision 0066).
+      let debitNote: string | null = null;
+      if (input.action === 'RETURNED' && input.returnChargesPaise) {
+        const note = await this.notes.createIn(tx, user, {
+          biltyId: bilty.id,
+          kind: 'DEBIT',
+          noteDate: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+          taxablePaise: input.returnChargesPaise,
+          reason: `Return to origin charges${input.note ? `: ${input.note}` : ''}`.slice(0, 300),
+        });
+        debitNote = note.number;
+      }
       // The customer hears why it is held or coming back (decision 0056), if the company chose so.
       if (input.action === 'HOLD' || input.action === 'RETURN') {
         await this.notifications.queue(
@@ -120,11 +143,17 @@ export class ExceptionsService {
           action: `bilty.${input.action.toLowerCase()}`,
           entityType: 'Bilty',
           entityId: bilty.id,
-          data: toJson({ number: bilty.number, from: bilty.status, to, note: input.note ?? null }),
+          data: toJson({
+            number: bilty.number,
+            from: bilty.status,
+            to,
+            note: input.note ?? null,
+            ...(debitNote ? { debitNote, returnChargesPaise: input.returnChargesPaise } : {}),
+          }),
         },
         tx,
       );
-      return { status: to };
+      return { status: to, debitNote };
     });
   }
 

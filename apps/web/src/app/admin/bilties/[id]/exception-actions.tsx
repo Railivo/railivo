@@ -15,23 +15,36 @@ import { exceptionAction } from './exception-actions-server';
 export function ExceptionActions({
   biltyId,
   actions,
+  canCharge = false,
 }: {
   biltyId: string;
   actions: ExceptionAction[];
+  /** May add return charges, which make a debit note (deliveries: Edit). */
+  canCharge?: boolean;
 }) {
   const [open, setOpen] = useState<ExceptionAction | null>(null);
   const [note, setNote] = useState('');
+  const [charges, setCharges] = useState('');
+  // Marking it returned asks about return charges, when the user may add them.
+  const asks = (a: ExceptionAction) =>
+    EXCEPTION_ACTIONS_NEEDING_NOTE.includes(a) || (a === 'RETURNED' && canCharge);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   if (!actions.length) return null;
 
   function run(action: ExceptionAction) {
     start(async () => {
-      const res = await exceptionAction(biltyId, action, note);
+      const res = await exceptionAction(
+        biltyId,
+        action,
+        note,
+        action === 'RETURNED' ? charges : '',
+      );
       setError(res.error);
       if (!res.error) {
         setOpen(null);
         setNote('');
+        setCharges('');
       }
     });
   }
@@ -50,7 +63,7 @@ export function ExceptionActions({
               aria-pressed={open === a}
               onClick={() => {
                 setError(undefined);
-                if (EXCEPTION_ACTIONS_NEEDING_NOTE.includes(a)) setOpen(open === a ? null : a);
+                if (asks(a)) setOpen(open === a ? null : a);
                 else run(a);
               }}
               className={buttonClass('secondary')}
@@ -63,8 +76,24 @@ export function ExceptionActions({
       </div>
       {open ? (
         <div className="space-y-2">
+          {open === 'RETURNED' ? (
+            <label className="block text-sm font-medium text-slate-700">
+              Return charges (₹, before GST)
+              <input
+                value={charges}
+                onChange={(e) => setCharges(e.target.value)}
+                inputMode="decimal"
+                placeholder="Leave empty for none"
+                className="mt-1 block w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-soft"
+              />
+              <span className="mt-1 block text-xs font-normal text-slate-500">
+                Issued as a debit note on this bilty, with GST at its rate, to whoever it is billed
+                to.
+              </span>
+            </label>
+          ) : null}
           <label className="block text-sm font-medium text-slate-700">
-            Why
+            {open === 'RETURNED' ? 'Note (optional)' : 'Why'}
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
