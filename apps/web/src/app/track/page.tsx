@@ -8,7 +8,12 @@ export const metadata: Metadata = {
   description: 'Track a Railivo railway parcel with the bilty number and mobile number.',
 };
 
-export default function TrackPage() {
+export default async function TrackPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ number?: string }>;
+}) {
+  const { number } = await searchParams;
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-4 py-6">
       <Link href="/" aria-label="Railivo home">
@@ -20,7 +25,7 @@ export default function TrackPage() {
       <p className="animate-fade mt-2 mb-6 text-sm text-slate-500 [animation-delay:120ms]">
         Enter the bilty number and the sender&apos;s or receiver&apos;s mobile number.
       </p>
-      <TrackForm />
+      <TrackForm number={typeof number === 'string' ? number.slice(0, 40) : undefined} />
     </main>
   );
 }

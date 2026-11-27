@@ -105,6 +105,14 @@ export class TrackingController {
         name: profile?.brandName ?? profile?.legalName ?? tenant.name,
         phone: profile?.phone ?? null,
       },
+      deliveryType: bilty.deliveryType,
+      payment: {
+        type: bilty.paymentType,
+        toPayPaise:
+          bilty.paymentType === 'TO_PAY'
+            ? Math.max(0, bilty.balancePaise - bilty.collectedPaise)
+            : null,
+      },
     };
   }
 }

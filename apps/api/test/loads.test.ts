@@ -407,7 +407,14 @@ describe('public tracking', () => {
       to: 'Kolkata',
       status: 'LR_GENERATED',
     });
-    expect(JSON.stringify(ok.body)).not.toMatch(/Receiver|Sender|Paise/);
+    // No names; of the money, only what is still to pay on delivery (decision 0062).
+    expect(JSON.stringify(ok.body)).not.toMatch(/Receiver|Sender/);
+    expect(ok.body).toMatchObject({
+      deliveryType: 'STATION',
+      payment: { type: 'TO_PAY', toPayPaise: expect.any(Number) },
+    });
+    expect(ok.body.payment.toPayPaise).toBeGreaterThan(0);
+    expect(Object.keys(ok.body).filter((k) => /Paise/.test(k))).toEqual([]);
 
     const wrongMobile = await track(b.number, '9000000000');
     const wrongNumber = await track('NL/RJT/RAIL/26-27/9999', '9830000001');

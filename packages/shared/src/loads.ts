@@ -252,4 +252,8 @@ export interface PublicTracking {
   biltyDate: string;
   timeline: { status: ShipmentStatus; at: string }[];
   company: { name: string; phone: string | null };
+  /** Door or station delivery, for the journey's wording (decision 0062). */
+  deliveryType: 'DOOR' | 'STATION';
+  /** How it is paid; for To Pay, what is still to be paid on delivery. */
+  payment: { type: 'TO_PAY' | 'PAID' | 'TBB'; toPayPaise: number | null };
 }
