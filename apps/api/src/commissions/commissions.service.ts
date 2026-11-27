@@ -4,12 +4,18 @@ import {
   type CommissionBasis,
   type CommissionEarner,
   type CommissionOptionsDto,
+  type CommissionPayee,
+  type CommissionPaymentDto,
+  type CommissionPaymentInput,
   type CommissionRuleDto,
   type CommissionRuleInput,
+  type CommissionsToPayDto,
   commissionAmount,
   commissionRateText,
+  payeeOf,
   pickCommissionRule,
 } from '@railivo/shared';
+import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { CommissionRule, Prisma } from '../generated/prisma/client';
@@ -24,6 +30,7 @@ export class CommissionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly postings: PostingsService,
   ) {}
 
   /* ---------- Rules ---------- */
@@ -154,7 +161,11 @@ export class CommissionsService {
         amountPaise,
       });
     }
-    if (rows.length) await tx.commission.createMany({ data: rows, skipDuplicates: true });
+    // Each one is an expense owed to its earner, in the accounts book (decision 0065).
+    for (const data of rows) {
+      const made = await tx.commission.create({ data });
+      await this.postings.sync(tx, { tenantId, userId: null }, 'COMMISSION', made.id);
+    }
   }
 
   /* ---------- An agent's own (decision 0064) ---------- */
@@ -201,10 +212,191 @@ export class CommissionsService {
         earner: c.earner as CommissionEarner,
         rateText: c.rateText,
         amountPaise: c.amountPaise,
+        paid: c.paymentId !== null,
       })),
       months: [...months.entries()]
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([m, t]) => ({ month: m, ...t })),
+    };
+  }
+
+  /* ---------- Paying (decision 0065) ---------- */
+
+  /** Unpaid commissions by person, and the latest payments. */
+  async toPay(tenantId: string): Promise<CommissionsToPayDto> {
+    const [unpaid, payments] = await Promise.all([
+      this.prisma.commission.findMany({
+        where: { tenantId, paymentId: null },
+        include: { bilty: { select: { number: true } } },
+        orderBy: { earnedAt: 'asc' },
+        take: 5000,
+      }),
+      this.prisma.commissionPayment.findMany({
+        where: { tenantId },
+        include: { _count: { select: { commissions: true } } },
+        orderBy: [{ paidOn: 'desc' }, { createdAt: 'desc' }],
+        take: 50,
+      }),
+    ]);
+    const payees = new Map<string, CommissionsToPayDto['payees'][number]>();
+    for (const c of unpaid) {
+      const payee = payeeOf(c.earner as CommissionEarner);
+      const key = `${payee}:${c.earnerId}`;
+      const p = payees.get(key) ?? {
+        payee,
+        payeeId: c.earnerId,
+        name: c.earnerName,
+        unpaidPaise: 0,
+        commissions: [],
+      };
+      p.unpaidPaise += c.amountPaise;
+      p.commissions.push({
+        id: c.id,
+        biltyNumber: c.bilty.number,
+        earnedAt: c.earnedAt.toISOString(),
+        earner: c.earner as CommissionEarner,
+        rateText: c.rateText,
+        amountPaise: c.amountPaise,
+      });
+      payees.set(key, p);
+    }
+    return {
+      payees: [...payees.values()].sort((a, b) => b.unpaidPaise - a.unpaidPaise),
+      payments: payments.map((p) => this.paymentDto(p, p._count.commissions)),
+    };
+  }
+
+  /**
+   * Records a payment of the ticked commissions, in full, to one agent or staff member. Its amount
+   * is what they add up to. Posted to the accounts book; audited.
+   */
+  async pay(
+    user: CurrentUserContext,
+    input: CommissionPaymentInput,
+  ): Promise<CommissionPaymentDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const ids = [...new Set(input.commissionIds)];
+      const rows = await tx.commission.findMany({
+        where: {
+          tenantId: user.tenantId,
+          id: { in: ids },
+          paymentId: null,
+          earnerId: input.payeeId,
+          earner: input.payee === 'STAFF' ? 'STAFF' : { in: ['ORIGIN_AGENT', 'DESTINATION_AGENT'] },
+        },
+        select: { id: true, amountPaise: true, earnerName: true },
+      });
+      if (rows.length !== ids.length) {
+        throw new BadRequestException(
+          'Some of the ticked commissions are already paid or are someone else’s. Reload and try again.',
+        );
+      }
+      const me = await tx.user.findFirst({
+        where: { id: user.userId, tenantId: user.tenantId },
+        select: { name: true },
+      });
+      const payment = await tx.commissionPayment.create({
+        data: {
+          tenantId: user.tenantId,
+          payee: input.payee,
+          payeeId: input.payeeId,
+          payeeName: rows[0]?.earnerName ?? '',
+          amountPaise: rows.reduce((s, r) => s + r.amountPaise, 0),
+          paidOn: new Date(input.paidOn),
+          mode: input.mode,
+          reference: input.reference ?? null,
+          note: input.note ?? null,
+          createdById: user.userId,
+          createdByName: me?.name ?? null,
+        },
+      });
+      // Only those still unpaid, so two people paying at once can't both pay one commission.
+      const { count } = await tx.commission.updateMany({
+        where: { id: { in: ids }, paymentId: null },
+        data: { paymentId: payment.id },
+      });
+      if (count !== ids.length)
+        throw new BadRequestException('Someone else just paid some of these');
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'COMMISSION_PAYMENT',
+        payment.id,
+      );
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'commission_payment.recorded',
+          entityType: 'CommissionPayment',
+          entityId: payment.id,
+          data: toJson({
+            payee: input.payee,
+            name: payment.payeeName,
+            amountPaise: payment.amountPaise,
+            commissions: ids.length,
+            mode: input.mode,
+          }),
+        },
+        tx,
+      );
+      return this.paymentDto(payment, ids.length);
+    });
+  }
+
+  /** Cancels a payment: its commissions are unpaid again and its voucher is reversed. */
+  async cancelPayment(user: CurrentUserContext, id: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const p = await tx.commissionPayment.findFirst({ where: { id, tenantId: user.tenantId } });
+      if (!p) throw new NotFoundException('Payment not found');
+      if (p.cancelledAt) throw new BadRequestException('This payment is already cancelled');
+      const cancelled = await tx.commissionPayment.update({
+        where: { id },
+        data: { cancelledAt: new Date(), cancelReason: reason },
+      });
+      const { count } = await tx.commission.updateMany({
+        where: { paymentId: id },
+        data: { paymentId: null },
+      });
+      await this.postings.sync(
+        tx,
+        { tenantId: user.tenantId, userId: user.userId },
+        'COMMISSION_PAYMENT',
+        id,
+      );
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'commission_payment.cancelled',
+          entityType: 'CommissionPayment',
+          entityId: id,
+          data: toJson({ name: p.payeeName, amountPaise: p.amountPaise, reason }),
+        },
+        tx,
+      );
+      return this.paymentDto(cancelled, count);
+    });
+  }
+
+  private paymentDto(
+    p: Prisma.CommissionPaymentGetPayload<object>,
+    commissions: number,
+  ): CommissionPaymentDto {
+    return {
+      id: p.id,
+      payee: p.payee as CommissionPayee,
+      payeeId: p.payeeId,
+      name: p.payeeName,
+      amountPaise: p.amountPaise,
+      paidOn: p.paidOn.toISOString().slice(0, 10),
+      mode: p.mode,
+      reference: p.reference,
+      note: p.note,
+      commissions,
+      createdByName: p.createdByName,
+      cancelledAt: p.cancelledAt?.toISOString() ?? null,
+      cancelReason: p.cancelReason,
     };
   }
 

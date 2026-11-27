@@ -41,40 +41,41 @@ model Tenant {
   leases       Lease[]
   rates        Rate[]
 
-  companyProfile  CompanyProfile?
-  branches        Branch[]
-  modeSettings    ModeSetting[]
-  chargeTypes     ChargeType[]
-  parties         Party[]
-  bilties         Bilty[]
-  accessRoles     AccessRole[]
-  collections     Collection[]
-  remittances     Remittance[]
-  tasks           Task[]
-  taskRules       TaskRule[]
-  customFieldDefs CustomField[]
-  hubs            Hub[]
-  hubDispatches   HubDispatch[]
-  loadingCharges  LoadingCharge[]
-  loadingPayments LoadingPayment[]
-  shareLinks      ShareLink[]
-  invoices        Invoice[]
-  biltyNotes      BiltyNote[]
-  photos          Photo[]
-  documents       Document[]
-  ledgers         Ledger[]
-  vouchers        Voucher[]
-  workflowRules   WorkflowRule[]
-  workflowSteps   WorkflowStep[]
-  savedReports    SavedReport[]
-  approvals       ApprovalRequest[]
-  messages        NotificationMessage[]
-  quotations      Quotation[]
-  requirements    Requirement[]
-  partyAddresses  PartyAddress[]
-  claims          Claim[]
-  commissionRules CommissionRule[]
-  commissions     Commission[]
+  companyProfile     CompanyProfile?
+  branches           Branch[]
+  modeSettings       ModeSetting[]
+  chargeTypes        ChargeType[]
+  parties            Party[]
+  bilties            Bilty[]
+  accessRoles        AccessRole[]
+  collections        Collection[]
+  remittances        Remittance[]
+  tasks              Task[]
+  taskRules          TaskRule[]
+  customFieldDefs    CustomField[]
+  hubs               Hub[]
+  hubDispatches      HubDispatch[]
+  loadingCharges     LoadingCharge[]
+  loadingPayments    LoadingPayment[]
+  shareLinks         ShareLink[]
+  invoices           Invoice[]
+  biltyNotes         BiltyNote[]
+  photos             Photo[]
+  documents          Document[]
+  ledgers            Ledger[]
+  vouchers           Voucher[]
+  workflowRules      WorkflowRule[]
+  workflowSteps      WorkflowStep[]
+  savedReports       SavedReport[]
+  approvals          ApprovalRequest[]
+  messages           NotificationMessage[]
+  quotations         Quotation[]
+  requirements       Requirement[]
+  partyAddresses     PartyAddress[]
+  claims             Claim[]
+  commissionRules    CommissionRule[]
+  commissions        Commission[]
+  commissionPayments CommissionPayment[]
 }
 
 model User {
@@ -2047,10 +2048,40 @@ model Commission {
   rateText    String
   amountPaise Int
   earnedAt    DateTime @default(now())
+  /// The payment that paid it, once paid (decision 0065).
+  paymentId   String?  @db.Uuid
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
-  bilty  Bilty  @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+  tenant  Tenant             @relation(fields: [tenantId], references: [id])
+  bilty   Bilty              @relation(fields: [biltyId], references: [id], onDelete: Restrict)
+  payment CommissionPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@unique([biltyId, earner, earnerId])
   @@index([tenantId, earnedAt])
+  @@index([tenantId, paymentId])
+}
+
+/// A payment of commissions to one agent or staff member (decision 0065).
+model CommissionPayment {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @db.Uuid
+  /// AGENT or STAFF.
+  payee         String
+  /// The agent's or user's id.
+  payeeId       String      @db.Uuid
+  payeeName     String
+  amountPaise   Int
+  paidOn        DateTime    @db.Date
+  mode          PaymentMode
+  reference     String?
+  note          String?
+  createdById   String?     @db.Uuid
+  createdByName String?
+  createdAt     DateTime    @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  commissions Commission[]
+
+  @@index([tenantId, paidOn])
 }

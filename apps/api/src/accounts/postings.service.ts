@@ -16,6 +16,8 @@ export const POSTING_SOURCES = [
   'LOADING_PAYMENT',
   'NOTE',
   'LOAD_LEASE',
+  'COMMISSION',
+  'COMMISSION_PAYMENT',
 ] as const;
 export type PostingSource = (typeof POSTING_SOURCES)[number];
 
@@ -179,6 +181,17 @@ export class PostingsService {
               select: { id: true },
             })
           ).map((r) => r.id);
+        case 'COMMISSION':
+          return (
+            await this.prisma.commission.findMany({ where: { tenantId: t }, select: { id: true } })
+          ).map((r) => r.id);
+        case 'COMMISSION_PAYMENT':
+          return (
+            await this.prisma.commissionPayment.findMany({
+              where: { tenantId: t },
+              select: { id: true },
+            })
+          ).map((r) => r.id);
       }
     };
     const counts = { posted: 0, reversed: 0, unchanged: 0 };
@@ -216,7 +229,63 @@ export class PostingsService {
         return this.note(tx, tenantId, id);
       case 'LOAD_LEASE':
         return this.loadLease(tx, tenantId, id);
+      case 'COMMISSION':
+        return this.commission(tx, tenantId, id);
+      case 'COMMISSION_PAYMENT':
+        return this.commissionPayment(tx, tenantId, id);
     }
+  }
+
+  /** Who a commission is owed to: the agent's own ledger, or what staff are owed together. */
+  private commissionPayable(tx: Db, tenantId: string, payee: string, payeeId: string) {
+    return payee === 'STAFF'
+      ? this.sys(tx, tenantId, 'STAFF_COMMISSION_PAYABLE')
+      : this.agent(tx, tenantId, payeeId);
+  }
+
+  /** A commission earned on delivery is an expense owed to its earner (decision 0065). */
+  private async commission(tx: Db, tenantId: string, id: string): Promise<Wanted | null> {
+    const c = await tx.commission.findFirst({
+      where: { id, tenantId },
+      include: { bilty: { select: { number: true } } },
+    });
+    if (!c || c.amountPaise <= 0) return null;
+    return {
+      type: 'JOURNAL',
+      date: c.earnedAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      narration: `Commission to ${c.earnerName} on bilty ${c.bilty.number} (${c.rateText})`,
+      reference: c.bilty.number,
+      branchId: c.branchId,
+      lines: [
+        dr(await this.sys(tx, tenantId, 'COMMISSION'), c.amountPaise),
+        cr(
+          await this.commissionPayable(
+            tx,
+            tenantId,
+            c.earner === 'STAFF' ? 'STAFF' : 'AGENT',
+            c.earnerId,
+          ),
+          c.amountPaise,
+        ),
+      ],
+    };
+  }
+
+  /** Paying commissions clears what was owed; a cancelled payment posts nothing. */
+  private async commissionPayment(tx: Db, tenantId: string, id: string): Promise<Wanted | null> {
+    const p = await tx.commissionPayment.findFirst({ where: { id, tenantId } });
+    if (!p || p.cancelledAt || p.amountPaise <= 0) return null;
+    return {
+      type: 'PAYMENT',
+      date: isoDate(p.paidOn),
+      narration: `Commission paid to ${p.payeeName}${p.note ? `: ${p.note}` : ''}`,
+      reference: p.reference,
+      branchId: null,
+      lines: [
+        dr(await this.commissionPayable(tx, tenantId, p.payee, p.payeeId), p.amountPaise),
+        cr(await this.money(tx, tenantId, p.mode), p.amountPaise),
+      ],
+    };
   }
 
   /**

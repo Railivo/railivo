@@ -80,7 +80,14 @@ export default async function AgentEarningsPage({
                     {r.rateText}
                   </span>
                 </span>
-                <span className="font-semibold tabular-nums">{formatInr(r.amountPaise)}</span>
+                <span className="text-right">
+                  <span className="block font-semibold tabular-nums">
+                    {formatInr(r.amountPaise)}
+                  </span>
+                  <span className={`text-xs ${r.paid ? 'text-rail' : 'text-slate-500'}`}>
+                    {r.paid ? 'Paid' : 'Not paid yet'}
+                  </span>
+                </span>
               </div>
             ))}
           </Card>

@@ -230,6 +230,13 @@ export const SECTIONS: NavSection[] = [
         need: [['deliveries', 'VIEW']],
       },
       {
+        label: 'Commissions',
+        hint: 'Commission agents and staff earned on delivered bilties: what is owed, and paying it',
+        href: '/admin/commissions',
+        icon: BadgeIndianRupee,
+        need: [['accounts', 'VIEW']],
+      },
+      {
         label: 'Loading agents',
         hint: 'Charges from loading agents at hubs: approve, statements and payments to them',
         href: '/admin/loading-agents',

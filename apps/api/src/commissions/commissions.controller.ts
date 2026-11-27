@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -14,9 +15,14 @@ import {
   AGENT_AREA_ROLES,
   type AgentCommissionsDto,
   type CommissionOptionsDto,
+  type CommissionPaymentDto,
+  type CommissionPaymentInput,
   type CommissionRuleDto,
   type CommissionRuleInput,
+  type CommissionsToPayDto,
   commissionMonth,
+  commissionPaymentCancelSchema,
+  commissionPaymentSchema,
   commissionRuleInputSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
@@ -60,6 +66,39 @@ export class CommissionsController {
     @Body(new ZodValidationPipe(commissionRuleInputSchema)) body: CommissionRuleInput,
   ): Promise<CommissionRuleDto> {
     return this.commissions.updateRule(user, id, body);
+  }
+}
+
+/** Paying commissions to agents and staff (decision 0065): an accounts task. */
+@Controller('commission-payouts')
+@Roles(...ADMIN_PANEL_ROLES)
+export class CommissionPayoutsController {
+  constructor(private readonly commissions: CommissionsService) {}
+
+  @Get()
+  @Can('accounts:VIEW')
+  list(@CurrentUser() user: CurrentUserContext): Promise<CommissionsToPayDto> {
+    return this.commissions.toPay(user.tenantId);
+  }
+
+  @Post()
+  @Can('accounts:EDIT')
+  pay(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(commissionPaymentSchema)) body: CommissionPaymentInput,
+  ): Promise<CommissionPaymentDto> {
+    return this.commissions.pay(user, body);
+  }
+
+  @Post(':id/cancel')
+  @Can('accounts:FULL')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(commissionPaymentCancelSchema)) body: { reason: string },
+  ): Promise<CommissionPaymentDto> {
+    return this.commissions.cancelPayment(user, id, body.reason);
   }
 }
 
