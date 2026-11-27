@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   commissionAmount,
+  commissionMonth,
   commissionRateText,
   commissionRuleInputSchema,
   pickCommissionRule,
@@ -66,5 +67,16 @@ describe('commissionRuleInputSchema', () => {
     expect(
       commissionRuleInputSchema.safeParse({ ...base, value: 250, earnerId: '' }).data,
     ).toMatchObject({ value: 250, isActive: true, earnerId: undefined });
+  });
+});
+
+describe('commissionMonth', () => {
+  it('keeps a valid month and otherwise uses the current one in India', () => {
+    expect(commissionMonth('2026-11')).toBe('2026-11');
+    // 31 Oct 20:00 UTC is already 1 Nov in India.
+    const late = new Date('2026-10-31T20:00:00Z');
+    expect(commissionMonth(undefined, late)).toBe('2026-11');
+    expect(commissionMonth('2026-13', late)).toBe('2026-11');
+    expect(commissionMonth('x', late)).toBe('2026-11');
   });
 });

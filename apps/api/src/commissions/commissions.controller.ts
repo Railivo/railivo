@@ -1,14 +1,28 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
+  AGENT_AREA_ROLES,
+  type AgentCommissionsDto,
   type CommissionOptionsDto,
   type CommissionRuleDto,
   type CommissionRuleInput,
+  commissionMonth,
   commissionRuleInputSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PrismaService } from '../prisma/prisma.service';
 import { CommissionsService } from './commissions.service';
 
 /** Commission rules, a company setting (decision 0061). What was earned is a report. */
@@ -46,5 +60,29 @@ export class CommissionsController {
     @Body(new ZodValidationPipe(commissionRuleInputSchema)) body: CommissionRuleInput,
   ): Promise<CommissionRuleDto> {
     return this.commissions.updateRule(user, id, body);
+  }
+}
+
+/** An agent's own commissions, in the agent area (decision 0064). */
+@Controller('agent')
+@Roles(...AGENT_AREA_ROLES)
+@Can('deliveries:VIEW')
+export class AgentCommissionsController {
+  constructor(
+    private readonly commissions: CommissionsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get('commissions')
+  async mine(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('month') month?: string,
+  ): Promise<AgentCommissionsDto> {
+    const me = await this.prisma.user.findFirst({
+      where: { id: user.userId, tenantId: user.tenantId },
+      select: { agentId: true },
+    });
+    if (!me?.agentId) throw new ForbiddenException('Your login is not linked to an agent');
+    return this.commissions.forAgent(user.tenantId, me.agentId, commissionMonth(month));
   }
 }

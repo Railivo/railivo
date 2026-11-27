@@ -1,7 +1,8 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { createTestApp, loginAs, resetDatabase } from './helpers';
+import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
 
 type Client = Awaited<ReturnType<typeof loginAs>>;
 let app: NestExpressApplication;
@@ -172,5 +173,55 @@ describe('commissions', () => {
     expect(report.rows).toHaveLength(6);
     expect(report.totals.amount).toBe(400 + 1_500 + 1_000 + 3 * 1_000);
     expect(report.rows[0]).toMatchObject({ who: 'HWH Agent', as: 'Agent at the destination' });
+  });
+
+  it('shows an agent their own commissions by month, in their area', async () => {
+    await admin.post('/commission-rules', rule({ basis: 'PER_BILTY', value: 2_500 }));
+    const roles = await roleIds(admin);
+    const login = async (email: string, agent: string) => {
+      await admin.post('/users', {
+        name: email,
+        email,
+        accessRoleId: roles.AGENT,
+        agentId: agent,
+        password: 'temporary-123',
+      });
+      const token = (
+        await request(app.getHttpServer())
+          .post('/auth/login')
+          .send({ tenantSlug: 'naad', email, password: 'temporary-123' })
+      ).body.accessToken as string;
+      return (path: string) =>
+        request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+    };
+    const hwh = await login('hwh@naad.example', agentId);
+    const otherAgent = (
+      await admin.post('/agents', { name: 'DEE Agent', phone: '9999999998', stationIds: [st.HWH] })
+    ).body.id;
+    const dee = await login('dee@naad.example', otherAgent);
+
+    const b = await delivered();
+    await delivered();
+    const month = today.slice(0, 7);
+    const mine = (await hwh('/agent/commissions')).body;
+    expect(mine).toMatchObject({
+      month,
+      totalPaise: 5_000,
+      months: [{ month, totalPaise: 5_000, bilties: 2 }],
+    });
+    expect(mine.rows).toHaveLength(2);
+    expect(mine.rows.map((r: { biltyNumber: string }) => r.biltyNumber)).toContain(b.number);
+    expect(mine.rows[0]).toMatchObject({
+      earner: 'DESTINATION_AGENT',
+      rateText: '₹25.00 per bilty',
+    });
+
+    // Another agent sees only theirs; an empty month is empty; office logins can't use it.
+    expect((await dee('/agent/commissions')).body).toMatchObject({ totalPaise: 0, rows: [] });
+    expect((await hwh('/agent/commissions?month=2020-01')).body).toMatchObject({
+      month: '2020-01',
+      totalPaise: 0,
+    });
+    expect((await ops.get('/agent/commissions')).status).toBe(403);
   });
 });

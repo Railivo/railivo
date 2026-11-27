@@ -139,3 +139,25 @@ export function pickCommissionRule<
   }
   return best;
 }
+
+/** An agent's own commissions in their area (decision 0064): one month, and recent months' totals. */
+export interface AgentCommissionsDto {
+  /** The month shown, YYYY-MM (India time). */
+  month: string;
+  totalPaise: number;
+  rows: {
+    biltyNumber: string;
+    earnedAt: string;
+    earner: CommissionEarner;
+    rateText: string;
+    amountPaise: number;
+  }[];
+  /** The last 12 months with any commission, newest first. */
+  months: { month: string; totalPaise: number; bilties: number }[];
+}
+
+/** A YYYY-MM month, or the current one in India when missing or malformed. */
+export function commissionMonth(value: string | undefined, now = new Date()): string {
+  if (value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value;
+  return now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+}
