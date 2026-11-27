@@ -93,7 +93,8 @@ export const EXCEPTION_ACTION_HINTS: Record<ExceptionAction, string> = {
   HOLD: 'Stops it moving on, e.g. for a weight or contents mismatch, until someone resumes it. Your reason is kept in its history.',
   RESUME: 'Takes it off hold, back to where it was before.',
   RETURN: 'Marks it as going back to the sender (return to origin). Its history keeps your reason.',
-  RETURNED: 'The goods are back with the sender. This is final.',
+  RETURNED:
+    'The goods are back with the sender. This is final. You can add return charges, issued as a debit note with GST.',
   DAMAGED:
     'Records that the goods are damaged. It can still be delivered or sent back; raise a claim for the customer if needed.',
   LOST: 'Records that the goods are lost. This is final; raise a claim for the customer.',
@@ -114,10 +115,25 @@ export const exceptionActionSchema = z
       (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
       z.string().trim().max(300).optional(),
     ),
+    /**
+     * Charges for bringing it back, before GST, when marking it returned (decision 0066). Issued
+     * as a debit note on the bilty, at its GST rate, to whoever it is billed to.
+     */
+    returnChargesPaise: z.preprocess(
+      (v) => (v === null || v === '' || v === 0 ? undefined : v),
+      z.number().int().min(1).max(100_000_000_00).optional(),
+    ),
   })
   .superRefine((v, ctx) => {
     if (EXCEPTION_ACTIONS_NEEDING_NOTE.includes(v.action) && (!v.note || v.note.length < 3)) {
       ctx.addIssue({ code: 'custom', path: ['note'], message: 'Say why, for the record' });
+    }
+    if (v.returnChargesPaise && v.action !== 'RETURNED') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['returnChargesPaise'],
+        message: 'Return charges go with marking it returned',
+      });
     }
   });
 export type ExceptionActionInput = z.infer<typeof exceptionActionSchema>;

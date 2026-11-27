@@ -442,6 +442,7 @@ View, print or save the bilty:`}
       {can(user.permissions, 'bilties', 'EDIT') ? (
         <ExceptionActions
           biltyId={bilty.id}
+          canCharge={canNote}
           actions={
             await adminFetch<ExceptionAction[]>(`/bilties/${bilty.id}/exception-actions`).catch(
               () => [] as ExceptionAction[],

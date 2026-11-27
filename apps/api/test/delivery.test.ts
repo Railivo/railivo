@@ -312,6 +312,7 @@ describe('delivery', () => {
     expect((await act(ops, 'HOLD')).status).toBe(400);
     expect((await act(ops, 'HOLD', 'Receiver disputes the weight')).body).toEqual({
       status: 'ON_HOLD',
+      debitNote: null,
     });
     ex = await list('ON_HOLD');
     expect(ex.counts).toMatchObject({ DELIVERY_FAILED: 0, ON_HOLD: 1 });
@@ -324,16 +325,23 @@ describe('delivery', () => {
       data: { updatedAt: new Date(Date.now() - 2 * 24 * 3600_000) },
     });
     expect(await tasks()).toContain(`Resolve the hold on ${b.number}`);
-    expect((await act(ops, 'RESUME')).body).toEqual({ status: 'RECEIVED_AT_DESTINATION' });
+    expect((await act(ops, 'RESUME')).body).toEqual({
+      status: 'RECEIVED_AT_DESTINATION',
+      debitNote: null,
+    });
     expect(await tasks()).not.toContain(`Resolve the hold on ${b.number}`);
     expect((await act(ops, 'RESUME')).status).toBe(400);
 
     expect((await act(ops, 'RETURN', 'Receiver refused it')).body).toEqual({
       status: 'RETURN_TO_ORIGIN',
+      debitNote: null,
     });
     expect((await list('RETURN_TO_ORIGIN')).rows).toHaveLength(1);
     expect((await act(ops, 'LOST', 'Not found at Howrah')).status).toBe(403);
-    expect((await act(admin, 'LOST', 'Not found at Howrah')).body).toEqual({ status: 'LOST' });
+    expect((await act(admin, 'LOST', 'Not found at Howrah')).body).toEqual({
+      status: 'LOST',
+      debitNote: null,
+    });
     expect((await act(admin, 'RETURNED')).status).toBe(400);
     expect((await list('LOST')).counts.LOST).toBe(1);
 
@@ -350,6 +358,43 @@ describe('delivery', () => {
       'bilty.return',
       'bilty.lost',
     ]);
+  });
+
+  it('charges for bringing a bilty back as a debit note with GST', async () => {
+    const b = await received('HWH', { paymentType: 'PAID' });
+    const act = (body: Record<string, unknown>) => ops.post(`/bilties/${b.id}/exception`, body);
+    await act({ action: 'RETURN', note: 'Receiver refused it' });
+    // Charges only go with marking it returned.
+    expect(
+      (await act({ action: 'RETURN', note: 'again', returnChargesPaise: 10_000 })).status,
+    ).toBe(400);
+    const before = (await ops.get(`/bilties/${b.id}`)).body;
+
+    const res = await act({
+      action: 'RETURNED',
+      note: 'Freight back to Rajkot',
+      returnChargesPaise: 10_000,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'RETURNED',
+      debitNote: expect.stringMatching(/\/DN\//),
+    });
+    const notes = await prisma.biltyNote.findMany({ where: { biltyId: b.id } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({
+      kind: 'DEBIT',
+      taxablePaise: 10_000,
+      reason: 'Return to origin charges: Freight back to Rajkot',
+    });
+    expect(notes[0]?.totalTaxPaise).toBeGreaterThan(0);
+    const after = (await ops.get(`/bilties/${b.id}`)).body;
+    expect(after.outstandingPaise).toBe(before.outstandingPaise + (notes[0]?.totalPaise ?? 0));
+    const audit = await prisma.auditLog.findFirst({ where: { action: 'bilty.returned' } });
+    expect(audit?.data).toMatchObject({
+      debitNote: res.body.debitNote,
+      returnChargesPaise: 10_000,
+    });
   });
 
   it('sends door deliveries out, and back to the agent after a failed attempt', async () => {
