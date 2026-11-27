@@ -43,7 +43,7 @@ export function TrackForm({ number }: { number?: string }) {
         </form>
       </Card>
 
-      {r ? <TrackingResult r={r} /> : null}
+      {r && state.values ? <TrackingResult r={r} lookup={state.values} /> : null}
     </div>
   );
 }

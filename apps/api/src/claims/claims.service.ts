@@ -14,10 +14,14 @@ import {
   financialYear,
   formatInr,
   indianMobile,
+  mobilesMatch,
   noteTaxableForTotal,
   type PortalClaimDto,
+  type PublicClaimDto,
+  type PublicClaimInput,
   resolveNotificationSettings,
   toPortalClaim,
+  toPublicClaim,
 } from '@railivo/shared';
 import { branchScope } from '../access/access.service';
 import { AuditService, toJson } from '../audit/audit.service';
@@ -100,7 +104,7 @@ export class ClaimsService {
       billedPartyRole(bilty.paymentType, bilty.billTo) === 'CONSIGNOR'
         ? (bilty.consignorPartyId ?? bilty.consigneePartyId)
         : (bilty.consigneePartyId ?? bilty.consignorPartyId);
-    const id = await this.insert(user, input, {
+    const id = await this.insert(await this.actor(user), input, {
       raisedBy: 'OFFICE',
       partyId: billed,
       biltyNumber: bilty.number,
@@ -137,7 +141,7 @@ export class ClaimsService {
         'You already have an open claim on this shipment. The office will be in touch.',
       );
     }
-    const id = await this.insert(user, input, {
+    const id = await this.insert(await this.actor(user), input, {
       raisedBy: 'CUSTOMER',
       partyId,
       biltyNumber: bilty.number,
@@ -316,11 +320,75 @@ export class ClaimsService {
   }
 
   /** Numbers and saves a new claim, retrying once if two take the same number. */
+  /**
+   * A complaint from the tracking page, without logging in (decision 0063): whoever has the bilty
+   * number and the sender's or receiver's mobile. One open complaint per bilty.
+   */
+  async createFromTracking(tenantId: string, input: PublicClaimInput): Promise<PublicClaimDto> {
+    const bilty = await this.prisma.bilty.findFirst({
+      where: { tenantId, number: input.number, status: { not: 'CANCELLED' } },
+      select: {
+        id: true,
+        number: true,
+        paymentType: true,
+        billTo: true,
+        consignorMobile: true,
+        consigneeMobile: true,
+        consignorPartyId: true,
+        consigneePartyId: true,
+      },
+    });
+    const sender = bilty && mobilesMatch(bilty.consignorMobile, input.mobile);
+    const receiver = bilty && mobilesMatch(bilty.consigneeMobile, input.mobile);
+    if (!bilty || !(sender || receiver)) {
+      throw new NotFoundException(
+        'No bilty matches that number and mobile. Check both, or call the office.',
+      );
+    }
+    const open = await this.prisma.claim.findFirst({
+      where: { tenantId, biltyId: bilty.id, status: { in: ['OPEN', 'INVESTIGATING'] } },
+      select: { number: true },
+    });
+    if (open) {
+      throw new BadRequestException(
+        `There is already an open complaint on this parcel (${open.number}). The office will be in touch.`,
+      );
+    }
+    // The customer record of whoever is complaining, or else the one billed.
+    const billedIsSender = billedPartyRole(bilty.paymentType, bilty.billTo) === 'CONSIGNOR';
+    const partyId =
+      (sender ? bilty.consignorPartyId : null) ??
+      (receiver ? bilty.consigneePartyId : null) ??
+      (billedIsSender ? bilty.consignorPartyId : bilty.consigneePartyId);
+    const id = await this.insert(
+      { tenantId, userId: null, name: `${input.name ?? 'Customer'} (tracking page)` },
+      {
+        biltyId: bilty.id,
+        kind: input.kind,
+        description: input.description,
+        claimedPaise: input.claimedPaise,
+      },
+      { raisedBy: 'CUSTOMER', partyId, biltyNumber: bilty.number },
+    );
+    return toPublicClaim(await this.prisma.claim.findUniqueOrThrow({ where: { id } }));
+  }
+
+  /** Complaints on a bilty as the tracking page shows them. */
+  async forTracking(tenantId: string, biltyId: string): Promise<PublicClaimDto[]> {
+    const rows = await this.prisma.claim.findMany({
+      where: { tenantId, biltyId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    return rows.map(toPublicClaim);
+  }
+
   private async insert(
-    user: CurrentUserContext,
+    actor: { tenantId: string; userId: string | null; name: string | null },
     input: ClaimInput,
     from: { raisedBy: ClaimRaisedBy; partyId: string | null; biltyNumber: string },
   ): Promise<string> {
+    const user = actor;
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.prisma.$transaction(async (tx) => {
@@ -345,7 +413,7 @@ export class ClaimsService {
               claimedPaise: input.claimedPaise ?? null,
               raisedBy: from.raisedBy,
               createdById: user.userId,
-              createdByName: await this.me(tx, user),
+              createdByName: user.name,
             },
           });
           await this.audit.record(
@@ -391,6 +459,10 @@ export class ClaimsService {
     });
     if (!row) throw new NotFoundException('Claim not found');
     return row;
+  }
+
+  private async actor(user: CurrentUserContext) {
+    return { tenantId: user.tenantId, userId: user.userId, name: await this.me(this.prisma, user) };
   }
 
   private async me(db: Db, user: CurrentUserContext) {

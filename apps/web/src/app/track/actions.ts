@@ -1,6 +1,12 @@
 'use server';
 
-import { type PublicTracking, trackQuerySchema } from '@railivo/shared';
+import {
+  type PublicClaimDto,
+  type PublicTracking,
+  publicClaimSchema,
+  trackQuerySchema,
+} from '@railivo/shared';
+import { readRupees } from '@/lib/amounts';
 import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
 import { config } from '@/lib/config';
 import { text, zodFieldErrors } from '@/lib/forms';
@@ -37,5 +43,45 @@ export async function trackAction(_prev: TrackState, form: FormData): Promise<Tr
     }
     console.error('Tracking lookup failed', error);
     return { values, error: 'Something went wrong on our side. Please try again.' };
+  }
+}
+
+export interface ComplaintState {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  claim?: PublicClaimDto;
+}
+
+/** A complaint from the tracking page, checked again by the API (decision 0063). */
+export async function complaintAction(
+  lookup: { number: string; mobile: string },
+  _prev: ComplaintState,
+  form: FormData,
+): Promise<ComplaintState> {
+  const amount = readRupees(text(form, 'claimed'));
+  if (amount.error) return { fieldErrors: { claimedPaise: amount.error } };
+  const parsed = publicClaimSchema.safeParse({
+    ...lookup,
+    kind: text(form, 'kind'),
+    description: text(form, 'description'),
+    claimedPaise: amount.paise ?? undefined,
+    name: text(form, 'name'),
+  });
+  if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
+  try {
+    const claim = await apiFetch<PublicClaimDto>(`/public/claims/${config.tenantSlug}`, {
+      method: 'POST',
+      body: JSON.stringify(parsed.data),
+    });
+    return { claim };
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 400 || error.status === 404)) {
+      return { error: error.message };
+    }
+    if (error instanceof ApiError && error.status === 429) {
+      return { error: 'Too many tries. Please wait a minute and try again.' };
+    }
+    console.error('Complaint from tracking failed', error);
+    return { error: 'Something went wrong on our side. Please try again, or call the office.' };
   }
 }

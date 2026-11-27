@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from '@/components/ui';
+import { Complaints } from './complaints';
 
 function day(iso: string) {
   return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
@@ -46,7 +47,14 @@ function Tile({ icon, label, children }: { icon: ReactNode; label: string; child
 }
 
 /** A tracked bilty: route, key facts, the journey so far and what is next (decision 0062). */
-export function TrackingResult({ r }: { r: PublicTracking }) {
+export function TrackingResult({
+  r,
+  lookup,
+}: {
+  r: PublicTracking;
+  /** What was typed to find it, to check a complaint the same way. */
+  lookup: { number: string; mobile: string };
+}) {
   const journey = trackingJourney(r);
   const current = journey.steps.findIndex((s) => s.state === 'current');
   const progress = current < 0 ? 100 : Math.round((current / (journey.steps.length - 1)) * 100);
@@ -175,6 +183,8 @@ export function TrackingResult({ r }: { r: PublicTracking }) {
           ))}
         </ol>
       </Card>
+
+      <Complaints claims={r.claims} lookup={lookup} />
 
       <div className="grid gap-2 sm:grid-cols-2">
         <button

@@ -324,4 +324,73 @@ describe('claims', () => {
     expect(after.outstandingPaise).toBe(before.outstandingPaise - 21_000);
     expect(after.notesPaise).toBe(-21_000);
   });
+
+  it('takes a complaint from the tracking page, with the bilty number and a matching mobile', async () => {
+    const made = await ops.post('/bilties', {
+      branchId,
+      mode: 'RAIL',
+      biltyDate: '2026-11-13',
+      originStationId: st.RJT,
+      destinationStationId: st.HWH,
+      consignor: { partyId: patel.id, name: patel.name, mobile: '9876543210' },
+      consignee: { name: 'Receiver', mobile: '9830000001' },
+      packages: 3,
+      actualWeightGrams: 30_000,
+      chargeableWeightGrams: 30_000,
+      rateBasis: 'FIXED',
+      fixedAmountPaise: 60_000,
+      paymentType: 'TO_PAY',
+      deliveryType: 'STATION',
+      riskType: 'OWNER',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const b = made.body as { id: string; number: string };
+    const complain = (body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post('/public/claims/naad')
+        .send({
+          number: b.number,
+          kind: 'DAMAGE',
+          description: 'Two cartons arrived crushed and wet.',
+          ...body,
+        });
+    const track = (mobile: string) =>
+      request(app.getHttpServer()).post('/public/track/naad').send({ number: b.number, mobile });
+
+    // A wrong mobile gets the same answer as tracking, so numbers can't be guessed.
+    const wrong = await complain({ mobile: '9000000000' });
+    expect(wrong.status).toBe(404);
+    expect(wrong.body.message).toBe((await track('9000000000')).body.message);
+    expect((await complain({ mobile: '9830000001', description: 'bad' })).status).toBe(400);
+
+    // The receiver complains; it goes on the receiver's customer record (made at booking).
+    const raised = await complain({ mobile: '9830000001', name: 'Ravi', claimedPaise: 50_000 });
+    expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+    expect(raised.body).toMatchObject({
+      number: expect.stringMatching(/\/CLM\//),
+      kind: 'DAMAGE',
+      status: 'OPEN',
+      resolution: null,
+    });
+    expect(Object.keys(raised.body)).not.toContain('description');
+    const claim = (await ops.get('/claims')).body[0];
+    expect(claim).toMatchObject({
+      raisedBy: 'CUSTOMER',
+      raisedByName: 'Ravi (tracking page)',
+      party: { name: 'Receiver' },
+      claimedPaise: 50_000,
+    });
+    expect(
+      await prisma.auditLog.count({ where: { action: 'claim.raised', actorUserId: null } }),
+    ).toBe(1);
+
+    // One open complaint per parcel; tracking shows it, without the office's notes.
+    expect((await complain({ mobile: '9876543210' })).body.message).toMatch(/already an open/);
+    await ops.post(`/claims/${claim.id}/investigate`, { note: 'Asked the agent' });
+    const shown = (await track('9876543210')).body.claims;
+    expect(shown).toEqual([
+      expect.objectContaining({ number: raised.body.number, status: 'INVESTIGATING' }),
+    ]);
+    expect(JSON.stringify(shown)).not.toMatch(/Asked the agent|Ravi/);
+  });
 });
