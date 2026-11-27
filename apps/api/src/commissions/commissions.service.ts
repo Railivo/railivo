@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  type AgentCommissionsDto,
   type CommissionBasis,
   type CommissionEarner,
   type CommissionOptionsDto,
@@ -154,6 +155,57 @@ export class CommissionsService {
       });
     }
     if (rows.length) await tx.commission.createMany({ data: rows, skipDuplicates: true });
+  }
+
+  /* ---------- An agent's own (decision 0064) ---------- */
+
+  /** What one agent earned in a month, bilty by bilty, and their last 12 months' totals. */
+  async forAgent(tenantId: string, agentId: string, month: string): Promise<AgentCommissionsDto> {
+    const start = (m: string) => new Date(`${m}-01T00:00:00+05:30`);
+    const shift = (m: string, by: number) => {
+      const [y, mo] = m.split('-').map(Number) as [number, number];
+      const d = new Date(Date.UTC(y, mo - 1 + by, 1));
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    };
+    const mine = {
+      tenantId,
+      earnerId: agentId,
+      earner: { in: ['ORIGIN_AGENT', 'DESTINATION_AGENT'] },
+    };
+    const [rows, year] = await Promise.all([
+      this.prisma.commission.findMany({
+        where: { ...mine, earnedAt: { gte: start(month), lt: start(shift(month, 1)) } },
+        include: { bilty: { select: { number: true } } },
+        orderBy: { earnedAt: 'desc' },
+        take: 1000,
+      }),
+      this.prisma.commission.findMany({
+        where: { ...mine, earnedAt: { gte: start(shift(month, -11)), lt: start(shift(month, 1)) } },
+        select: { earnedAt: true, amountPaise: true },
+      }),
+    ]);
+    const months = new Map<string, { totalPaise: number; bilties: number }>();
+    for (const c of year) {
+      const m = c.earnedAt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+      const t = months.get(m) ?? { totalPaise: 0, bilties: 0 };
+      t.totalPaise += c.amountPaise;
+      t.bilties += 1;
+      months.set(m, t);
+    }
+    return {
+      month,
+      totalPaise: rows.reduce((s, c) => s + c.amountPaise, 0),
+      rows: rows.map((c) => ({
+        biltyNumber: c.bilty.number,
+        earnedAt: c.earnedAt.toISOString(),
+        earner: c.earner as CommissionEarner,
+        rateText: c.rateText,
+        amountPaise: c.amountPaise,
+      })),
+      months: [...months.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([m, t]) => ({ month: m, ...t })),
+    };
   }
 
   /* ---------- Helpers ---------- */

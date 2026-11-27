@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ClaimsController, PortalClaimsController } from '../claims/claims.controller';
 import { ClaimsService } from '../claims/claims.service';
-import { CommissionsController } from '../commissions/commissions.controller';
+import {
+  AgentCommissionsController,
+  CommissionsController,
+} from '../commissions/commissions.controller';
 import { CommissionsService } from '../commissions/commissions.service';
 import { AgentDeliveriesController, DeliveriesController } from '../delivery/deliveries.controller';
 import { DeliveriesService } from '../delivery/deliveries.service';
@@ -90,6 +93,7 @@ import { ExceptionsService } from './exceptions.service';
     ClaimsController,
     PortalClaimsController,
     CommissionsController,
+    AgentCommissionsController,
   ],
   providers: [
     ApprovalsService,

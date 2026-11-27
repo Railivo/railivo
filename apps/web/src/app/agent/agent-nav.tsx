@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BadgeIndianRupee,
   Images,
   Inbox,
   PackageCheck,
@@ -49,6 +50,12 @@ const LINKS = [
     hint: 'Your loading charges and payments',
   },
   { href: '/agent/balance', label: 'My To Pay', icon: Wallet, hint: 'To Pay money you collected' },
+  {
+    href: '/agent/earnings',
+    label: 'Earnings',
+    icon: BadgeIndianRupee,
+    hint: 'Your commission on delivered bilties, month by month',
+  },
 ];
 
 /** Agent area sections as a floating dark dock of icon-and-label tiles, at the bottom. */
