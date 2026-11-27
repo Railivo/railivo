@@ -14,11 +14,15 @@ import {
   type BiltyEventDto,
   expectedArrivalFor,
   mobilesMatch,
+  type PublicClaimDto,
+  type PublicClaimInput,
   type PublicTracking,
+  publicClaimSchema,
   trackQuerySchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Public, Roles } from '../auth/decorators';
+import { ClaimsService } from '../claims/claims.service';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShipmentEventsService } from './shipment-events.service';
@@ -30,6 +34,7 @@ export class TrackingController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: ShipmentEventsService,
+    private readonly claims: ClaimsService,
   ) {}
 
   /** The status history of one bilty, for the office. */
@@ -50,7 +55,8 @@ export class TrackingController {
 
   /**
    * Public tracking: anyone with the bilty number and the consignor's or consignee's mobile.
-   * Shows route, status and timeline only, never names, addresses or amounts. The same message
+   * Shows route, status, timeline and complaints; never names or addresses, and of the money only
+   * what is still to pay on delivery (decision 0062). The same message
    * is returned whether the number or the mobile is wrong, so numbers can't be guessed.
    * POST so the mobile number stays out of URLs and request logs.
    */
@@ -105,6 +111,7 @@ export class TrackingController {
         name: profile?.brandName ?? profile?.legalName ?? tenant.name,
         phone: profile?.phone ?? null,
       },
+      claims: await this.claims.forTracking(tenant.id, bilty.id),
       deliveryType: bilty.deliveryType,
       payment: {
         type: bilty.paymentType,
@@ -114,5 +121,21 @@ export class TrackingController {
             : null,
       },
     };
+  }
+
+  /**
+   * A complaint from the tracking page (decision 0063), with the same check as tracking: the
+   * bilty number and the sender's or receiver's mobile. Few tries a minute, as it writes.
+   */
+  @Post('public/claims/:tenant')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async complain(
+    @Param('tenant') tenantSlug: string,
+    @Body(new ZodValidationPipe(publicClaimSchema)) body: PublicClaimInput,
+  ): Promise<PublicClaimDto> {
+    const tenant = await this.prisma.tenant.findUnique({ where: { slug: tenantSlug } });
+    if (!tenant?.isActive) throw new NotFoundException(NOT_FOUND);
+    return this.claims.createFromTracking(tenant.id, body);
   }
 }

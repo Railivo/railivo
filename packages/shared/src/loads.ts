@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PublicClaimDto } from './claims';
 import { customValuesSchema, type StoredCustomValues } from './custom-fields';
 import { LOAD_BOOKING_TYPES, type LoadBookingType } from './hubs';
 import type { StationRef } from './masters';
@@ -256,4 +257,6 @@ export interface PublicTracking {
   deliveryType: 'DOOR' | 'STATION';
   /** How it is paid; for To Pay, what is still to be paid on delivery. */
   payment: { type: 'TO_PAY' | 'PAID' | 'TBB'; toPayPaise: number | null };
+  /** Complaints raised on this bilty, newest first (decision 0063). */
+  claims: PublicClaimDto[];
 }

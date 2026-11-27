@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { trackQuerySchema } from './loads';
 
 /**
  * Claims for damage, shortage or loss (docs/PLAN.md 5.7, decision 0051). The customer raises one
@@ -117,4 +118,49 @@ export function claimMessage(c: Pick<ClaimDto, 'status'>): string {
     case 'REJECTED':
       return 'This claim was not accepted. Call the office if you have questions.';
   }
+}
+
+/* ---------- From the tracking page, without logging in (decision 0063) ---------- */
+
+/** A complaint from someone who has the bilty number and the sender's or receiver's mobile. */
+export const publicClaimSchema = trackQuerySchema.extend({
+  kind: z.enum(CLAIM_KINDS, 'Choose what happened'),
+  description: z.string().trim().min(10, 'Say what happened, in a sentence or two').max(2000),
+  claimedPaise: z.preprocess(blankToUndefined, amount.optional()),
+  /** Who is complaining, so the office knows whom to call back. */
+  name: z.preprocess(blankToUndefined, z.string().trim().min(2).max(80).optional()),
+});
+export type PublicClaimInput = z.infer<typeof publicClaimSchema>;
+
+/** A complaint as the tracking page shows it: no office notes, names or customer details. */
+export interface PublicClaimDto {
+  number: string;
+  kind: ClaimKind;
+  status: ClaimStatus;
+  createdAt: string;
+  /** What the customer reads about where it stands. */
+  message: string;
+  settledPaise: number | null;
+  /** How it was settled, or why it was rejected. */
+  resolution: string | null;
+}
+
+export function toPublicClaim(c: {
+  number: string;
+  kind: string;
+  status: string;
+  createdAt: Date;
+  settledPaise: number | null;
+  resolution: string | null;
+}): PublicClaimDto {
+  const status = c.status as ClaimStatus;
+  return {
+    number: c.number,
+    kind: c.kind as ClaimKind,
+    status,
+    createdAt: c.createdAt.toISOString(),
+    message: claimMessage({ status }),
+    settledPaise: status === 'SETTLED' ? c.settledPaise : null,
+    resolution: status === 'SETTLED' || status === 'REJECTED' ? c.resolution : null,
+  };
 }
