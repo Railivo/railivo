@@ -1,18 +1,25 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
   type BillingDto,
+  chargeMonthSchema,
   type PlanDto,
   type PlanInput,
   type PlatformTenantDto,
   planInputSchema,
   type TenantPlanInput,
+  type TenantWalletDto,
+  type TenantWalletEntryInput,
+  tenantCreditSchema,
   tenantPlanSchema,
+  tenantWalletEntrySchema,
+  walletEntryCancelSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PlansService } from './plans.service';
+import { TenantBillingService } from './tenant-billing.service';
 
 /**
  * The platform: plans and the companies using Railivo (decision 0072). Every route also checks
@@ -22,7 +29,10 @@ import { PlansService } from './plans.service';
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('settings:EDIT')
 export class PlatformController {
-  constructor(private readonly plans: PlansService) {}
+  constructor(
+    private readonly plans: PlansService,
+    private readonly billing: TenantBillingService,
+  ) {}
 
   @Get('plans')
   async listPlans(@CurrentUser() user: CurrentUserContext): Promise<PlanDto[]> {
@@ -51,6 +61,55 @@ export class PlatformController {
   ): Promise<PlatformTenantDto> {
     return this.plans.setTenantPlan(user, id, body);
   }
+
+  /* ----- Company wallets (decision 0073) ----- */
+
+  @Get('tenants/:id/wallet')
+  async wallet(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<TenantWalletDto> {
+    await this.plans.assertPlatform(user);
+    return this.billing.wallet(id);
+  }
+
+  @Post('tenants/:id/wallet/entries')
+  addEntry(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(tenantWalletEntrySchema)) body: TenantWalletEntryInput,
+  ): Promise<TenantWalletDto> {
+    return this.billing.addEntry(user, id, body);
+  }
+
+  @Put('tenants/:id/wallet/credit')
+  credit(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(tenantCreditSchema)) body: { creditLimitPaise: number | null },
+  ): Promise<TenantWalletDto> {
+    return this.billing.setCredit(user, id, body.creditLimitPaise);
+  }
+
+  @Post('wallet-entries/:id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(walletEntryCancelSchema)) body: { reason: string },
+  ): Promise<TenantWalletDto> {
+    return this.billing.cancelEntry(user, id, body.reason);
+  }
+
+  /** Charges a month now, rather than waiting for the hourly check. Safe to repeat. */
+  @Post('charge')
+  @HttpCode(200)
+  charge(
+    @CurrentUser() user: CurrentUserContext,
+    @Body(new ZodValidationPipe(chargeMonthSchema)) body: { month: string },
+  ): Promise<{ month: string; charged: number }> {
+    return this.billing.chargeMonth(body.month, user);
+  }
 }
 
 /** A company's own plan and use (Settings → Plan and billing). */
@@ -58,10 +117,17 @@ export class PlatformController {
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('settings:VIEW')
 export class BillingController {
-  constructor(private readonly plans: PlansService) {}
+  constructor(
+    private readonly plans: PlansService,
+    private readonly wallets: TenantBillingService,
+  ) {}
 
   @Get()
-  billing(@CurrentUser() user: CurrentUserContext): Promise<BillingDto> {
-    return this.plans.billing(user.tenantId);
+  async billing(@CurrentUser() user: CurrentUserContext): Promise<BillingDto> {
+    const [b, wallet] = await Promise.all([
+      this.plans.billing(user.tenantId),
+      this.wallets.wallet(user.tenantId),
+    ]);
+    return { ...b, wallet };
   }
 }

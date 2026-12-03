@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLANS, monthCharge, planInputSchema, withinLimit } from './plans';
+import {
+  DEFAULT_PLANS,
+  monthCharge,
+  planInputSchema,
+  previousMonth,
+  tenantWalletEntrySchema,
+  withinLimit,
+} from './plans';
 
 describe('plans', () => {
   it('charges the fee, plus each bilty beyond those included', () => {
@@ -28,5 +35,31 @@ describe('plans', () => {
     expect(planInputSchema.safeParse({ ...DEFAULT_PLANS[0], code: 'bad code' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('company wallet entries', () => {
+  it('needs how money came for top-ups, and a reason for adjustments', () => {
+    const base = { entryDate: '2026-12-03' };
+    expect(
+      tenantWalletEntrySchema.safeParse({ ...base, kind: 'TOPUP', amountPaise: 500 }).success,
+    ).toBe(false);
+    expect(
+      tenantWalletEntrySchema.safeParse({ ...base, kind: 'TOPUP', amountPaise: 500, mode: 'UPI' })
+        .success,
+    ).toBe(true);
+    expect(
+      tenantWalletEntrySchema.safeParse({ ...base, kind: 'ADJUSTMENT', amountPaise: -500 }).success,
+    ).toBe(false);
+    expect(
+      tenantWalletEntrySchema.safeParse({
+        ...base,
+        kind: 'ADJUSTMENT',
+        amountPaise: -500,
+        note: 'Discount',
+      }).success,
+    ).toBe(true);
+    expect(previousMonth('2027-01')).toBe('2026-12');
+    expect(previousMonth('2026-12')).toBe('2026-11');
   });
 });

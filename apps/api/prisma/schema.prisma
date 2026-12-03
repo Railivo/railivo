@@ -2162,3 +2162,42 @@ model Plan {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
+
+/// A company's wallet with the platform, which pays its plan (decision 0073). One per company.
+model TenantWallet {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @unique @db.Uuid
+  balancePaise     Int      @default(0)
+  /// How far below zero it may go before the company is overdue; empty means not at all.
+  creditLimitPaise Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  entries TenantWalletEntry[]
+}
+
+/// One change to a company's wallet: money in or out, a monthly charge, or a correction (0073).
+model TenantWalletEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  walletId      String       @db.Uuid
+  /// TOPUP, REFUND, FEE, USAGE or ADJUSTMENT.
+  kind          String
+  /// Signed: plus adds to the wallet.
+  amountPaise   Int
+  entryDate     DateTime     @db.Date
+  /// For FEE and USAGE: the month charged, YYYY-MM. Each is charged once.
+  periodMonth   String?
+  mode          PaymentMode?
+  reference     String?
+  note          String?
+  createdById   String?      @db.Uuid
+  createdByName String?
+  createdAt     DateTime     @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  wallet TenantWallet @relation(fields: [walletId], references: [id])
+
+  @@unique([walletId, kind, periodMonth])
+  @@index([walletId, createdAt])
+}

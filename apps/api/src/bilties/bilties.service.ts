@@ -38,6 +38,7 @@ import { CustomFieldsService, storedValues } from '../custom-fields/custom-field
 import { Prisma } from '../generated/prisma/client';
 import { stationRefSelect, toStationRef } from '../masters/mappers';
 import { PartiesService } from '../parties/parties.service';
+import { PlansService } from '../platform/plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuotationsService } from '../quotations/quotations.service';
 import { RequirementsService } from '../requirements/requirements.service';
@@ -94,6 +95,7 @@ export class BiltiesService {
     private readonly postings: PostingsService,
     private readonly approvals: ApprovalsService,
     private readonly requirements: RequirementsService,
+    private readonly plans: PlansService,
   ) {}
 
   async list(
@@ -203,6 +205,7 @@ export class BiltiesService {
   }
 
   async create(user: CurrentUserContext, input: BiltyInput): Promise<BiltyDto> {
+    await this.plans.assertCanBook(this.prisma, user.tenantId);
     // A new number series is created on first use; if two bilties race to create it,
     // the loser retries once and gets the next number.
     for (let attempt = 1; ; attempt++) {

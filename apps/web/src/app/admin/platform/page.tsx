@@ -1,9 +1,17 @@
-import { type PlanDto, type PlatformTenantDto, SUBSCRIPTION_STATUS_LABELS } from '@railivo/shared';
+import {
+  formatInr,
+  type PlanDto,
+  type PlatformTenantDto,
+  previousMonth,
+  SUBSCRIPTION_STATUS_LABELS,
+} from '@railivo/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDay } from '@/lib/dates';
 import { TenantPlanForm } from './platform-forms';
+import { ChargeMonthForm } from './wallet-forms';
 
 export const metadata: Metadata = { title: 'Companies' };
 
@@ -21,6 +29,13 @@ export default async function PlatformPage() {
         title="Companies"
         description="Every company using Railivo: its plan and status, and how much it uses this month."
       />
+      <Card className="p-5">
+        <ChargeMonthForm
+          lastMonth={previousMonth(
+            new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7),
+          )}
+        />
+      </Card>
       {tenants.map((t) => {
         const plan = plans.find((p) => p.code === t.plan?.code);
         return (
@@ -46,6 +61,24 @@ export default async function PlatformPage() {
               {plan?.maxBranches ? ` of ${plan.maxBranches}` : ''} · {t.biltiesThisMonth} bilties
               this month{plan ? ` of ${plan.includedBilties} included` : ''}
             </p>
+            {t.isPlatform ? null : (
+              <p className="text-sm">
+                Wallet{' '}
+                <span
+                  className={`font-semibold tabular-nums ${t.overdue ? 'text-red-700' : 'text-slate-900'}`}
+                >
+                  {formatInr(t.walletBalancePaise)}
+                </span>
+                {t.overdue ? <span className="text-red-700"> · payment due</span> : null}
+                {' · '}
+                <Link
+                  href={`/admin/platform/${t.id}`}
+                  className="font-medium text-brand-700 hover:underline"
+                >
+                  Open wallet
+                </Link>
+              </p>
+            )}
             {t.isPlatform ? null : <TenantPlanForm t={t} plans={plans} />}
           </Card>
         );
