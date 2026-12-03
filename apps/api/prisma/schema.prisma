@@ -2201,3 +2201,27 @@ model TenantWalletEntry {
   @@unique([walletId, kind, periodMonth])
   @@index([walletId, createdAt])
 }
+
+/// A logistics company asking to use Railivo; the platform approves or rejects it (decision 0074).
+model SignupRequest {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  companyName   String
+  companyCode   String
+  contactName   String
+  email         String
+  mobile        String
+  city          String?
+  planCode      String
+  message       String?
+  /// PENDING, APPROVED or REJECTED.
+  status        String    @default("PENDING")
+  createdAt     DateTime  @default(now())
+  decidedAt     DateTime?
+  decidedByName String?
+  /// Why it was rejected.
+  reason        String?
+  /// The company made when it was approved.
+  tenantId      String?   @db.Uuid
+
+  @@index([status, createdAt])
+}

@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { previousMonth } from '@railivo/shared';
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TenantBillingService } from '../src/platform/tenant-billing.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
@@ -296,5 +297,97 @@ describe('platform: company wallets and the monthly charge', () => {
       data: { trialEndsAt: new Date(`${thisMonth}-01`) },
     });
     expect((await billing.chargeMonth(lastMonth, null)).charged).toBe(0);
+  });
+});
+
+describe('platform: companies signing up', () => {
+  const server = () => request(app.getHttpServer());
+  const asking = {
+    companyName: 'Shah Cargo',
+    companyCode: 'shah-cargo',
+    contactName: 'Ravi Shah',
+    email: 'ravi@shah.test',
+    mobile: '9876543210',
+    city: 'Surat',
+    planCode: 'BUSINESS',
+  };
+
+  it('takes a request on the website, and makes the company when the platform approves it', async () => {
+    const plans = (await server().get('/public/plans')).body;
+    expect(plans.map((p: { code: string }) => p.code)).toEqual([
+      'STARTER',
+      'BUSINESS',
+      'ENTERPRISE',
+    ]);
+    expect(plans[0]).not.toHaveProperty('id');
+
+    expect((await server().post('/public/signups').send(asking)).body).toEqual({ received: true });
+    // The code is taken while the first request waits, and by companies already using Railivo.
+    expect((await server().post('/public/signups').send(asking)).body.message).toMatch(/taken/);
+    expect(
+      (
+        await server()
+          .post('/public/signups')
+          .send({ ...asking, companyCode: 'naad' })
+      ).body.message,
+    ).toMatch(/taken/);
+    expect(
+      (
+        await server()
+          .post('/public/signups')
+          .send({ ...asking, companyCode: 'other', planCode: 'NOPE' })
+      ).body.message,
+    ).toMatch(/plans offered/);
+
+    expect((await partnerOwner.get('/platform/signups')).status).toBe(403);
+    const waiting = (await owner.get('/platform/signups?status=PENDING')).body;
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).toMatchObject({ companyName: 'Shah Cargo', status: 'PENDING' });
+
+    const approved = await owner.post(`/platform/signups/${waiting[0].id}/approve`);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(approved.body).toMatchObject({
+      companyCode: 'shah-cargo',
+      email: 'ravi@shah.test',
+      temporaryPassword: expect.any(String),
+    });
+    expect((await owner.post(`/platform/signups/${waiting[0].id}/approve`)).status).toBe(400);
+    const company = (await owner.get('/platform/tenants')).body.find(
+      (t: { slug: string }) => t.slug === 'shah-cargo',
+    );
+    expect(company).toMatchObject({
+      name: 'Shah Cargo',
+      status: 'TRIAL',
+      plan: { code: 'BUSINESS' },
+      trialEndsAt: approved.body.trialEndsAt,
+    });
+
+    // Its first user signs in with the company code and must set their own password.
+    const login = await server().post('/auth/login').send({
+      tenantSlug: 'shah-cargo',
+      email: 'ravi@shah.test',
+      password: approved.body.temporaryPassword,
+    });
+    expect(login.status, JSON.stringify(login.body)).toBe(200);
+    expect(login.body.user).toMatchObject({
+      roles: ['SUPER_ADMIN'],
+      mustChangePassword: true,
+      platform: false,
+    });
+    expect(await prisma.auditLog.count({ where: { action: 'signup.approved' } })).toBe(1);
+  });
+
+  it('rejects a request with a reason', async () => {
+    await server().post('/public/signups').send(asking);
+    const [r] = (await owner.get('/platform/signups')).body;
+    expect((await owner.post(`/platform/signups/${r.id}/reject`, { reason: 'x' })).status).toBe(
+      400,
+    );
+    const rejected = await owner.post(`/platform/signups/${r.id}/reject`, {
+      reason: 'Not a logistics company',
+    });
+    expect(rejected.body).toMatchObject({ status: 'REJECTED', reason: 'Not a logistics company' });
+    // Its code is free again.
+    expect((await server().post('/public/signups').send(asking)).body).toEqual({ received: true });
   });
 });

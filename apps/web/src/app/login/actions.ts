@@ -15,6 +15,8 @@ import { homePathFor, setSessionCookies } from '@/lib/session';
 export interface LoginState {
   error?: string;
   email?: string;
+  /** Another company's code, when signing in to it (decision 0074). */
+  company?: string;
   /** The password was right; a code from the app is needed (decision 0027). */
   challenge?: string;
 }
@@ -58,8 +60,12 @@ async function finish(session: LoginResponse): Promise<string | null> {
 
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get('email') ?? '');
+  // Another company using Railivo signs in with its own code; empty means this site's company.
+  const company = String(formData.get('company') ?? '')
+    .trim()
+    .toLowerCase();
   const parsed = loginSchema.safeParse({
-    tenantSlug: config.tenantSlug,
+    tenantSlug: company || config.tenantSlug,
     email,
     password: String(formData.get('password') ?? ''),
   });
@@ -76,7 +82,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     if (isTwoStepChallenge(result)) return { challenge: result.challenge, email };
     home = await finish(result);
   } catch (error) {
-    return failure(error, email, 'Incorrect email or password.');
+    return { ...failure(error, email, 'Incorrect email or password.'), company };
   }
   if (!home) return { error: 'This account does not have access yet. Contact the office.', email };
   redirect(home);

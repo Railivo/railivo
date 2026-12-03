@@ -265,3 +265,67 @@ export function previousMonth(month: string): string {
 export const chargeMonthSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month'),
 });
+
+/* ---------- Signing up (decision 0074) ---------- */
+
+/** The short code a company signs in with, e.g. "shah-cargo". */
+export const companyCodeSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z][a-z0-9-]{2,29}$/,
+    'Use 3 to 30 small letters, digits or -, starting with a letter, e.g. shah-cargo',
+  );
+
+/** A logistics company asking to use Railivo; the platform approves it (decision 0074). */
+export const signupSchema = z.object({
+  companyName: z.string().trim().min(2, 'Enter your company’s name').max(120),
+  companyCode: companyCodeSchema,
+  contactName: z.string().trim().min(2, 'Enter your name').max(80),
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address')),
+  mobile: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, '').slice(-10))
+    .refine((v) => /^[6-9]\d{9}$/.test(v), 'Enter a 10-digit mobile number'),
+  city: z.preprocess(blankText, z.string().trim().max(80).optional()),
+  planCode: z.string().trim().toUpperCase().min(2).max(24),
+  message: z.preprocess(blankText, z.string().trim().max(1000).optional()),
+});
+export type SignupInput = z.infer<typeof signupSchema>;
+
+export const SIGNUP_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type SignupStatus = (typeof SIGNUP_STATUSES)[number];
+
+export interface SignupDto extends SignupInput {
+  id: string;
+  status: SignupStatus;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  reason: string | null;
+  tenantId: string | null;
+}
+
+/** Shown once to the platform when a company is approved, to send to its first user. */
+export interface SignupApprovedDto {
+  companyCode: string;
+  email: string;
+  temporaryPassword: string;
+  trialEndsAt: string;
+}
+
+/** The plans a company can choose when signing up: name, price and what is included. */
+export type PublicPlanDto = Pick<
+  PlanDto,
+  | 'code'
+  | 'name'
+  | 'description'
+  | 'monthlyFeePaise'
+  | 'includedBilties'
+  | 'extraBiltyPaise'
+  | 'maxBranches'
+  | 'maxUsers'
+  | 'features'
+>;
