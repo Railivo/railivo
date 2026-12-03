@@ -48,6 +48,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { InvoicesService } from '../invoices/invoices.service';
+import { Feature } from '../platform/feature.guard';
 import { RequirementsService } from '../requirements/requirements.service';
 import { SettingsService } from '../settings/settings.service';
 import { LeaseholderAreaService } from './leaseholder-area.service';
@@ -72,6 +73,7 @@ export class PortalUsersController {
   }
 
   /** Logins are access, so making them needs the users area, not just customers. */
+  @Feature('customerPortal')
   @Post('parties/:id/portal-users')
   @Can('users:EDIT')
   create(
@@ -144,6 +146,7 @@ export class PortalUsersController {
 }
 
 /** What a logged-in customer sees: only their own bilties and requests (decisions 0038, 0039). */
+@Feature('customerPortal')
 @Controller('portal')
 @Roles(...PORTAL_ROLES)
 @Can('bilties:VIEW')

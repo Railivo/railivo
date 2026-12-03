@@ -53,7 +53,9 @@ export function homePathFor(user: AuthUser): string {
   if (user.twoStep?.setupRequired) return '/account/two-step';
   if (hasAnyRole(user.roles, ADMIN_PANEL_ROLES)) return '/admin';
   if (user.agentId && hasAnyRole(user.roles, AGENT_AREA_ROLES)) return '/agent';
-  if (user.partyId && hasAnyRole(user.roles, PORTAL_ROLES)) return '/portal';
+  // The customer portal is part of some plans only (decision 0075).
+  const portal = !user.features || user.features.includes('customerPortal');
+  if (portal && user.partyId && hasAnyRole(user.roles, PORTAL_ROLES)) return '/portal';
   if (user.leaseholderId && hasAnyRole(user.roles, LEASEHOLDER_AREA_ROLES)) return '/leaseholder';
   return '/no-access';
 }

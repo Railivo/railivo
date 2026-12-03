@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Permissions } from './permissions';
+import type { PlanFeature } from './plans';
 import type { Role } from './roles';
 
 export const loginSchema = z.object({
@@ -39,6 +40,8 @@ export interface AuthUser {
   permissions: Permissions;
   /** A super admin of the company that runs Railivo: sees the Platform area (decision 0072). */
   platform: boolean;
+  /** What the company's plan includes; null when it has no plan, so everything (decision 0075). */
+  features: PlanFeature[] | null;
   /** Branches they are limited to; empty means all. */
   branchIds: string[];
 }

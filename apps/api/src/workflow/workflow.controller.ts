@@ -26,6 +26,7 @@ import { z } from 'zod';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { WorkflowService } from './workflow.service';
 
 /** Settings → Workflow: rules per status step and sub-steps (docs/PLAN.md 9d, 3F-3). */
@@ -40,6 +41,7 @@ export class WorkflowController {
     return this.workflow.rules(user.tenantId);
   }
 
+  @Feature('customisation')
   @Post('rules')
   @Can('settings:EDIT')
   createRule(
@@ -49,6 +51,7 @@ export class WorkflowController {
     return this.workflow.saveRule(user, null, body);
   }
 
+  @Feature('customisation')
   @Put('rules/:id')
   @Can('settings:EDIT')
   updateRule(
@@ -65,6 +68,7 @@ export class WorkflowController {
     return this.workflow.steps(user.tenantId);
   }
 
+  @Feature('customisation')
   @Post('steps')
   @Can('settings:EDIT')
   createStep(
@@ -74,6 +78,7 @@ export class WorkflowController {
     return this.workflow.saveStep(user, null, body);
   }
 
+  @Feature('customisation')
   @Put('steps/:id')
   @Can('settings:EDIT')
   updateStep(

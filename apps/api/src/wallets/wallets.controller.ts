@@ -29,6 +29,7 @@ import {
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { PortalService } from '../portal/portal.service';
 import { WalletsService } from './wallets.service';
 
@@ -153,6 +154,7 @@ export class InvoiceWalletController {
 }
 
 /** A customer's own wallet, in their portal, and paying their bilties from it. */
+@Feature('customerPortal')
 @Controller('portal')
 @Roles(...PORTAL_ROLES)
 @Can('bilties:VIEW')

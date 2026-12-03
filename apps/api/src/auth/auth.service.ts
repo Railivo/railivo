@@ -18,6 +18,7 @@ import {
   type LoginInput,
   type LoginResponse,
   type LoginResult,
+  type PlanFeature,
   type SecuritySettings,
   type TwoStepDisableInput,
   type TwoStepEnabledDto,
@@ -65,7 +66,10 @@ export function toAuthUser(
   user: User,
   access: ResolvedAccess,
   twoStepSetupRequired = false,
-  platform = false,
+  company: { platform: boolean; features: PlanFeature[] | null } = {
+    platform: false,
+    features: null,
+  },
 ): AuthUser {
   return {
     id: user.id,
@@ -83,7 +87,8 @@ export function toAuthUser(
     roleName: access.role?.name ?? null,
     permissions: access.permissions,
     branchIds: access.branchIds,
-    platform,
+    platform: company.platform,
+    features: company.features,
   };
 }
 
@@ -290,14 +295,24 @@ export class AuthService {
     });
   }
 
-  /** A super admin of the platform company (decision 0072). */
-  private async isPlatform(user: User): Promise<boolean> {
-    if (!user.roles.includes('SUPER_ADMIN')) return false;
+  /**
+   * Whether the user is a super admin of the platform company (decision 0072), and what their
+   * company's plan includes (decision 0075; null = no plan, everything).
+   */
+  private async company(
+    user: User,
+  ): Promise<{ platform: boolean; features: PlanFeature[] | null }> {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: user.tenantId },
-      select: { isPlatform: true },
+      select: { isPlatform: true, planCode: true },
     });
-    return Boolean(tenant?.isPlatform);
+    const plan = tenant?.planCode
+      ? await this.prisma.plan.findUnique({ where: { code: tenant.planCode } })
+      : null;
+    return {
+      platform: Boolean(tenant?.isPlatform) && user.roles.includes('SUPER_ADMIN'),
+      features: plan ? (plan.features as PlanFeature[]) : null,
+    };
   }
 
   async me(userId: string): Promise<AuthUser> {
@@ -307,7 +322,7 @@ export class AuthService {
       user,
       await this.access.resolve(user),
       await this.twoStepSetupRequired(user),
-      await this.isPlatform(user),
+      await this.company(user),
     );
   }
 
@@ -398,7 +413,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync(payload, { expiresIn: ACCESS_TOKEN_TTL_SECONDS });
 
     return {
-      authUser: toAuthUser(user, access, setupRequired, await this.isPlatform(user)),
+      authUser: toAuthUser(user, access, setupRequired, await this.company(user)),
       tokens: {
         accessToken,
         accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,

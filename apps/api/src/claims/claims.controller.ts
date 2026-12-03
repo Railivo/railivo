@@ -37,6 +37,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PhotosService, type UploadedImage } from '../photos/photos.service';
+import { Feature } from '../platform/feature.guard';
 import { PortalService } from '../portal/portal.service';
 import { ClaimsService } from './claims.service';
 
@@ -148,6 +149,7 @@ export class ClaimsController {
 }
 
 /** A customer's claims on their own shipments, from their portal (decision 0051). */
+@Feature('customerPortal')
 @Controller('portal/claims')
 @Roles(...PORTAL_ROLES)
 @Can('bilties:VIEW')

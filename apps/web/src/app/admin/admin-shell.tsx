@@ -1,6 +1,6 @@
 'use client';
 
-import type { Permissions } from '@railivo/shared';
+import type { Permissions, PlanFeature } from '@railivo/shared';
 import { ChevronDown, KeyRound, LogOut, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -195,7 +195,13 @@ export function AdminShell({
   counts = {},
   children,
 }: {
-  user: { name: string; role: string; permissions: Permissions; platform?: boolean };
+  user: {
+    name: string;
+    role: string;
+    permissions: Permissions;
+    platform?: boolean;
+    features?: PlanFeature[] | null;
+  };
   canCreateBilty: boolean;
   theme: 'light' | 'dark';
   /** Waiting work by page address, for the dock badges. */
@@ -204,7 +210,7 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const sections = visibleSections(user.permissions, user.platform);
+  const sections = visibleSections(user.permissions, user.platform, user.features ?? null);
   const active = activeFor(sections, pathname, search);
 
   return (

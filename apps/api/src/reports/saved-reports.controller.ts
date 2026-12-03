@@ -26,6 +26,7 @@ import { AuditService } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { sendReportFile } from './reports.controller';
 import { SavedReportsService } from './saved-reports.service';
@@ -75,6 +76,7 @@ export class SavedReportsController {
     return this.saved.get(user, id);
   }
 
+  @Feature('customisation')
   @Post()
   create(
     @CurrentUser() user: CurrentUserContext,
@@ -83,6 +85,7 @@ export class SavedReportsController {
     return this.saved.save(user, null, body);
   }
 
+  @Feature('customisation')
   @Put(':id')
   update(
     @CurrentUser() user: CurrentUserContext,
@@ -92,6 +95,7 @@ export class SavedReportsController {
     return this.saved.save(user, id, body);
   }
 
+  @Feature('customisation')
   @Delete(':id')
   @HttpCode(204)
   remove(

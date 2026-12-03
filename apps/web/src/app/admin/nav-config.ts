@@ -1,4 +1,4 @@
-import type { AccessLevel, PermissionArea, Permissions } from '@railivo/shared';
+import type { AccessLevel, PermissionArea, Permissions, PlanFeature } from '@railivo/shared';
 import { can } from '@railivo/shared';
 import {
   BadgeCheck,
@@ -64,12 +64,16 @@ export interface NavItem {
   need?: [PermissionArea, AccessLevel][];
   /** Only for the platform's super admins (decision 0072). */
   platformOnly?: boolean;
+  /** Hidden when the company's plan doesn't include it (decision 0075). */
+  feature?: PlanFeature;
 }
 
 export interface NavSection {
   key: string;
   label: string;
   items: NavItem[];
+  /** The whole section is part of a plan feature (decision 0075). */
+  feature?: PlanFeature;
 }
 
 export const SECTIONS: NavSection[] = [
@@ -263,6 +267,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     key: 'accounts',
+    feature: 'accounts',
     label: 'Accounts',
     items: [
       {
@@ -444,6 +449,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Notifications',
+        feature: 'notifications',
         hint: 'WhatsApp and SMS messages to consignors and consignees at each step: on or off, who gets which, and the wording',
         href: '/admin/settings/notifications',
         icon: MessageSquare,
@@ -451,6 +457,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Print designer',
+        feature: 'customisation',
         hint: 'How your bilty and load manifest print: sections, headings, what to leave off, a note, copies per sheet',
         href: '/admin/settings/print',
         icon: Printer,
@@ -458,6 +465,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Custom fields',
+        feature: 'customisation',
         hint: 'Add your own fields to bilties and other records',
         href: '/admin/settings/fields',
         icon: SlidersHorizontal,
@@ -465,6 +473,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Form layout',
+        feature: 'customisation',
         hint: 'Shape the bilty form: section order and names, hide or require optional fields, and what a new bilty starts with',
         href: '/admin/settings/forms',
         icon: LayoutList,
@@ -472,6 +481,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         label: 'Workflow',
+        feature: 'customisation',
         hint: 'What each bilty step needs (e.g. the PWB number before loading), checklists, who may do it, and your own sub-steps',
         href: '/admin/settings/workflow',
         icon: Workflow,
@@ -530,15 +540,24 @@ export const SECTIONS: NavSection[] = [
 ];
 
 /** Sections and items this user can use; empty sections are dropped. */
-export function visibleSections(permissions: Permissions, platform = false): NavSection[] {
-  return SECTIONS.map((s) => ({
-    ...s,
-    items: s.items.filter(
-      (i) =>
-        (platform || !i.platformOnly) &&
-        (!i.need || i.need.some(([area, level]) => can(permissions, area, level))),
-    ),
-  })).filter((s) => s.items.length);
+export function visibleSections(
+  permissions: Permissions,
+  platform = false,
+  /** The company's plan features; null means no plan, so everything. */
+  features: readonly PlanFeature[] | null = null,
+): NavSection[] {
+  const has = (f?: PlanFeature) => !f || !features || features.includes(f);
+  return SECTIONS.filter((s) => has(s.feature))
+    .map((s) => ({
+      ...s,
+      items: s.items.filter(
+        (i) =>
+          (platform || !i.platformOnly) &&
+          has(i.feature) &&
+          (!i.need || i.need.some(([area, level]) => can(permissions, area, level))),
+      ),
+    }))
+    .filter((s) => s.items.length);
 }
 
 /** How well an item matches the current page (longest href wins); -1 if not at all. */
