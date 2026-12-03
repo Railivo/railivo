@@ -8,8 +8,8 @@ import {
 } from '@railivo/shared';
 import { readRupees } from '@/lib/amounts';
 import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
-import { config } from '@/lib/config';
 import { text, zodFieldErrors } from '@/lib/forms';
+import { currentSite } from '@/lib/site';
 
 export interface TrackState {
   error?: string;
@@ -25,7 +25,7 @@ export async function trackAction(_prev: TrackState, form: FormData): Promise<Tr
   const parsed = trackQuerySchema.safeParse(values);
   if (!parsed.success) return { values, fieldErrors: zodFieldErrors(parsed.error) };
   try {
-    const result = await apiFetch<PublicTracking>(`/public/track/${config.tenantSlug}`, {
+    const result = await apiFetch<PublicTracking>(`/public/track/${(await currentSite()).slug}`, {
       method: 'POST',
       body: JSON.stringify(parsed.data),
     });
@@ -69,7 +69,7 @@ export async function complaintAction(
   });
   if (!parsed.success) return { fieldErrors: zodFieldErrors(parsed.error) };
   try {
-    const claim = await apiFetch<PublicClaimDto>(`/public/claims/${config.tenantSlug}`, {
+    const claim = await apiFetch<PublicClaimDto>(`/public/claims/${(await currentSite()).slug}`, {
       method: 'POST',
       body: JSON.stringify(parsed.data),
     });

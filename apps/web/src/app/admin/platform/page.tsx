@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDay } from '@/lib/dates';
-import { TenantPlanForm } from './platform-forms';
+import { DomainForm, TenantPlanForm } from './platform-forms';
 import { ChargeMonthForm } from './wallet-forms';
 
 export const metadata: Metadata = { title: 'Companies' };
@@ -80,6 +80,7 @@ export default async function PlatformPage() {
               </p>
             )}
             {t.isPlatform ? null : <TenantPlanForm t={t} plans={plans} />}
+            {t.isPlatform ? null : <DomainForm t={t} />}
           </Card>
         );
       })}

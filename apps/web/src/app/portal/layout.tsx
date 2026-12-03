@@ -2,7 +2,7 @@ import { KeyRound, LogOut } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
-import { Logo, Splash } from '@/components/brand';
+import { BrandLogo, Splash } from '@/components/brand';
 import { PageTransition } from '@/components/motion';
 import { ThemeRoot, ThemeToggle } from '@/components/theme';
 import { requirePortalUser } from '@/lib/session';
@@ -23,7 +23,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <header className="sticky top-0 z-30 px-3 pt-3">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl">
           <Link href="/portal" aria-label="Your shipments" className="flex items-center gap-2">
-            <Logo size={30} />
+            <BrandLogo brand={user.brand} size={30} />
           </Link>
           <div className="hidden sm:block">
             <PortalNav />

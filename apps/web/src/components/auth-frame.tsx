@@ -1,6 +1,7 @@
+import type { BrandDto } from '@railivo/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Logo, LogoMark, Splash } from './brand';
+import { BrandLogo, LogoMark, Splash } from './brand';
 
 /** Login and password pages: brand panel with a moving train on the left, the form on the right. */
 export function AuthFrame({
@@ -8,11 +9,14 @@ export function AuthFrame({
   description,
   children,
   footer,
+  brand,
 }: {
   title: string;
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** The company's own brand on its own address (decision 0076). */
+  brand?: BrandDto | null;
 }) {
   return (
     <>
@@ -28,7 +32,7 @@ export function AuthFrame({
             className="absolute -right-24 bottom-0 size-80 rounded-full bg-rail/60 blur-3xl"
           />
           <Link href="/" className="relative">
-            <Logo size={38} light />
+            <BrandLogo brand={brand} size={38} light />
           </Link>
           <div className="relative">
             <p className="animate-blur-in max-w-md text-5xl font-extrabold leading-[1.05] tracking-tight">

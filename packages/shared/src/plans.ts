@@ -148,6 +148,8 @@ export interface PlatformTenantDto {
   branches: number;
   /** Bilties booked this month (India time), against those included. */
   biltiesThisMonth: number;
+  /** Its own web address, if it has one (decision 0076). */
+  customDomain: string | null;
   /** Its wallet with the platform (decision 0073). */
   walletBalancePaise: number;
   overdue: boolean;
@@ -329,3 +331,35 @@ export type PublicPlanDto = Pick<
   | 'maxUsers'
   | 'features'
 >;
+
+/* ---------- Own brand and domain (decision 0076) ---------- */
+
+/** A company's own name and logo, shown instead of Railivo's when its plan includes it. */
+export interface BrandDto {
+  name: string;
+  /** A short-lived link to its logo, or null for none. */
+  logoUrl: string | null;
+}
+
+/** What a web address belongs to: a company with its own domain, and its brand if it has one. */
+export interface SiteDto {
+  /** The company code its pages and sign-in use. */
+  slug: string;
+  brand: BrandDto | null;
+}
+
+/** A web address a company's own site is served on, e.g. parcel.shahcargo.in. */
+export const customDomainSchema = z.object({
+  customDomain: z.preprocess(
+    (v) => (typeof v === 'string' && !v.trim() ? null : v),
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
+        'Enter a web address like parcel.yourcompany.in, without https://',
+      )
+      .nullable(),
+  ),
+});

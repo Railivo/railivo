@@ -11,8 +11,8 @@ import {
 import { redirect } from 'next/navigation';
 import { readKg } from '@/lib/amounts';
 import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
-import { config } from '@/lib/config';
 import { type FormState, text, zodFieldErrors } from '@/lib/forms';
+import { currentSite } from '@/lib/site';
 import { shipmentRequestFromForm } from './form-values';
 
 /** A price estimate from the rate master, or null when there is none for the route. */
@@ -28,7 +28,7 @@ export async function quoteAction(
     weightGrams: kg.grams,
   });
   if (!parsed.success) return null;
-  return apiFetch<PublicQuoteDto>(`/public/quote/${config.tenantSlug}`, {
+  return apiFetch<PublicQuoteDto>(`/public/quote/${(await currentSite()).slug}`, {
     method: 'POST',
     body: JSON.stringify(parsed.data),
   })
@@ -66,7 +66,7 @@ export async function bookAction(_prev: FormState, form: FormData): Promise<Form
   }
   let made: PublicBookingDto;
   try {
-    made = await apiFetch<PublicBookingDto>(`/public/book/${config.tenantSlug}`, {
+    made = await apiFetch<PublicBookingDto>(`/public/book/${(await currentSite()).slug}`, {
       method: 'POST',
       body: JSON.stringify(parsed.data),
     });
@@ -90,7 +90,7 @@ export async function requestStatusAction(
   if (!parsed.success) return { values, fieldErrors: zodFieldErrors(parsed.error) };
   try {
     const result = await apiFetch<PublicRequestStatusDto>(
-      `/public/request-status/${config.tenantSlug}`,
+      `/public/request-status/${(await currentSite()).slug}`,
       { method: 'POST', body: JSON.stringify(parsed.data) },
     );
     return { values, result };

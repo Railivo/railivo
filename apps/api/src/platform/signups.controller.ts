@@ -8,18 +8,30 @@ import {
   type SignupDto,
   type SignupInput,
   type SignupStatus,
+  type SiteDto,
   signupSchema,
   walletEntryCancelSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Public, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PlansService } from './plans.service';
 import { SignupsService } from './signups.service';
 
 /** Signing up to use Railivo, from the website (decision 0074). */
 @Controller('public')
 export class PublicSignupController {
-  constructor(private readonly signups: SignupsService) {}
+  constructor(
+    private readonly signups: SignupsService,
+    private readonly planService: PlansService,
+  ) {}
+
+  /** Which company a web address belongs to, so its own site shows its brand (decision 0076). */
+  @Get('site')
+  @Public()
+  site(@Query('host') host?: string): Promise<SiteDto | null> {
+    return host ? this.planService.siteFor(host.slice(0, 255)) : Promise.resolve(null);
+  }
 
   @Get('plans')
   @Public()

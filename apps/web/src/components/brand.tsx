@@ -1,3 +1,4 @@
+import type { BrandDto } from '@railivo/shared';
 import { SplashSeen } from './splash-seen';
 
 /**
@@ -42,6 +43,42 @@ export function Logo({ size = 32, light = false }: { size?: number; light?: bool
         style={{ fontSize: size * 0.6 }}
       >
         Railivo
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The company's own name and logo when its plan includes its own brand (decision 0076);
+ * otherwise Railivo's.
+ */
+export function BrandLogo({
+  brand,
+  size = 32,
+  light = false,
+}: {
+  brand?: BrandDto | null;
+  size?: number;
+  light?: boolean;
+}) {
+  if (!brand) return <Logo size={size} light={light} />;
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      {brand.logoUrl ? (
+        // A short-lived private link; not something Next's image optimiser can fetch.
+        // biome-ignore lint/performance/noImgElement: private, short-lived file link
+        <img
+          src={brand.logoUrl}
+          alt=""
+          style={{ height: size, width: 'auto', maxWidth: size * 3 }}
+          className="object-contain"
+        />
+      ) : null}
+      <span
+        className={`font-extrabold tracking-tight ${light ? 'text-white' : 'text-ink'}`}
+        style={{ fontSize: size * 0.55 }}
+      >
+        {brand.name}
       </span>
     </span>
   );

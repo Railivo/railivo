@@ -1,11 +1,11 @@
 'use client';
 
-import type { Permissions, PlanFeature } from '@railivo/shared';
+import type { BrandDto, Permissions, PlanFeature } from '@railivo/shared';
 import { ChevronDown, KeyRound, LogOut, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Logo } from '@/components/brand';
+import { BrandLogo } from '@/components/brand';
 import { PageTransition } from '@/components/motion';
 import { ThemeToggle } from '@/components/theme';
 import { logoutAction } from './actions';
@@ -201,6 +201,7 @@ export function AdminShell({
     permissions: Permissions;
     platform?: boolean;
     features?: PlanFeature[] | null;
+    brand?: BrandDto | null;
   };
   canCreateBilty: boolean;
   theme: 'light' | 'dark';
@@ -219,10 +220,10 @@ export function AdminShell({
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 rounded-[28px] border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl md:flex-nowrap md:rounded-full">
           <Link href="/admin" className="shrink-0" aria-label="Railivo home">
             <span className="hidden sm:inline">
-              <Logo size={34} />
+              <BrandLogo brand={user.brand} size={34} />
             </span>
             <span className="sm:hidden">
-              <Logo size={30} />
+              <BrandLogo brand={user.brand} size={30} />
             </span>
           </Link>
           <SectionTabs sections={sections} active={active?.section.key} />

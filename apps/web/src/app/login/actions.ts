@@ -9,8 +9,8 @@ import {
 } from '@railivo/shared';
 import { redirect } from 'next/navigation';
 import { ApiError, apiFetch, isApiUnavailable } from '@/lib/api';
-import { config } from '@/lib/config';
 import { homePathFor, setSessionCookies } from '@/lib/session';
+import { currentSite } from '@/lib/site';
 
 export interface LoginState {
   error?: string;
@@ -65,7 +65,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     .trim()
     .toLowerCase();
   const parsed = loginSchema.safeParse({
-    tenantSlug: company || config.tenantSlug,
+    tenantSlug: company || (await currentSite()).slug,
     email,
     password: String(formData.get('password') ?? ''),
   });

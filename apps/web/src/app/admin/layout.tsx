@@ -40,6 +40,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             permissions: user.permissions,
             platform: user.platform,
             features: user.features,
+            brand: user.brand,
           }}
           canCreateBilty={can(user.permissions, 'bilties', 'EDIT')}
           theme={theme}

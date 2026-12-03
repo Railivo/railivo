@@ -13,6 +13,7 @@ import { JwtService } from '@nestjs/jwt';
 import {
   ADMIN_PANEL_ROLES,
   type AuthUser,
+  type BrandDto,
   type ChangePasswordInput,
   hasAnyRole,
   type LoginInput,
@@ -31,6 +32,7 @@ import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../common/request-meta';
 import { ENV, type Env } from '../config/env';
 import type { User } from '../generated/prisma/client';
+import { PlansService } from '../platform/plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -66,9 +68,10 @@ export function toAuthUser(
   user: User,
   access: ResolvedAccess,
   twoStepSetupRequired = false,
-  company: { platform: boolean; features: PlanFeature[] | null } = {
+  company: { platform: boolean; features: PlanFeature[] | null; brand: BrandDto | null } = {
     platform: false,
     features: null,
+    brand: null,
   },
 ): AuthUser {
   return {
@@ -89,6 +92,7 @@ export function toAuthUser(
     branchIds: access.branchIds,
     platform: company.platform,
     features: company.features,
+    brand: company.brand,
   };
 }
 
@@ -100,6 +104,7 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly access: AccessService,
     @Inject(ENV) private readonly env: Env,
+    private readonly plans: PlansService,
   ) {}
 
   async login(input: LoginInput, meta: RequestMeta): Promise<LoginResult> {
@@ -301,7 +306,7 @@ export class AuthService {
    */
   private async company(
     user: User,
-  ): Promise<{ platform: boolean; features: PlanFeature[] | null }> {
+  ): Promise<{ platform: boolean; features: PlanFeature[] | null; brand: BrandDto | null }> {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: user.tenantId },
       select: { isPlatform: true, planCode: true },
@@ -312,6 +317,8 @@ export class AuthService {
     return {
       platform: Boolean(tenant?.isPlatform) && user.roles.includes('SUPER_ADMIN'),
       features: plan ? (plan.features as PlanFeature[]) : null,
+      // The company's own name and logo when its plan includes it (decision 0076).
+      brand: plan?.features.includes('ownBrand') ? await this.plans.brandFor(user.tenantId) : null,
     };
   }
 
