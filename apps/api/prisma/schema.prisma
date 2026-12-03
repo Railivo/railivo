@@ -76,6 +76,7 @@ model Tenant {
   commissionRules    CommissionRule[]
   commissions        Commission[]
   commissionPayments CommissionPayment[]
+  wallets            Wallet[]
 }
 
 model User {
@@ -2084,4 +2085,53 @@ model CommissionPayment {
   commissions Commission[]
 
   @@index([tenantId, paidOn])
+}
+
+/// Money an agent or customer keeps with the office (decision 0067). One per holder.
+model Wallet {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @db.Uuid
+  /// PARTY or AGENT.
+  holder           String
+  partyId          String?  @db.Uuid
+  agentId          String?  @db.Uuid
+  /// Kept in step with its entries, in the same transaction.
+  balancePaise     Int      @default(0)
+  /// How far below zero it may go; empty means not at all.
+  creditLimitPaise Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
+  entries WalletEntry[]
+
+  @@unique([tenantId, partyId])
+  @@unique([tenantId, agentId])
+}
+
+/// One change to a wallet; never edited, only cancelled (decision 0067).
+model WalletEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  tenantId      String       @db.Uuid
+  walletId      String       @db.Uuid
+  /// TOPUP, SPEND or REFUND.
+  kind          String
+  /// Signed: plus adds to the wallet.
+  amountPaise   Int
+  entryDate     DateTime     @db.Date
+  mode          PaymentMode?
+  reference     String?
+  note          String?
+  /// The bilty a SPEND paid for.
+  biltyId       String?      @db.Uuid
+  createdById   String?      @db.Uuid
+  createdByName String?
+  createdAt     DateTime     @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt])
+  @@index([tenantId, biltyId])
 }
