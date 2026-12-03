@@ -32,6 +32,8 @@ export const TASK_LINK_TYPES = [
   'LOADING_AGENT',
   'REQUIREMENT',
   'CLAIM',
+  'PARTY_WALLET',
+  'AGENT_WALLET',
 ] as const;
 export type TaskLinkType = (typeof TASK_LINK_TYPES)[number];
 
@@ -164,6 +166,18 @@ export const TASK_TRIGGERS = {
     link: 'CLAIM',
     conditions: ['minAgeHours', 'branchIds', 'minAmountPaise'],
     title: 'Settle or reject claim {ref}',
+  },
+  WALLET_BELOW_ZERO: {
+    label: 'Customer wallet below zero (using credit)',
+    link: 'PARTY_WALLET',
+    conditions: ['minAgeHours', 'minAmountPaise'],
+    title: 'Collect money for the wallet of {ref}',
+  },
+  AGENT_OVER_LIMIT: {
+    label: 'Agent at or over their To Pay credit limit',
+    link: 'AGENT_WALLET',
+    conditions: ['minAmountPaise'],
+    title: 'Ask {ref} to send To Pay money (limit reached)',
   },
 } as const satisfies Record<
   string,
@@ -384,6 +398,25 @@ export const DEFAULT_TASK_RULES: readonly (Omit<
     priority: 'HIGH',
     enabled: true,
     // Settling or rejecting needs Bilties: Full (decision 0051).
+    assignToBuiltInRole: 'ADMIN',
+  },
+  {
+    name: 'Wallets in credit',
+    trigger: 'WALLET_BELOW_ZERO',
+    conditions: { minAgeHours: 72, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 48,
+    priority: 'NORMAL',
+    enabled: true,
+    // Money is an accounts matter (decision 0071).
+    assignToBuiltInRole: 'ADMIN',
+  },
+  {
+    name: 'Agents at their limit',
+    trigger: 'AGENT_OVER_LIMIT',
+    conditions: { minAgeHours: 0, branchIds: [], modes: [], paymentTypes: [], minAmountPaise: 0 },
+    dueInHours: 24,
+    priority: 'HIGH',
+    enabled: true,
     assignToBuiltInRole: 'ADMIN',
   },
   {
