@@ -1,4 +1,5 @@
 import {
+  type BiltyWalletDto,
   can,
   formatInr,
   type InvoiceDto,
@@ -9,6 +10,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card, LinkButton, PageHeader, Table, Td, Th } from '@/components/ui';
+import { WalletPay } from '@/components/wallet-pay';
 import { adminFetch } from '@/lib/admin';
 import { ApiError } from '@/lib/api';
 import { formatDay } from '@/lib/dates';
@@ -16,6 +18,7 @@ import { requireAdminUser } from '@/lib/session';
 import { count } from '@/lib/text';
 import { InvoiceStatusBadge } from '../status-badge';
 import { CancelInvoiceForm, PayInvoiceForm } from './invoice-actions';
+import { payBillFromWalletAction } from './wallet-actions';
 
 export const metadata: Metadata = { title: 'Bill' };
 
@@ -42,6 +45,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     can(user.permissions, 'deliveries', 'FULL') &&
     inv.status !== 'CANCELLED' &&
     !inv.payments.length;
+  // Everything due on the bill can be paid from the customer's wallet (decision 0070).
+  const wallet = canPay
+    ? await adminFetch<BiltyWalletDto>(`/invoices/${id}/wallet`).catch(() => null)
+    : null;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const overdue = inv.status !== 'CANCELLED' && t.duePaise > 0 && inv.dueDate < today;
 
@@ -92,6 +99,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <p className="text-xs text-slate-500">Due by {formatDay(inv.dueDate)}</p>
         </Card>
       </div>
+
+      {wallet ? <WalletPay w={wallet} pay={payBillFromWalletAction.bind(null, id)} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section className="space-y-3">

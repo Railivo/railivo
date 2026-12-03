@@ -48,6 +48,7 @@ import { TrackingController } from '../shipments/tracking.controller';
 import {
   AgentWalletController,
   BiltyWalletController,
+  InvoiceWalletController,
   PortalWalletController,
   WalletsController,
 } from '../wallets/wallets.controller';
@@ -102,6 +103,7 @@ import { ExceptionsService } from './exceptions.service';
     PortalClaimsController,
     WalletsController,
     BiltyWalletController,
+    InvoiceWalletController,
     PortalWalletController,
     AgentWalletController,
     CommissionsController,

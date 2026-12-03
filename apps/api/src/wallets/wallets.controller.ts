@@ -127,6 +127,31 @@ export class BiltyWalletController {
   }
 }
 
+/** Paying a whole bill from its customer's wallet, in the office (decision 0070). */
+@Controller('invoices')
+@Roles(...ADMIN_PANEL_ROLES)
+export class InvoiceWalletController {
+  constructor(private readonly wallets: WalletsService) {}
+
+  @Get(':id/wallet')
+  @Can('deliveries:VIEW')
+  option(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto> {
+    return this.wallets.forInvoice(user, id);
+  }
+
+  @Post(':id/wallet-payment')
+  @Can('deliveries:EDIT')
+  pay(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto> {
+    return this.wallets.payInvoice(user, id);
+  }
+}
+
 /** A customer's own wallet, in their portal, and paying their bilties from it. */
 @Controller('portal')
 @Roles(...PORTAL_ROLES)
@@ -149,6 +174,24 @@ export class PortalWalletController {
   ): Promise<BiltyWalletDto | null> {
     const party = await this.portal.myParty(user);
     return this.wallets.forBilty(user, id, party.id);
+  }
+
+  @Get('bills/:id/wallet')
+  async billOption(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto> {
+    const party = await this.portal.myParty(user);
+    return this.wallets.forInvoice(user, id, party.id);
+  }
+
+  @Post('bills/:id/wallet-payment')
+  async payBill(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto> {
+    const party = await this.portal.myParty(user);
+    return this.wallets.payInvoice(user, id, party.id);
   }
 
   @Post('bilties/:id/wallet-payment')
