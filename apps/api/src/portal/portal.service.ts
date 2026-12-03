@@ -33,7 +33,7 @@ import { SettingsService } from '../settings/settings.service';
 
 /** No 0/O, 1/l/I: read over the phone without mistakes. */
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function temporaryPassword(length = 12) {
+export function temporaryPassword(length = 12) {
   return Array.from({ length }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 }
 

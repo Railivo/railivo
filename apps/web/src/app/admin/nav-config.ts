@@ -512,6 +512,13 @@ export const SECTIONS: NavSection[] = [
         platformOnly: true,
       },
       {
+        label: 'Sign-ups',
+        hint: 'Companies asking to use Railivo: approve to start their trial, or reject with a reason',
+        href: '/admin/platform/signups',
+        icon: Inbox,
+        platformOnly: true,
+      },
+      {
         label: 'Plans',
         hint: 'The plans companies subscribe to: price, bilties included, limits and features',
         href: '/admin/platform/plans',

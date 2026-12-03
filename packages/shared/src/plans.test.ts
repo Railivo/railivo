@@ -4,6 +4,7 @@ import {
   monthCharge,
   planInputSchema,
   previousMonth,
+  signupSchema,
   tenantWalletEntrySchema,
   withinLimit,
 } from './plans';
@@ -61,5 +62,29 @@ describe('company wallet entries', () => {
     ).toBe(true);
     expect(previousMonth('2027-01')).toBe('2026-12');
     expect(previousMonth('2026-12')).toBe('2026-11');
+  });
+});
+
+describe('signupSchema', () => {
+  const ok = {
+    companyName: 'Shah Cargo',
+    companyCode: 'Shah-Cargo',
+    contactName: 'Ravi Shah',
+    email: 'Ravi@Shah.test',
+    mobile: '+91 98765 43210',
+    planCode: 'starter',
+  };
+  it('tidies what is typed', () => {
+    expect(signupSchema.parse(ok)).toMatchObject({
+      companyCode: 'shah-cargo',
+      email: 'ravi@shah.test',
+      mobile: '9876543210',
+      planCode: 'STARTER',
+    });
+  });
+  it('refuses a bad company code or mobile', () => {
+    expect(signupSchema.safeParse({ ...ok, companyCode: '1abc' }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...ok, companyCode: 'a b' }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...ok, mobile: '12345' }).success).toBe(false);
   });
 });
