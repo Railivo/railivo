@@ -348,4 +348,85 @@ describe('wallets', () => {
     expect((await ops.get(`/invoices/${id}`)).body.status).toBe('PART_PAID');
     expect((await ops.get(`/invoices/${id}/wallet`)).body.duePaise).toBe(105_000);
   });
+
+  it('makes tasks for customer wallets long in credit and agents at their limit', async () => {
+    const tasks = async () =>
+      (
+        (await admin.get('/office-tasks?view=all')).body as {
+          title: string;
+          link: { href: string } | null;
+        }[]
+      )
+        .filter((t) => /wallet|limit reached/.test(t.title))
+        .map((t) => [t.title, t.link?.href]);
+    const customer = { holder: 'PARTY', holderId: partyId };
+    await admin.put('/wallets/credit', { ...customer, creditLimitPaise: 100_000 });
+    // Below zero, but only just: no task until three days have passed.
+    await prisma.wallet.updateMany({ where: { partyId }, data: { balancePaise: -20_000 } });
+    expect(await tasks()).toEqual([]);
+    await prisma.wallet.updateMany({
+      where: { partyId },
+      data: { updatedAt: new Date(Date.now() - 4 * 24 * 3600_000) },
+    });
+    expect(await tasks()).toEqual([
+      ['Collect money for the wallet of Shah Traders', `/admin/wallets/PARTY/${partyId}`],
+    ]);
+    // Money added: the task closes by itself.
+    await add(admin, { ...customer, amountPaise: 20_000 });
+    expect(await tasks()).toEqual([]);
+
+    // An agent with a ₹100 limit holding ₹100 of To Pay cash has no room left.
+    await admin.put('/wallets/credit', {
+      holder: 'AGENT',
+      holderId: agentId,
+      creditLimitPaise: 10_000,
+    });
+    const wallet = await prisma.wallet.findFirstOrThrow({ where: { agentId } });
+    const tenantId = wallet.tenantId;
+    const branch = await admin.post('/branches', {
+      code: 'RJT',
+      name: 'Rajkot',
+      city: 'Rajkot',
+      stateCode: '24',
+    });
+    // A collection held by the agent, as the office would record it.
+    await prisma.collection.create({
+      data: {
+        tenantId,
+        biltyId: (
+          await ops.post('/bilties', {
+            branchId: branch.body.id,
+            mode: 'RAIL',
+            biltyDate: today,
+            originStationId: (
+              await admin.post('/stations', { code: 'RJT', name: 'RJT', cityName: 'Rajkot' })
+            ).body.id,
+            destinationStationId: (
+              await prisma.station.findFirstOrThrow({ where: { code: 'HWH' } })
+            ).id,
+            consignor: { name: 'Sender' },
+            consignee: { name: 'Receiver' },
+            packages: 1,
+            actualWeightGrams: 10_000,
+            chargeableWeightGrams: 10_000,
+            rateBasis: 'FIXED',
+            fixedAmountPaise: 100_000,
+            paymentType: 'TO_PAY',
+            deliveryType: 'STATION',
+            riskType: 'OWNER',
+          })
+        ).body.id,
+        branchId: branch.body.id,
+        amountPaise: 10_000,
+        mode: 'CASH',
+        collectedBy: 'AGENT',
+        agentId,
+        agentDuePaise: 10_000,
+        receivedOn: new Date(today),
+      },
+    });
+    expect(await tasks()).toEqual([
+      ['Ask HWH Agent to send To Pay money (limit reached)', `/admin/wallets/AGENT/${agentId}`],
+    ]);
+  });
 });

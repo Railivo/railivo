@@ -10,6 +10,7 @@ import {
 import {
   ADMIN_PANEL_ROLES,
   AT_DESTINATION_STATUSES,
+  agentRoom,
   can,
   DEFAULT_TASK_RULES,
   indianMobile,
@@ -71,6 +72,8 @@ const HREF: Record<TaskLinkType, (id: string) => string> = {
   LOADING_AGENT: (id) => `/admin/loading-agents/${id}`,
   REQUIREMENT: (id) => `/admin/requirements/${id}`,
   CLAIM: (id) => `/admin/claims/${id}`,
+  PARTY_WALLET: (id) => `/admin/wallets/PARTY/${id}`,
+  AGENT_WALLET: (id) => `/admin/wallets/AGENT/${id}`,
 };
 
 /** Rule tasks are brought up to date at most this often (always in tests). */
@@ -1016,6 +1019,60 @@ export class TasksService implements OnModuleInit, OnModuleDestroy {
           since: c.createdAt,
           amountPaise: c.claimedPaise ?? 0,
         }));
+      }
+      case 'WALLET_BELOW_ZERO': {
+        // Decision 0071: a customer spending on credit, until money is added.
+        const rows = await this.prisma.wallet.findMany({
+          where: { tenantId, holder: 'PARTY', balancePaise: { lt: 0 } },
+          take,
+        });
+        const parties = await this.prisma.party.findMany({
+          where: { tenantId, id: { in: rows.map((w) => w.partyId as string) } },
+          select: { id: true, name: true },
+        });
+        return rows.map((w) => ({
+          linkType: 'PARTY_WALLET' as const,
+          linkId: w.partyId as string,
+          label: parties.find((p) => p.id === w.partyId)?.name ?? 'customer',
+          branchId: null,
+          since: w.updatedAt,
+          amountPaise: -w.balancePaise,
+        }));
+      }
+      case 'AGENT_OVER_LIMIT': {
+        // Decision 0071: no room left under the agent's To Pay credit limit (decision 0069).
+        const wallets = await this.prisma.wallet.findMany({
+          where: { tenantId, holder: 'AGENT', creditLimitPaise: { not: null } },
+          take,
+        });
+        const ids = wallets.map((w) => w.agentId as string);
+        const [held, agents] = await Promise.all([
+          this.prisma.collection.groupBy({
+            by: ['agentId'],
+            where: { tenantId, agentId: { in: ids }, collectedBy: 'AGENT', cancelledAt: null },
+            _sum: { agentDuePaise: true, remittedPaise: true },
+          }),
+          this.prisma.agent.findMany({
+            where: { tenantId, id: { in: ids } },
+            select: { id: true, name: true },
+          }),
+        ]);
+        return wallets.flatMap((w) => {
+          const g = held.find((h) => h.agentId === w.agentId);
+          const holding = Math.max(0, (g?._sum.agentDuePaise ?? 0) - (g?._sum.remittedPaise ?? 0));
+          const room = agentRoom(w.balancePaise, w.creditLimitPaise, holding);
+          if (room === null || room > 0 || holding === 0) return [];
+          return [
+            {
+              linkType: 'AGENT_WALLET' as const,
+              linkId: w.agentId as string,
+              label: agents.find((a) => a.id === w.agentId)?.name ?? 'agent',
+              branchId: null,
+              since: w.updatedAt,
+              amountPaise: holding,
+            },
+          ];
+        });
       }
       case 'AGENT_REMITTANCE_OVERDUE': {
         const groups = await this.prisma.collection.groupBy({
