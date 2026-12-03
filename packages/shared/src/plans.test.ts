@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  customDomainSchema,
   DEFAULT_PLANS,
   monthCharge,
   planInputSchema,
@@ -86,5 +87,16 @@ describe('signupSchema', () => {
     expect(signupSchema.safeParse({ ...ok, companyCode: '1abc' }).success).toBe(false);
     expect(signupSchema.safeParse({ ...ok, companyCode: 'a b' }).success).toBe(false);
     expect(signupSchema.safeParse({ ...ok, mobile: '12345' }).success).toBe(false);
+  });
+});
+
+describe('customDomainSchema', () => {
+  it('takes a plain web address, and empty for none', () => {
+    expect(customDomainSchema.parse({ customDomain: ' Parcel.ShahCargo.in ' }).customDomain).toBe(
+      'parcel.shahcargo.in',
+    );
+    expect(customDomainSchema.parse({ customDomain: '' }).customDomain).toBeNull();
+    expect(customDomainSchema.safeParse({ customDomain: 'https://shah.in' }).success).toBe(false);
+    expect(customDomainSchema.safeParse({ customDomain: 'localhost' }).success).toBe(false);
   });
 });

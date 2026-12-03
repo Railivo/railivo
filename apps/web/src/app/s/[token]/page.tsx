@@ -7,11 +7,12 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BiltyCopy, upiQrSvg } from '@/components/bilty-copy';
-import { Logo } from '@/components/brand';
+import { BrandLogo } from '@/components/brand';
 import { CompanyName } from '@/components/company-name';
 import { QuotationDoc } from '@/components/quotation-doc';
 import { formatKg } from '@/lib/amounts';
 import { ApiError, apiFetch } from '@/lib/api';
+import { currentSite } from '@/lib/site';
 import { count } from '@/lib/text';
 import { LeaseSheet } from './lease-sheet';
 import { PrintButton } from './print-button';
@@ -40,7 +41,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
   if (!data) {
     return (
       <main className="mx-auto min-h-dvh max-w-xl px-4 py-10">
-        <Logo size={32} />
+        <BrandLogo brand={(await currentSite()).brand} size={32} />
         <h1 className="mt-10 text-3xl font-extrabold tracking-tight text-ink">
           Link not available
         </h1>

@@ -12,7 +12,7 @@ import {
 import { useState } from 'react';
 import { ActionForm, inputClass } from '@/components/action-forms';
 import { SubmitButton } from '@/components/form';
-import { savePlanAction, setTenantPlanAction } from './actions';
+import { savePlanAction, setDomainAction, setTenantPlanAction } from './actions';
 
 /** A company's plan and status (decision 0072). */
 export function TenantPlanForm({ t, plans }: { t: PlatformTenantDto; plans: PlanDto[] }) {
@@ -212,6 +212,38 @@ export function PlanForm({ p }: { p?: PlanDto }) {
           >
             {p ? 'Save plan' : 'Add plan'}
           </SubmitButton>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** A company's own web address (decision 0076). Empty clears it. */
+export function DomainForm({ t }: { t: PlatformTenantDto }) {
+  return (
+    <ActionForm
+      action={setDomainAction.bind(null, t.id)}
+      className="flex flex-wrap items-end gap-2"
+    >
+      {(state) => (
+        <>
+          <label className="block text-xs font-medium text-slate-600">
+            Own web address
+            <input
+              name="customDomain"
+              defaultValue={t.customDomain ?? ''}
+              placeholder="e.g. parcel.shahcargo.in"
+              className={`${inputClass} mt-0.5`}
+            />
+          </label>
+          <SubmitButton
+            variant="secondary"
+            pendingText="Saving…"
+            hint="Sign-in, tracking and booking on this address belong to this company, and show its own name and logo if its plan includes own brand. Point the address at Railivo's server first."
+          >
+            Save address
+          </SubmitButton>
+          {state.success ? <span className="text-xs text-rail">{state.success}</span> : null}
         </>
       )}
     </ActionForm>

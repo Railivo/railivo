@@ -444,3 +444,56 @@ describe('platform: features by plan', () => {
     expect((await owner.get('/accounts/expenses')).status).toBe(200);
   });
 });
+
+describe('platform: own brand and domain', () => {
+  it('serves a company on its own address, with its own brand when its plan includes it', async () => {
+    await owner.get('/platform/plans');
+    const onPlan = (planCode: string) =>
+      owner.put(`/platform/tenants/${partnerId}/plan`, {
+        planCode,
+        status: 'ACTIVE',
+        trialEndsAt: '',
+      });
+    await onPlan('ENTERPRISE');
+    const site = async (host: string) =>
+      (await request(app.getHttpServer()).get(`/public/site?host=${encodeURIComponent(host)}`))
+        .text;
+
+    expect(
+      (await owner.put(`/platform/tenants/${partnerId}/domain`, { customDomain: 'https://x.in' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await partnerOwner.put(`/platform/tenants/${partnerId}/domain`, { customDomain: 'p.in' }))
+        .status,
+    ).toBe(403);
+    const set = await owner.put(`/platform/tenants/${partnerId}/domain`, {
+      customDomain: 'Parcel.Partner.in',
+    });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect(set.body.customDomain).toBe('parcel.partner.in');
+    // One address, one company.
+    expect(
+      (await owner.put(`/platform/tenants/${naadId}/domain`, { customDomain: 'parcel.partner.in' }))
+        .body.message,
+    ).toMatch(/already used/);
+
+    // The address (with any port, in any case) leads to the company and its brand.
+    expect(JSON.parse(await site('PARCEL.partner.in:3000'))).toEqual({
+      slug: 'partner',
+      brand: { name: 'Partner Cargo', logoUrl: null },
+    });
+    expect(await site('unknown.example.com')).toBe('');
+    expect((await partnerOwner.get('/auth/me')).body.brand).toEqual({
+      name: 'Partner Cargo',
+      logoUrl: null,
+    });
+    expect((await owner.get('/auth/me')).body.brand).toBeNull();
+
+    // On a plan without its own brand, the address still leads to it, with Railivo's brand.
+    await onPlan('BUSINESS');
+    expect(JSON.parse(await site('parcel.partner.in'))).toEqual({ slug: 'partner', brand: null });
+    expect((await partnerOwner.get('/auth/me')).body.brand).toBeNull();
+    expect(await prisma.auditLog.count({ where: { action: 'tenant.domain_changed' } })).toBe(1);
+  });
+});

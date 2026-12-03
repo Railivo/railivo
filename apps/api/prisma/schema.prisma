@@ -36,6 +36,8 @@ model Tenant {
   /// TRIAL, ACTIVE, SUSPENDED or CLOSED.
   subscriptionStatus String    @default("ACTIVE")
   trialEndsAt        DateTime? @db.Date
+  /// Its own web address, e.g. parcel.shahcargo.in, for its own brand (decision 0076).
+  customDomain       String?   @unique
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -6,12 +6,14 @@ import {
 } from '@nestjs/common';
 import {
   type BillingDto,
+  type BrandDto,
   DEFAULT_PLANS,
   monthCharge,
   type PlanDto,
   type PlanFeature,
   type PlanInput,
   type PlatformTenantDto,
+  type SiteDto,
   type SubscriptionStatus,
   type TenantPlanInput,
   withinLimit,
@@ -20,6 +22,7 @@ import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Plan, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -38,6 +41,7 @@ export class PlansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   /* ---------- Who is the platform ---------- */
@@ -132,6 +136,7 @@ export class PlansService {
         users: n(users, t.id),
         branches: n(branches, t.id),
         biltiesThisMonth: n(bilties, t.id),
+        customDomain: t.customDomain,
         walletBalancePaise: wallets.find((w) => w.tenantId === t.id)?.balancePaise ?? 0,
         overdue: (() => {
           const w = wallets.find((x) => x.tenantId === t.id);
@@ -229,6 +234,66 @@ export class PlansService {
         `Your ${plan.name} plan allows ${limit} ${what === 'users' ? 'logins' : 'branches'}. Ask us to move you to a bigger plan.`,
       );
     }
+  }
+
+  /* ---------- Own brand and domain (decision 0076) ---------- */
+
+  /**
+   * The company's own name and logo, when its plan includes its own brand; otherwise null, and
+   * Railivo's brand is shown. The logo link lasts an hour.
+   */
+  async brandFor(tenantId: string): Promise<BrandDto | null> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, planCode: true },
+    });
+    if (!tenant?.planCode) return null;
+    const plan = await this.prisma.plan.findUnique({ where: { code: tenant.planCode } });
+    if (!plan?.features.includes('ownBrand')) return null;
+    const profile = await this.prisma.companyProfile.findUnique({ where: { tenantId } });
+    return {
+      name: profile?.brandName || profile?.legalName || tenant.name,
+      logoUrl:
+        profile?.logoKey && profile.logoType
+          ? await this.storage.link(profile.logoKey, profile.logoType, 60 * 60)
+          : null,
+    };
+  }
+
+  /** The company a web address belongs to, for its own site; null for Railivo's own address. */
+  async siteFor(host: string): Promise<SiteDto | null> {
+    const clean = host.trim().toLowerCase().replace(/:\d+$/, '');
+    if (!clean) return null;
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { customDomain: clean },
+      select: { id: true, slug: true, isActive: true, subscriptionStatus: true },
+    });
+    if (!tenant?.isActive || tenant.subscriptionStatus === 'CLOSED') return null;
+    return { slug: tenant.slug, brand: await this.brandFor(tenant.id) };
+  }
+
+  /** Sets or clears a company's own web address (platform). Audited. */
+  async setDomain(user: CurrentUserContext, tenantId: string, customDomain: string | null) {
+    await this.assertPlatform(user);
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+    if (!tenant) throw new NotFoundException('Company not found');
+    try {
+      await this.prisma.tenant.update({ where: { id: tenantId }, data: { customDomain } });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new BadRequestException('That address is already used by another company');
+      }
+      throw error;
+    }
+    await this.audit.record({
+      tenantId: user.tenantId,
+      actorUserId: user.userId,
+      action: 'tenant.domain_changed',
+      entityType: 'Tenant',
+      entityId: tenantId,
+      data: toJson({ company: tenant.name, before: tenant.customDomain, after: customDomain }),
+    });
+    return (await this.tenants(user)).find((t) => t.id === tenantId) as PlatformTenantDto;
   }
 
   /** A suspended or closed company can't book new bilties (decision 0073). */

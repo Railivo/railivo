@@ -1,9 +1,9 @@
 import type { StationRef } from '@railivo/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Logo } from '@/components/brand';
+import { BrandLogo } from '@/components/brand';
 import { apiFetch } from '@/lib/api';
-import { config } from '@/lib/config';
+import { currentSite } from '@/lib/site';
 import { BookingForm } from './booking-form';
 
 export const metadata: Metadata = {
@@ -13,14 +13,14 @@ export const metadata: Metadata = {
 };
 
 export default async function BookPage() {
-  const stations = await apiFetch<StationRef[]>(`/public/stations/${config.tenantSlug}`).catch(
-    () => null,
-  );
+  const stations = await apiFetch<StationRef[]>(
+    `/public/stations/${(await currentSite()).slug}`,
+  ).catch(() => null);
   return (
     <main className="mx-auto min-h-dvh max-w-3xl px-4 py-6">
       <div className="flex items-center justify-between">
         <Link href="/" aria-label="Railivo home">
-          <Logo size={32} />
+          <BrandLogo brand={(await currentSite()).brand} size={32} />
         </Link>
         <Link href="/book/status" className="text-sm font-medium text-slate-600 hover:text-ink">
           Check a request

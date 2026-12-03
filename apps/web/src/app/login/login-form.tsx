@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { type LoginState, loginAction, twoStepAction } from './actions';
 
-export function LoginForm() {
+export function LoginForm({ ownSite = false }: { ownSite?: boolean }) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(loginAction, {});
 
   if (state.challenge) return <TwoStepForm key={state.challenge} start={state} />;
@@ -45,24 +45,28 @@ export function LoginForm() {
         />
       </div>
 
-      <details open={Boolean(state.company)} className="text-sm">
-        <summary className="cursor-pointer text-slate-600">Signing in to another company?</summary>
-        <label htmlFor="company" className="mt-2 block text-sm font-medium text-slate-700">
-          Company code
-        </label>
-        <input
-          id="company"
-          name="company"
-          autoComplete="organization"
-          autoCapitalize="none"
-          defaultValue={state.company}
-          placeholder="e.g. shah-cargo"
-          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-ink shadow-soft focus:border-ink focus:outline-none focus:ring-2 focus:ring-black/5"
-        />
-        <span className="mt-1 block text-xs text-slate-500">
-          The code your company was given when it joined Railivo.
-        </span>
-      </details>
+      {ownSite ? null : (
+        <details open={Boolean(state.company)} className="text-sm">
+          <summary className="cursor-pointer text-slate-600">
+            Signing in to another company?
+          </summary>
+          <label htmlFor="company" className="mt-2 block text-sm font-medium text-slate-700">
+            Company code
+          </label>
+          <input
+            id="company"
+            name="company"
+            autoComplete="organization"
+            autoCapitalize="none"
+            defaultValue={state.company}
+            placeholder="e.g. shah-cargo"
+            className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-ink shadow-soft focus:border-ink focus:outline-none focus:ring-2 focus:ring-black/5"
+          />
+          <span className="mt-1 block text-xs text-slate-500">
+            The code your company was given when it joined Railivo.
+          </span>
+        </details>
+      )}
 
       <button
         type="submit"
@@ -71,12 +75,14 @@ export function LoginForm() {
       >
         {pending ? 'Signing in…' : 'Sign in'}
       </button>
-      <p className="text-center text-sm text-slate-600">
-        Run a logistics company?{' '}
-        <a href="/signup" className="font-semibold text-ink underline">
-          Use Railivo
-        </a>
-      </p>
+      {ownSite ? null : (
+        <p className="text-center text-sm text-slate-600">
+          Run a logistics company?{' '}
+          <a href="/signup" className="font-semibold text-ink underline">
+            Use Railivo
+          </a>
+        </p>
+      )}
     </form>
   );
 }

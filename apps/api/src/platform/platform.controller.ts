@@ -3,6 +3,7 @@ import {
   ADMIN_PANEL_ROLES,
   type BillingDto,
   chargeMonthSchema,
+  customDomainSchema,
   type PlanDto,
   type PlanInput,
   type PlatformTenantDto,
@@ -60,6 +61,16 @@ export class PlatformController {
     @Body(new ZodValidationPipe(tenantPlanSchema)) body: TenantPlanInput,
   ): Promise<PlatformTenantDto> {
     return this.plans.setTenantPlan(user, id, body);
+  }
+
+  /** A company's own web address (decision 0076). */
+  @Put('tenants/:id/domain')
+  setDomain(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(customDomainSchema)) body: { customDomain: string | null },
+  ): Promise<PlatformTenantDto> {
+    return this.plans.setDomain(user, id, body.customDomain);
   }
 
   /* ----- Company wallets (decision 0073) ----- */

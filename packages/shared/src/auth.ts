@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Permissions } from './permissions';
-import type { PlanFeature } from './plans';
+import type { BrandDto, PlanFeature } from './plans';
 import type { Role } from './roles';
 
 export const loginSchema = z.object({
@@ -42,6 +42,8 @@ export interface AuthUser {
   platform: boolean;
   /** What the company's plan includes; null when it has no plan, so everything (decision 0075). */
   features: PlanFeature[] | null;
+  /** The company's own name and logo, when its plan includes own brand (decision 0076). */
+  brand: BrandDto | null;
   /** Branches they are limited to; empty means all. */
   branchIds: string[];
 }

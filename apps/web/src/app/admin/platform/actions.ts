@@ -1,6 +1,11 @@
 'use server';
 
-import { PLAN_FEATURES, planInputSchema, tenantPlanSchema } from '@railivo/shared';
+import {
+  customDomainSchema,
+  PLAN_FEATURES,
+  planInputSchema,
+  tenantPlanSchema,
+} from '@railivo/shared';
 import { revalidatePath } from 'next/cache';
 import { adminSend } from '@/lib/admin';
 import { readRupees } from '@/lib/amounts';
@@ -65,4 +70,26 @@ export async function savePlanAction(_prev: FormState, form: FormData): Promise<
   }
   revalidatePath('/admin/platform/plans');
   return { success: 'Plan saved.' };
+}
+
+/** Sets or clears a company's own web address (decision 0076). */
+export async function setDomainAction(
+  tenantId: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = customDomainSchema.safeParse({ customDomain: text(form, 'customDomain') });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? FIX,
+      fieldErrors: zodFieldErrors(parsed.error),
+    };
+  }
+  try {
+    await adminSend(`/platform/tenants/${tenantId}/domain`, 'PUT', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath('/admin/platform');
+  return { success: 'Saved.' };
 }
