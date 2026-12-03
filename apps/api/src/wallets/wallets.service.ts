@@ -5,19 +5,24 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  type BiltyWalletDto,
+  outstandingPaise,
   type PaymentMode,
   type WalletCreditInput,
   type WalletDto,
   type WalletEntryKind,
   type WalletHolder,
+  type WalletPaymentInput,
   type WalletSummaryDto,
   type WalletTopUpInput,
   walletAvailable,
 } from '@railivo/shared';
+import { branchScope } from '../access/access.service';
 import { PostingsService } from '../accounts/postings.service';
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Prisma } from '../generated/prisma/client';
+import { refreshInvoiceStatus } from '../invoices/billing';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -202,6 +207,153 @@ export class WalletsService {
     return this.get(user.tenantId, holder, (done.partyId ?? done.agentId) as string);
   }
 
+  /* ---------- Paying bilties (decision 0068) ---------- */
+
+  /**
+   * The wallet that can pay a bilty: its billed customer's, when that is a saved customer. Office
+   * users see bilties of their branches; a portal user only bilties billed to them.
+   */
+  async forBilty(
+    user: CurrentUserContext,
+    biltyId: string,
+    portalPartyId?: string,
+  ): Promise<BiltyWalletDto | null> {
+    const b = await this.findBilty(this.prisma, user, biltyId, portalPartyId);
+    const partyId = billedPartyOf(b);
+    if (!partyId) return null;
+    const name = await this.holderName(this.prisma, user.tenantId, 'PARTY', partyId);
+    const wallet = await this.prisma.wallet.findFirst({
+      where: { tenantId: user.tenantId, partyId },
+    });
+    const payments = await this.prisma.walletEntry.findMany({
+      where: { tenantId: user.tenantId, biltyId: b.id, kind: 'SPEND' },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      partyId,
+      name,
+      duePaise: outstandingPaise(b),
+      availablePaise: wallet ? walletAvailable(wallet.balancePaise, wallet.creditLimitPaise) : 0,
+      payments: payments.map((p) => ({
+        id: p.id,
+        amountPaise: -p.amountPaise,
+        createdAt: p.createdAt.toISOString(),
+        createdByName: p.createdByName,
+        cancelledAt: p.cancelledAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Pays what is due on a bilty (or less) from its billed customer's wallet, within the credit
+   * allowed. The bilty counts it as received; no voucher is needed, because the bilty's sale and
+   * the money added sit on the same customer ledger. Audited.
+   */
+  async payBilty(
+    user: CurrentUserContext,
+    biltyId: string,
+    input: WalletPaymentInput,
+    portalPartyId?: string,
+  ): Promise<BiltyWalletDto | null> {
+    await this.prisma.$transaction(async (tx) => {
+      const b = await this.findBilty(tx, user, biltyId, portalPartyId);
+      const partyId = billedPartyOf(b);
+      if (!partyId) {
+        throw new BadRequestException('This bilty is not billed to a saved customer with a wallet');
+      }
+      const due = outstandingPaise(b);
+      if (due <= 0) throw new BadRequestException('Nothing is due on this bilty');
+      const amount = input.amountPaise ?? due;
+      if (amount > due)
+        throw new BadRequestException('That is more than what is due on this bilty');
+      const wallet = await this.walletFor(tx, user.tenantId, 'PARTY', partyId);
+      await this.move(tx, wallet.id, -amount, -(wallet.creditLimitPaise ?? 0));
+      const entry = await tx.walletEntry.create({
+        data: {
+          tenantId: user.tenantId,
+          walletId: wallet.id,
+          kind: 'SPEND',
+          amountPaise: -amount,
+          entryDate: new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })),
+          biltyId: b.id,
+          createdById: user.userId,
+          createdByName: await this.me(tx, user),
+        },
+      });
+      await tx.bilty.update({
+        where: { id: b.id },
+        data: { collectedPaise: { increment: amount } },
+      });
+      await refreshInvoiceStatus(tx, b.invoiceId);
+      await this.record(tx, user, 'wallet.spend', entry.id, {
+        bilty: b.number,
+        partyId,
+        amountPaise: amount,
+        by: portalPartyId ? 'CUSTOMER' : 'OFFICE',
+      });
+    });
+    return this.forBilty(user, biltyId, portalPartyId);
+  }
+
+  /** Undoes a wallet payment for a bilty: the money goes back to the wallet and is due again. */
+  async undoBiltyPayment(user: CurrentUserContext, entryId: string, reason: string) {
+    const biltyId = await this.prisma.$transaction(async (tx) => {
+      const e = await tx.walletEntry.findFirst({
+        where: { id: entryId, tenantId: user.tenantId, kind: 'SPEND' },
+      });
+      if (!e?.biltyId) throw new NotFoundException('Wallet payment not found');
+      const b = await this.findBilty(tx, user, e.biltyId);
+      const { count } = await tx.walletEntry.updateMany({
+        where: { id: entryId, cancelledAt: null },
+        data: { cancelledAt: new Date(), cancelReason: reason },
+      });
+      if (!count) throw new BadRequestException('This payment is already undone');
+      await this.move(tx, e.walletId, -e.amountPaise, null);
+      await tx.bilty.update({
+        where: { id: b.id },
+        data: { collectedPaise: { decrement: -e.amountPaise } },
+      });
+      await refreshInvoiceStatus(tx, b.invoiceId);
+      await this.record(tx, user, 'wallet.spend_undone', entryId, {
+        bilty: b.number,
+        amountPaise: -e.amountPaise,
+        reason,
+      });
+      return b.id;
+    });
+    return this.forBilty(user, biltyId);
+  }
+
+  private async findBilty(db: Db, user: CurrentUserContext, id: string, portalPartyId?: string) {
+    const b = await db.bilty.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        status: { not: 'CANCELLED' },
+        ...(portalPartyId
+          ? {
+              OR: [
+                { billTo: 'CONSIGNOR', consignorPartyId: portalPartyId },
+                { billTo: 'CONSIGNEE', consigneePartyId: portalPartyId },
+              ],
+            }
+          : branchScope(user.branchIds)),
+      },
+      select: {
+        id: true,
+        number: true,
+        billTo: true,
+        consignorPartyId: true,
+        consigneePartyId: true,
+        balancePaise: true,
+        collectedPaise: true,
+        invoiceId: true,
+      },
+    });
+    if (!b) throw new NotFoundException('Bilty not found');
+    return b;
+  }
+
   /* ---------- Own wallets ---------- */
 
   /** The logged-in customer's or agent's own wallet. */
@@ -242,7 +394,7 @@ export class WalletsService {
     if (!count) {
       throw new BadRequestException(
         floor === 0
-          ? 'There is not that much in the wallet'
+          ? 'There is not enough in the wallet'
           : 'That would take the wallet beyond the credit allowed',
       );
     }
@@ -328,4 +480,13 @@ export class WalletsService {
       tx,
     );
   }
+}
+
+/** The saved customer a bilty is billed to, if any. */
+function billedPartyOf(b: {
+  billTo: string;
+  consignorPartyId: string | null;
+  consigneePartyId: string | null;
+}): string | null {
+  return b.billTo === 'CONSIGNOR' ? b.consignorPartyId : b.consigneePartyId;
 }

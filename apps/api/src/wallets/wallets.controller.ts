@@ -12,20 +12,24 @@ import {
 import {
   ADMIN_PANEL_ROLES,
   AGENT_AREA_ROLES,
+  type BiltyWalletDto,
   PORTAL_ROLES,
   WALLET_HOLDERS,
   type WalletCreditInput,
   type WalletDto,
   type WalletHolder,
+  type WalletPaymentInput,
   type WalletSummaryDto,
   type WalletTopUpInput,
   walletCreditSchema,
   walletEntryCancelSchema,
+  walletPaymentSchema,
   walletTopUpSchema,
 } from '@railivo/shared';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PortalService } from '../portal/portal.service';
 import { WalletsService } from './wallets.service';
 
 const holderOf = (v?: string): WalletHolder | undefined =>
@@ -86,16 +90,75 @@ export class WalletsController {
   }
 }
 
-/** A customer's own wallet, in their portal. */
+/** Paying a bilty from its customer's wallet, in the office (decision 0068). */
+@Controller('bilties')
+@Roles(...ADMIN_PANEL_ROLES)
+export class BiltyWalletController {
+  constructor(private readonly wallets: WalletsService) {}
+
+  @Get(':id/wallet')
+  @Can('deliveries:VIEW')
+  option(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto | null> {
+    return this.wallets.forBilty(user, id);
+  }
+
+  @Post(':id/wallet-payment')
+  @Can('deliveries:EDIT')
+  pay(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(walletPaymentSchema)) body: WalletPaymentInput,
+  ): Promise<BiltyWalletDto | null> {
+    return this.wallets.payBilty(user, id, body);
+  }
+
+  @Post('wallet-payments/:entryId/undo')
+  @Can('deliveries:FULL')
+  @HttpCode(200)
+  undo(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('entryId', ParseUUIDPipe) entryId: string,
+    @Body(new ZodValidationPipe(walletEntryCancelSchema)) body: { reason: string },
+  ): Promise<BiltyWalletDto | null> {
+    return this.wallets.undoBiltyPayment(user, entryId, body.reason);
+  }
+}
+
+/** A customer's own wallet, in their portal, and paying their bilties from it. */
 @Controller('portal')
 @Roles(...PORTAL_ROLES)
 @Can('bilties:VIEW')
 export class PortalWalletController {
-  constructor(private readonly wallets: WalletsService) {}
+  constructor(
+    private readonly wallets: WalletsService,
+    private readonly portal: PortalService,
+  ) {}
 
   @Get('wallet')
   mine(@CurrentUser() user: CurrentUserContext): Promise<WalletDto> {
     return this.wallets.mine(user, 'PARTY');
+  }
+
+  @Get('bilties/:id/wallet')
+  async option(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BiltyWalletDto | null> {
+    const party = await this.portal.myParty(user);
+    return this.wallets.forBilty(user, id, party.id);
+  }
+
+  @Post('bilties/:id/wallet-payment')
+  async pay(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(walletPaymentSchema)) body: WalletPaymentInput,
+  ): Promise<BiltyWalletDto | null> {
+    const party = await this.portal.myParty(user);
+    return this.wallets.payBilty(user, id, body, party.id);
   }
 }
 

@@ -98,3 +98,32 @@ export function walletCanPay(
 ): boolean {
   return amountPaise <= walletAvailable(balancePaise, creditLimitPaise);
 }
+
+/* ---------- Paying bilties from a wallet (decision 0068) ---------- */
+
+/** Pays what is due on a bilty from its billed customer's wallet; less can be paid. */
+export const walletPaymentSchema = z.object({
+  amountPaise: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.number().int().min(1).max(100_000_000_00).optional(),
+  ),
+});
+export type WalletPaymentInput = z.infer<typeof walletPaymentSchema>;
+
+/** A bilty's billed customer's wallet, as the bilty page and portal show it. */
+export interface BiltyWalletDto {
+  partyId: string;
+  name: string;
+  /** Still to be paid on the bilty. */
+  duePaise: number;
+  /** What the wallet can still spend. */
+  availablePaise: number;
+  /** Payments for this bilty from the wallet, newest first. */
+  payments: {
+    id: string;
+    amountPaise: number;
+    createdAt: string;
+    createdByName: string | null;
+    cancelledAt: string | null;
+  }[];
+}
