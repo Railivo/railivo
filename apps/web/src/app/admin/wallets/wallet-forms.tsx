@@ -83,6 +83,7 @@ export function MoneyForm({
 }
 
 export function CreditForm({ who, current }: { who: Who; current: string }) {
+  const agent = who.holder === 'AGENT';
   return (
     <ActionForm
       action={walletCreditAction.bind(null, who)}
@@ -91,12 +92,12 @@ export function CreditForm({ who, current }: { who: Who; current: string }) {
       {(state) => (
         <>
           <label className="block text-sm font-medium text-slate-700">
-            Credit allowed (₹)
+            {agent ? 'To Pay credit limit (₹)' : 'Credit allowed (₹)'}
             <input
               name="credit"
               inputMode="decimal"
               defaultValue={current}
-              placeholder="None"
+              placeholder={agent ? 'No limit' : 'None'}
               className={`${inputClass} max-w-40`}
             />
             {state.fieldErrors?.creditLimitPaise ? (
@@ -106,7 +107,11 @@ export function CreditForm({ who, current }: { who: Who; current: string }) {
           <SubmitButton
             variant="secondary"
             pendingText="Saving…"
-            hint="How far below zero the wallet may go when paying for bilties. Leave empty to allow none."
+            hint={
+              agent
+                ? 'How much To Pay cash this agent may hold beyond the money in their wallet. Past it, they must send money to the office before collecting more. Leave empty for no limit.'
+                : 'How far below zero the wallet may go when paying for bilties. Leave empty to allow none.'
+            }
           >
             Save credit
           </SubmitButton>

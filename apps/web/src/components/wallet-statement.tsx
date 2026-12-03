@@ -29,15 +29,37 @@ export function WalletStatement({
           </p>
         </div>
         <div>
-          <p className="text-sm text-slate-500">Credit allowed</p>
+          <p className="text-sm text-slate-500">
+            {w.agent ? 'To Pay credit limit' : 'Credit allowed'}
+          </p>
           <p className="text-lg font-semibold tabular-nums">
-            {w.creditLimitPaise ? formatInr(w.creditLimitPaise) : 'None'}
+            {w.creditLimitPaise !== null
+              ? formatInr(w.creditLimitPaise)
+              : w.agent
+                ? 'No limit'
+                : 'None'}
           </p>
         </div>
-        <div>
-          <p className="text-sm text-slate-500">Can still be spent</p>
-          <p className="text-lg font-semibold tabular-nums">{formatInr(w.availablePaise)}</p>
-        </div>
+        {w.agent ? (
+          <div>
+            <p className="text-sm text-slate-500">To Pay cash held</p>
+            <p className="text-lg font-semibold tabular-nums">{formatInr(w.agent.heldPaise)}</p>
+            <p
+              className={`text-xs ${w.agent.roomPaise !== null && w.agent.roomPaise <= 0 ? 'font-semibold text-red-700' : 'text-slate-500'}`}
+            >
+              {w.agent.roomPaise === null
+                ? 'No limit on what can be held'
+                : w.agent.roomPaise > 0
+                  ? `${formatInr(w.agent.roomPaise)} more can be collected`
+                  : 'Limit reached: send money to the office'}
+            </p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-sm text-slate-500">Can still be spent</p>
+            <p className="text-lg font-semibold tabular-nums">{formatInr(w.availablePaise)}</p>
+          </div>
+        )}
       </Card>
       <section>
         <h2 className="mb-2 font-semibold text-slate-900">Entries</h2>

@@ -397,6 +397,48 @@ describe('delivery', () => {
     });
   });
 
+  it('stops an agent collecting more To Pay cash than their wallet and credit limit allow', async () => {
+    const hwh = await agent('HWH');
+    const deliver = (id: string, due: number) =>
+      hwh.post(`/agent/bilties/${id}/deliver`, { receiverName: 'Ramesh', collection: cash(due) });
+    const first = await received();
+    const second = await received();
+    const third = await received();
+    // No limit set: as before.
+    expect((await deliver(first.id, first.due)).status).toBe(204);
+
+    // A limit of ₹300 with an empty wallet: they hold ₹210 already, so another ₹210 is refused.
+    const wallet = { holder: 'AGENT', holderId: agents.HWH };
+    await admin.put('/wallets/credit', { ...wallet, creditLimitPaise: 30_000 });
+    const refused = await deliver(second.id, second.due);
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toMatch(/already hold ₹210\.00.*Send money to the office first/);
+    expect((await ops.get(`/bilties/${second.id}`)).body.status).not.toBe('DELIVERED');
+
+    // Money in their wallet makes room; the wallet page shows what they hold and the room left.
+    await admin.post('/wallets/entries', {
+      ...wallet,
+      amountPaise: 20_000,
+      entryDate: today,
+      mode: 'CASH',
+    });
+    expect((await deliver(second.id, second.due)).status).toBe(204);
+    const w = (await hwh.get('/agent/wallet')).body;
+    expect(w.agent).toEqual({ heldPaise: 42_000, roomPaise: 50_000 - 42_000 });
+    // ₹80 of room left is not enough for ₹210.
+    expect((await deliver(third.id, third.due)).status).toBe(400);
+    // The office can still record what the agent collected: the cash is with them either way.
+    expect(
+      (
+        await ops.post(`/bilties/${third.id}/collections`, {
+          ...cash(third.due),
+          collectedBy: 'AGENT',
+          agentId: agents.HWH,
+        })
+      ).status,
+    ).toBe(201);
+  });
+
   it('sends door deliveries out, and back to the agent after a failed attempt', async () => {
     const b = await received('HWH', {
       deliveryType: 'DOOR',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { walletAvailable, walletCanPay, walletTopUpSchema } from './wallets';
+import { agentRoom, walletAvailable, walletCanPay, walletTopUpSchema } from './wallets';
 
 describe('wallets', () => {
   it('can spend the balance plus the credit allowed, and no more', () => {
@@ -23,5 +23,14 @@ describe('wallets', () => {
       kind: 'TOPUP',
       reference: undefined,
     });
+  });
+});
+
+describe('agentRoom', () => {
+  it('is the wallet plus the limit, less the cash held; no limit means none', () => {
+    expect(agentRoom(0, 1_00_000, 30_000)).toBe(70_000);
+    expect(agentRoom(50_000, 1_00_000, 1_40_000)).toBe(10_000);
+    expect(agentRoom(0, 10_000, 20_000)).toBe(-10_000);
+    expect(agentRoom(5_000, null, 1_000_000)).toBeNull();
   });
 });

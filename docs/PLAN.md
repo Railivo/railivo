@@ -163,7 +163,7 @@ Some bilties are not loaded where they were booked. Naad sends them by road to *
 4. **To Pay collection** is recorded at delivery:
    - **Customer paid Naad directly** (UPI, bank transfer, cash at office): amount, mode, reference.
    - **Agent collected**: amount collected, the agent's service charge deducted (entered each time; it varies), and the balance the agent owes. When the agent sends the money, the remittance is recorded against one or more bilties.
-   - Each agent has a running **balance of To Pay money collected but not yet remitted**.
+   - Each agent has a running **balance of To Pay money collected but not yet remitted**. An agent can have a **credit limit** on it, beyond the money in their wallet; past it they must send money in before collecting more (decision 0069).
    - A remittance is recorded against the agent collections it settles, and normally must add up to exactly what they owe for them (collected − service charge). Sometimes an agent sends only part: someone with the **Agent part payments** permission can accept less, with a note; it settles the oldest bilties first and the rest stays on the agent's balance. A remittance entered by mistake can be cancelled; its collections become due again. A payment can be cancelled (with a reason) only while it is not part of a remittance.
    - Payments can also be recorded before delivery (e.g. paid at the office), but never more than is still due on the bilty.
 5. Bilty is **delivered** and closed. Before delivery the agent or office marks it **ready for collection** (station delivery) or **out for delivery** (door); a failed door delivery comes back to the agent. Delivering a bilty that is still with the agent takes it through the right step automatically.

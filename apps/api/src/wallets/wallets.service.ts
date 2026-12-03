@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  agentRoom,
   type BiltyWalletDto,
+  formatInr,
   outstandingPaise,
   type PaymentMode,
   type WalletCreditInput,
@@ -86,8 +88,19 @@ export class WalletsService {
           creditLimitPaise: null,
           availablePaise: 0,
         };
+    const agent =
+      holder === 'AGENT'
+        ? await (async () => {
+            const heldPaise = await this.agentHeld(this.prisma, tenantId, holderId);
+            return {
+              heldPaise,
+              roomPaise: agentRoom(base.balancePaise, base.creditLimitPaise, heldPaise),
+            };
+          })()
+        : undefined;
     return {
       ...base,
+      ...(agent ? { agent } : {}),
       entries: entries.map((e) => ({
         id: e.id,
         kind: e.kind as WalletEntryKind,
@@ -205,6 +218,39 @@ export class WalletsService {
     });
     const holder = done.holder as WalletHolder;
     return this.get(user.tenantId, holder, (done.partyId ?? done.agentId) as string);
+  }
+
+  /* ---------- Agents' credit limit (decision 0069) ---------- */
+
+  /** To Pay cash an agent holds: what they collected and have not yet sent to the office. */
+  async agentHeld(db: Db, tenantId: string, agentId: string): Promise<number> {
+    const sum = await db.collection.aggregate({
+      where: { tenantId, agentId, collectedBy: 'AGENT', cancelledAt: null },
+      _sum: { agentDuePaise: true, remittedPaise: true },
+    });
+    return Math.max(0, (sum._sum.agentDuePaise ?? 0) - (sum._sum.remittedPaise ?? 0));
+  }
+
+  /**
+   * Refuses an agent's new collection that would take the cash they hold beyond their wallet
+   * plus their credit limit. Nothing is checked when no limit is set.
+   */
+  async assertAgentRoom(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    agentId: string,
+    addingPaise: number,
+  ): Promise<void> {
+    if (addingPaise <= 0) return;
+    const wallet = await tx.wallet.findFirst({ where: { tenantId, agentId } });
+    if (!wallet || wallet.creditLimitPaise === null) return;
+    const held = await this.agentHeld(tx, tenantId, agentId);
+    const room = agentRoom(wallet.balancePaise, wallet.creditLimitPaise, held) ?? 0;
+    if (addingPaise > room) {
+      throw new BadRequestException(
+        `You already hold ${formatInr(held)} of To Pay money; your limit lets you hold ${formatInr(Math.max(0, wallet.balancePaise + wallet.creditLimitPaise))}. Send money to the office first.`,
+      );
+    }
   }
 
   /* ---------- Paying bilties (decision 0068) ---------- */
