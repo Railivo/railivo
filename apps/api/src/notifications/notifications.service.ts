@@ -29,6 +29,7 @@ import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { ENV, type Env } from '../config/env';
 import type { Prisma } from '../generated/prisma/client';
+import { PlansService } from '../platform/plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { LogDriver, NoDriver, type NotificationDriver } from './drivers';
@@ -67,6 +68,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     @Inject(ENV) private readonly env: Env,
+    private readonly plans: PlansService,
   ) {
     this.driver = env.NOTIFY_DRIVER === 'log' ? new LogDriver() : new NoDriver();
   }
@@ -139,6 +141,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const profile = await this.settings.ensureDefaults(tenantId, tx);
     const s = resolveNotificationSettings(profile.notificationSettings);
     if (!s.enabled) return;
+    // A plan without messages sends none, even if they were switched on before (decision 0075).
+    if (!(await this.plans.hasFeature(tenantId, 'notifications'))) return;
     // With delivery codes on, the consignee always gets the code with these steps.
     const withCode = s.deliveryOtp && DELIVERY_OTP_EVENTS.includes(event);
     const choice = opts.codeOnly
@@ -257,6 +261,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       dedupeKey: string;
     },
   ): Promise<void> {
+    if (!(await this.plans.hasFeature(m.tenantId, 'notifications'))) return;
     await tx.notificationMessage.createMany({
       data: [m],
       skipDuplicates: true,

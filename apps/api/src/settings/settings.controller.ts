@@ -41,6 +41,7 @@ import {
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { SettingsService } from './settings.service';
 
 /** The logo or the letterhead; anything else is refused. */
@@ -88,6 +89,7 @@ export class SettingsController {
     return this.settings.getFormLayouts(user.tenantId);
   }
 
+  @Feature('customisation')
   @Put('settings/form-layouts')
   @Can('settings:EDIT')
   updateFormLayouts(
@@ -104,6 +106,7 @@ export class SettingsController {
     return this.settings.getPrintLayouts(user.tenantId);
   }
 
+  @Feature('customisation')
   @Put('settings/print-layouts')
   @Can('settings:EDIT')
   updatePrintLayouts(

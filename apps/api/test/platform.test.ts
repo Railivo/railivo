@@ -391,3 +391,56 @@ describe('platform: companies signing up', () => {
     expect((await server().post('/public/signups').send(asking)).body).toEqual({ received: true });
   });
 });
+
+describe('platform: features by plan', () => {
+  it('keeps a company to the features its plan includes, without losing what it has', async () => {
+    await owner.get('/platform/plans');
+    const onPlan = (planCode: string) =>
+      owner.put(`/platform/tenants/${partnerId}/plan`, {
+        planCode,
+        status: 'ACTIVE',
+        trialEndsAt: '',
+      });
+    const party = (await partnerOwner.post('/parties', { name: 'Shah Traders' })).body;
+    const field = { entity: 'BILTY', key: 'po_no', label: 'PO number', type: 'TEXT' };
+    const tries = async () => ({
+      accounts: (await partnerOwner.get('/accounts/expenses')).status,
+      portalLogin: (
+        await partnerOwner.post(`/parties/${party.id}/portal-users`, {
+          name: 'Asha',
+          email: `asha${Date.now()}@shah.test`,
+        })
+      ).status,
+      messages: (await partnerOwner.put('/settings/notifications', { enabled: true })).status,
+      newField: (await partnerOwner.post('/custom-fields', field)).status,
+      readFields: (await partnerOwner.get('/custom-fields')).status,
+    });
+
+    // Starter includes none of these; reading what exists still works.
+    await onPlan('STARTER');
+    expect((await partnerOwner.get('/auth/me')).body.features).toEqual([]);
+    expect((await owner.get('/auth/me')).body.features).toBeNull();
+    expect(await tries()).toEqual({
+      accounts: 403,
+      portalLogin: 403,
+      messages: 403,
+      newField: 403,
+      readFields: 200,
+    });
+    const refused = await partnerOwner.get('/accounts/expenses');
+    expect(refused.body.message).toMatch(
+      /Accounts and Tally export is not part of your Railivo plan/,
+    );
+
+    // Business includes them all.
+    await onPlan('BUSINESS');
+    const open = await tries();
+    expect(open.accounts).toBe(200);
+    expect(open.portalLogin).toBe(201);
+    expect(open.messages).toBe(200);
+    expect(open.newField).toBe(201);
+
+    // The platform company has no plan, so everything is open to it.
+    expect((await owner.get('/accounts/expenses')).status).toBe(200);
+  });
+});

@@ -34,6 +34,7 @@ import type { Response } from 'express';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { AccountsService } from './accounts.service';
 import { BooksService } from './books.service';
 import { PostingsService } from './postings.service';
@@ -43,6 +44,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kol
 const monthStart = () => `${today().slice(0, 8)}01`;
 
 /** The accounts book (docs/PLAN.md 5.11, 3I-3), its own permission area. */
+@Feature('accounts')
 @Controller('accounts')
 @Roles(...ADMIN_PANEL_ROLES)
 @Can('accounts:VIEW')

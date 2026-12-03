@@ -21,6 +21,7 @@ import {
 import type { CurrentUserContext } from '../auth/auth.types';
 import { Can, CurrentUser, Roles } from '../auth/decorators';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Feature } from '../platform/feature.guard';
 import { CustomFieldsService } from './custom-fields.service';
 
 /**
@@ -42,6 +43,7 @@ export class CustomFieldsController {
     return this.fields.list(user.tenantId, valid);
   }
 
+  @Feature('customisation')
   @Post()
   @Can('settings:EDIT')
   create(
@@ -51,6 +53,7 @@ export class CustomFieldsController {
     return this.fields.create(user, body);
   }
 
+  @Feature('customisation')
   @Put(':id')
   @Can('settings:EDIT')
   update(
@@ -61,6 +64,7 @@ export class CustomFieldsController {
     return this.fields.update(user, id, body);
   }
 
+  @Feature('customisation')
   @Delete(':id')
   @Can('settings:EDIT')
   @HttpCode(204)
