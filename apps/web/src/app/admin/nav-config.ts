@@ -62,6 +62,8 @@ export interface NavItem {
   /** One line saying what the page is for, shown on hover. */
   hint?: string;
   need?: [PermissionArea, AccessLevel][];
+  /** Only for the platform's super admins (decision 0072). */
+  platformOnly?: boolean;
 }
 
 export interface NavSection {
@@ -489,16 +491,45 @@ export const SECTIONS: NavSection[] = [
         icon: ShieldCheck,
         need: [['users', 'VIEW']],
       },
+      {
+        label: 'Plan',
+        hint: 'Your Railivo plan, what it includes, and this month’s use',
+        href: '/admin/settings/billing',
+        icon: BadgeIndianRupee,
+        need: [['settings', 'VIEW']],
+      },
+    ],
+  },
+  {
+    key: 'platform',
+    label: 'Platform',
+    items: [
+      {
+        label: 'Companies',
+        hint: 'Every company using Railivo: plan, status, logins, branches and bilties this month',
+        href: '/admin/platform',
+        icon: Building2,
+        platformOnly: true,
+      },
+      {
+        label: 'Plans',
+        hint: 'The plans companies subscribe to: price, bilties included, limits and features',
+        href: '/admin/platform/plans',
+        icon: Tags,
+        platformOnly: true,
+      },
     ],
   },
 ];
 
 /** Sections and items this user can use; empty sections are dropped. */
-export function visibleSections(permissions: Permissions): NavSection[] {
+export function visibleSections(permissions: Permissions, platform = false): NavSection[] {
   return SECTIONS.map((s) => ({
     ...s,
     items: s.items.filter(
-      (i) => !i.need || i.need.some(([area, level]) => can(permissions, area, level)),
+      (i) =>
+        (platform || !i.platformOnly) &&
+        (!i.need || i.need.some(([area, level]) => can(permissions, area, level))),
     ),
   })).filter((s) => s.items.length);
 }

@@ -37,6 +37,8 @@ export interface AuthUser {
   roleName: string | null;
   /** What they can do in each area (role plus their own overrides). */
   permissions: Permissions;
+  /** A super admin of the company that runs Railivo: sees the Platform area (decision 0072). */
+  platform: boolean;
   /** Branches they are limited to; empty means all. */
   branchIds: string[];
 }

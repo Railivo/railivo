@@ -34,7 +34,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <Splash />
       <Suspense>
         <AdminShell
-          user={{ name: user.name, role, permissions: user.permissions }}
+          user={{
+            name: user.name,
+            role,
+            permissions: user.permissions,
+            platform: user.platform,
+          }}
           canCreateBilty={can(user.permissions, 'bilties', 'EDIT')}
           theme={theme}
           counts={{

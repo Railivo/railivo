@@ -25,6 +25,7 @@ export * from './notifications';
 export * from './numbering';
 export * from './permissions';
 export * from './photos';
+export * from './plans';
 export * from './portal';
 export * from './print-layouts';
 export * from './quick-bilty';

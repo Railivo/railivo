@@ -65,6 +65,7 @@ export function toAuthUser(
   user: User,
   access: ResolvedAccess,
   twoStepSetupRequired = false,
+  platform = false,
 ): AuthUser {
   return {
     id: user.id,
@@ -82,6 +83,7 @@ export function toAuthUser(
     roleName: access.role?.name ?? null,
     permissions: access.permissions,
     branchIds: access.branchIds,
+    platform,
   };
 }
 
@@ -288,10 +290,25 @@ export class AuthService {
     });
   }
 
+  /** A super admin of the platform company (decision 0072). */
+  private async isPlatform(user: User): Promise<boolean> {
+    if (!user.roles.includes('SUPER_ADMIN')) return false;
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      select: { isPlatform: true },
+    });
+    return Boolean(tenant?.isPlatform);
+  }
+
   async me(userId: string): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.isActive) throw new UnauthorizedException();
-    return toAuthUser(user, await this.access.resolve(user), await this.twoStepSetupRequired(user));
+    return toAuthUser(
+      user,
+      await this.access.resolve(user),
+      await this.twoStepSetupRequired(user),
+      await this.isPlatform(user),
+    );
   }
 
   /**
@@ -381,7 +398,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync(payload, { expiresIn: ACCESS_TOKEN_TTL_SECONDS });
 
     return {
-      authUser: toAuthUser(user, access, setupRequired),
+      authUser: toAuthUser(user, access, setupRequired, await this.isPlatform(user)),
       tokens: {
         accessToken,
         accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,

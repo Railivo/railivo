@@ -30,6 +30,7 @@ import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import type { Branch, CompanyProfile, Prisma } from '../generated/prisma/client';
 import { rethrowUnique } from '../masters/mappers';
+import { PlansService } from '../platform/plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -163,6 +164,7 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly plans: PlansService,
   ) {}
 
   /**
@@ -541,6 +543,8 @@ export class SettingsService {
   }
 
   async createBranch(user: CurrentUserContext, input: BranchInput): Promise<BranchDto> {
+    // The company's plan may limit how many branches it has (decision 0072).
+    await this.plans.assertCanAdd(this.prisma, user.tenantId, 'branches');
     try {
       const branch = await this.prisma.branch.create({
         data: { tenantId: user.tenantId, ...branchData(input) },
