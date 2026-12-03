@@ -341,6 +341,103 @@ export class WalletsService {
     return this.forBilty(user, biltyId, portalPartyId);
   }
 
+  /* ---------- Paying a whole bill (decision 0070) ---------- */
+
+  /** A bill's customer's wallet, and what is still due on the bill. */
+  async forInvoice(
+    user: CurrentUserContext,
+    invoiceId: string,
+    portalPartyId?: string,
+  ): Promise<BiltyWalletDto> {
+    const { invoice, bilties } = await this.findInvoice(
+      this.prisma,
+      user,
+      invoiceId,
+      portalPartyId,
+    );
+    const wallet = await this.prisma.wallet.findFirst({
+      where: { tenantId: user.tenantId, partyId: invoice.partyId },
+    });
+    return {
+      partyId: invoice.partyId,
+      name: await this.holderName(this.prisma, user.tenantId, 'PARTY', invoice.partyId),
+      duePaise: bilties.reduce((s, b) => s + outstandingPaise(b), 0),
+      availablePaise: wallet ? walletAvailable(wallet.balancePaise, wallet.creditLimitPaise) : 0,
+      payments: [],
+    };
+  }
+
+  /**
+   * Pays everything still due on a bill from its customer's wallet, within their credit: one
+   * entry per bilty, so a bilty's payment can still be undone on its own. All or nothing.
+   */
+  async payInvoice(
+    user: CurrentUserContext,
+    invoiceId: string,
+    portalPartyId?: string,
+  ): Promise<BiltyWalletDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const { invoice, bilties } = await this.findInvoice(tx, user, invoiceId, portalPartyId);
+      const due = bilties.map((b) => ({ b, due: outstandingPaise(b) })).filter((x) => x.due > 0);
+      const total = due.reduce((s, x) => s + x.due, 0);
+      if (total <= 0) throw new BadRequestException('Nothing is due on this bill');
+      const wallet = await this.walletFor(tx, user.tenantId, 'PARTY', invoice.partyId);
+      await this.move(tx, wallet.id, -total, -(wallet.creditLimitPaise ?? 0));
+      const name = await this.me(tx, user);
+      const day = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+      for (const { b, due: amount } of due) {
+        await tx.walletEntry.create({
+          data: {
+            tenantId: user.tenantId,
+            walletId: wallet.id,
+            kind: 'SPEND',
+            amountPaise: -amount,
+            entryDate: day,
+            biltyId: b.id,
+            note: `Bill ${invoice.number}`,
+            createdById: user.userId,
+            createdByName: name,
+          },
+        });
+        await tx.bilty.update({
+          where: { id: b.id },
+          data: { collectedPaise: { increment: amount } },
+        });
+      }
+      await refreshInvoiceStatus(tx, invoice.id);
+      await this.record(tx, user, 'wallet.spend_bill', invoice.id, {
+        bill: invoice.number,
+        partyId: invoice.partyId,
+        amountPaise: total,
+        bilties: due.length,
+        by: portalPartyId ? 'CUSTOMER' : 'OFFICE',
+      });
+    });
+    return this.forInvoice(user, invoiceId, portalPartyId);
+  }
+
+  private async findInvoice(db: Db, user: CurrentUserContext, id: string, portalPartyId?: string) {
+    const invoice = await db.invoice.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        status: { not: 'CANCELLED' },
+        ...(portalPartyId ? { partyId: portalPartyId } : branchScope(user.branchIds)),
+      },
+      include: { lines: { select: { biltyId: true } } },
+    });
+    if (!invoice) throw new NotFoundException('Bill not found');
+    const bilties = await db.bilty.findMany({
+      where: {
+        tenantId: user.tenantId,
+        id: { in: invoice.lines.map((l) => l.biltyId) },
+        status: { not: 'CANCELLED' },
+      },
+      select: { id: true, balancePaise: true, collectedPaise: true },
+    });
+    return { invoice, bilties };
+  }
+
   /** Undoes a wallet payment for a bilty: the money goes back to the wallet and is due again. */
   async undoBiltyPayment(user: CurrentUserContext, entryId: string, reason: string) {
     const biltyId = await this.prisma.$transaction(async (tx) => {

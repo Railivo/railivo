@@ -269,4 +269,83 @@ describe('wallets', () => {
       }),
     ).toBe(3);
   });
+
+  it('pays a whole bill from the wallet in one go, one entry per bilty', async () => {
+    const branchId = (
+      await admin.post('/branches', {
+        code: 'RJT',
+        name: 'Rajkot',
+        city: 'Rajkot',
+        stateCode: '24',
+      })
+    ).body.id;
+    const rjt = (await admin.post('/stations', { code: 'RJT', name: 'RJT', cityName: 'Rajkot' }))
+      .body.id;
+    const hwh = (await prisma.station.findFirstOrThrow({ where: { code: 'HWH' } })).id;
+    const book = async () =>
+      (
+        await ops.post('/bilties', {
+          branchId,
+          mode: 'RAIL',
+          biltyDate: today,
+          originStationId: rjt,
+          destinationStationId: hwh,
+          consignor: { partyId, name: 'Shah Traders' },
+          consignee: { name: 'Receiver' },
+          packages: 1,
+          actualWeightGrams: 10_000,
+          chargeableWeightGrams: 10_000,
+          rateBasis: 'FIXED',
+          fixedAmountPaise: 100_000,
+          paymentType: 'PAID',
+          deliveryType: 'STATION',
+          riskType: 'OWNER',
+        })
+      ).body as { id: string; number: string };
+    const a = await book();
+    const b = await book();
+    const bill = await admin.post('/invoices', {
+      branchId,
+      partyId,
+      invoiceDate: today,
+      periodFrom: today,
+      periodTo: today,
+      dueInDays: 15,
+      biltyIds: [a.id, b.id],
+    });
+    expect(bill.status, JSON.stringify(bill.body)).toBe(201);
+    const id = bill.body.id as string;
+
+    expect((await ops.get(`/invoices/${id}/wallet`)).body).toMatchObject({
+      duePaise: 210_000,
+      availablePaise: 0,
+    });
+    // ₹1,000 in the wallet and ₹1,000 credit: not enough for ₹2,100, and nothing is paid.
+    const wallet = { holder: 'PARTY', holderId: partyId };
+    await add(admin, { ...wallet, amountPaise: 100_000 });
+    await admin.put('/wallets/credit', { ...wallet, creditLimitPaise: 100_000 });
+    expect((await ops.post(`/invoices/${id}/wallet-payment`)).status).toBe(400);
+    expect((await ops.get(`/bilties/${a.id}`)).body.outstandingPaise).toBe(105_000);
+
+    await admin.put('/wallets/credit', { ...wallet, creditLimitPaise: 150_000 });
+    const paid = await ops.post(`/invoices/${id}/wallet-payment`);
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(paid.body).toMatchObject({ duePaise: 0, availablePaise: 40_000 });
+    expect((await ops.get(`/invoices/${id}`)).body.status).toBe('PAID');
+    const entries = (await admin.get(`/wallets/PARTY/${partyId}`)).body.entries;
+    const spends = entries.filter((e: { kind: string }) => e.kind === 'SPEND');
+    expect(spends).toHaveLength(2);
+    expect(spends[0].note).toBe(`Bill ${bill.body.number}`);
+    expect((await ops.post(`/invoices/${id}/wallet-payment`)).body.message).toMatch(
+      /Nothing is due/,
+    );
+
+    // One bilty's payment can be undone on its own; the bill is part paid again.
+    const option = (await ops.get(`/bilties/${a.id}/wallet`)).body;
+    await admin.post(`/bilties/wallet-payments/${option.payments[0].id}/undo`, {
+      reason: 'Disputed',
+    });
+    expect((await ops.get(`/invoices/${id}`)).body.status).toBe('PART_PAID');
+    expect((await ops.get(`/invoices/${id}/wallet`)).body.duePaise).toBe(105_000);
+  });
 });
