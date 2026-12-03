@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAYMENT_MODES } from './delivery';
 
 /**
  * Plans and subscriptions for the companies that use Railivo (decision 0072). The platform (the
@@ -147,6 +148,9 @@ export interface PlatformTenantDto {
   branches: number;
   /** Bilties booked this month (India time), against those included. */
   biltiesThisMonth: number;
+  /** Its wallet with the platform (decision 0073). */
+  walletBalancePaise: number;
+  overdue: boolean;
 }
 
 /** A company's own view of its plan and use (Settings → Plan and billing). */
@@ -157,6 +161,8 @@ export interface BillingDto {
   usage: { month: string; bilties: number; users: number; branches: number };
   /** What this month will cost so far, at the plan's prices. */
   estimate: ReturnType<typeof monthCharge> | null;
+  /** The company's wallet with the platform (decision 0073). */
+  wallet: TenantWalletDto;
 }
 
 export const tenantPlanSchema = z.object({
@@ -174,3 +180,88 @@ export type TenantPlanInput = z.infer<typeof tenantPlanSchema>;
 export function withinLimit(limit: number | null | undefined, current: number): boolean {
   return limit === null || limit === undefined || current < limit;
 }
+
+/* ---------- Company wallets and the monthly charge (decision 0073) ---------- */
+
+export const TENANT_ENTRY_KINDS = ['TOPUP', 'REFUND', 'FEE', 'USAGE', 'ADJUSTMENT'] as const;
+export type TenantEntryKind = (typeof TENANT_ENTRY_KINDS)[number];
+export const TENANT_ENTRY_KIND_LABELS: Record<TenantEntryKind, string> = {
+  TOPUP: 'Money added',
+  REFUND: 'Money given back',
+  FEE: 'Monthly plan fee',
+  USAGE: 'Extra bilties',
+  ADJUSTMENT: 'Adjustment',
+};
+
+const blankText = (v: unknown) => (typeof v === 'string' && !v.trim() ? undefined : v);
+
+/** Money a company pays the platform into its wallet, money given back, or a correction. */
+export const tenantWalletEntrySchema = z
+  .object({
+    kind: z.enum(['TOPUP', 'REFUND', 'ADJUSTMENT']),
+    /** Plus for money in and credits, minus for money out and extra charges. */
+    amountPaise: z
+      .number()
+      .int()
+      .refine((v) => v !== 0, 'Enter the amount')
+      .refine((v) => Math.abs(v) <= 100_000_000_00, 'Too large'),
+    entryDate: z.iso.date('Enter the date'),
+    mode: z.preprocess(blankText, z.enum(PAYMENT_MODES).optional()),
+    reference: z.preprocess(blankText, z.string().trim().max(80).optional()),
+    note: z.preprocess(blankText, z.string().trim().max(300).optional()),
+  })
+  .superRefine((e, ctx) => {
+    if (e.kind !== 'ADJUSTMENT' && e.amountPaise < 0) {
+      ctx.addIssue({ code: 'custom', path: ['amountPaise'], message: 'Enter the amount' });
+    }
+    if (e.kind !== 'ADJUSTMENT' && !e.mode) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['mode'],
+        message: 'Choose how the money came or went',
+      });
+    }
+    if (e.kind === 'ADJUSTMENT' && !e.note) {
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'Say why, for the record' });
+    }
+  });
+export type TenantWalletEntryInput = z.infer<typeof tenantWalletEntrySchema>;
+
+export const tenantCreditSchema = z.object({
+  creditLimitPaise: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z.number().int().min(0).max(100_000_000_00).nullable(),
+  ),
+});
+
+export interface TenantWalletDto {
+  balancePaise: number;
+  creditLimitPaise: number | null;
+  /** Below zero beyond the credit allowed: the company owes the platform. */
+  overdue: boolean;
+  entries: {
+    id: string;
+    kind: TenantEntryKind;
+    amountPaise: number;
+    entryDate: string;
+    /** For charges: the month charged, YYYY-MM. */
+    periodMonth: string | null;
+    mode: string | null;
+    reference: string | null;
+    note: string | null;
+    createdByName: string | null;
+    cancelledAt: string | null;
+  }[];
+}
+
+/** The month before the given YYYY-MM. */
+export function previousMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Charging a month now (platform), as YYYY-MM. */
+export const chargeMonthSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month'),
+});

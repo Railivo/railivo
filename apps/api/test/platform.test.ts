@@ -1,5 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { previousMonth } from '@railivo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { TenantBillingService } from '../src/platform/tenant-billing.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
 
@@ -143,5 +145,156 @@ describe('platform: plans and companies', () => {
       usage: { bilties: 0, users: 2, branches: 1 },
       estimate: { feePaise: 100_000, extraBilties: 0, totalPaise: 100_000 },
     });
+  });
+});
+
+describe('platform: company wallets and the monthly charge', () => {
+  const thisMonth = new Date()
+    .toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    .slice(0, 7);
+  const lastMonth = previousMonth(thisMonth);
+  const inLastMonth = new Date(`${lastMonth}-15T12:00:00+05:30`);
+
+  it('charges last month’s fee and extra bilties once, from money the company paid in', async () => {
+    await owner.get('/platform/plans');
+    // Every bilty is extra on this plan: ₹1,000 a month and ₹5 a bilty.
+    await owner.put('/platform/plans', {
+      code: 'METER',
+      name: 'Meter',
+      monthlyFeePaise: 100_000,
+      includedBilties: 0,
+      extraBiltyPaise: 500,
+      maxBranches: null,
+      maxUsers: null,
+      features: [],
+    });
+    await owner.put(`/platform/tenants/${partnerId}/plan`, {
+      planCode: 'METER',
+      status: 'ACTIVE',
+      trialEndsAt: '',
+    });
+    // The company existed last month and booked one bilty in it.
+    const branchId = (await branch(partnerOwner, 'AAA')).body.id;
+    const st = async (code: string) =>
+      (await partnerOwner.post('/stations', { code, name: code, cityName: code })).body.id;
+    const book = () =>
+      partnerOwner.post('/bilties', {
+        branchId,
+        mode: 'RAIL',
+        biltyDate: `${thisMonth}-01`,
+        originStationId: from,
+        destinationStationId: to,
+        consignor: { name: 'Sender' },
+        consignee: { name: 'Receiver' },
+        packages: 1,
+        actualWeightGrams: 1_000,
+        chargeableWeightGrams: 1_000,
+        rateBasis: 'FIXED',
+        fixedAmountPaise: 10_000,
+        paymentType: 'PAID',
+        deliveryType: 'STATION',
+        riskType: 'OWNER',
+      });
+    const from = await st('AAA');
+    const to = await st('BBB');
+    const made = await book();
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    await prisma.bilty.update({ where: { id: made.body.id }, data: { createdAt: inLastMonth } });
+    await prisma.tenant.update({ where: { id: partnerId }, data: { createdAt: inLastMonth } });
+
+    // Only the platform charges, and only a month that has ended.
+    expect((await partnerOwner.post('/platform/charge', { month: lastMonth })).status).toBe(403);
+    expect((await owner.post('/platform/charge', { month: thisMonth })).body.message).toMatch(
+      /once it has ended/,
+    );
+    expect((await owner.post('/platform/charge', { month: lastMonth })).body).toEqual({
+      month: lastMonth,
+      charged: 1,
+    });
+    // Again: nothing more.
+    expect((await owner.post('/platform/charge', { month: lastMonth })).body.charged).toBe(0);
+    let wallet = (await owner.get(`/platform/tenants/${partnerId}/wallet`)).body;
+    expect(wallet).toMatchObject({ balancePaise: -100_500, overdue: true });
+    expect(
+      wallet.entries.map((e: { kind: string; amountPaise: number }) => [e.kind, e.amountPaise]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['FEE', -100_000],
+        ['USAGE', -500],
+      ]),
+    );
+
+    // The company pays in; only the platform records it, and the company sees it.
+    expect(
+      (
+        await partnerOwner.post(`/platform/tenants/${partnerId}/wallet/entries`, {
+          kind: 'TOPUP',
+          amountPaise: 200_000,
+          entryDate: `${thisMonth}-01`,
+          mode: 'UPI',
+        })
+      ).status,
+    ).toBe(403);
+    const paid = await owner.post(`/platform/tenants/${partnerId}/wallet/entries`, {
+      kind: 'TOPUP',
+      amountPaise: 200_000,
+      entryDate: `${thisMonth}-01`,
+      mode: 'UPI',
+      reference: 'UTR9',
+    });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(paid.body).toMatchObject({ balancePaise: 99_500, overdue: false });
+    expect((await partnerOwner.get('/billing')).body.wallet).toMatchObject({
+      balancePaise: 99_500,
+    });
+    expect(
+      (await owner.get('/platform/tenants')).body.find((t: { id: string }) => t.id === partnerId),
+    ).toMatchObject({
+      walletBalancePaise: 99_500,
+      overdue: false,
+    });
+
+    // Waiving last month's fee: cancel the charge.
+    const fee = paid.body.entries.find((e: { kind: string }) => e.kind === 'FEE');
+    wallet = (
+      await owner.post(`/platform/wallet-entries/${fee.id}/cancel`, { reason: 'First month free' })
+    ).body;
+    expect(wallet.balancePaise).toBe(199_500);
+
+    // Suspended: no new bilties, with a reason.
+    await owner.put(`/platform/tenants/${partnerId}/plan`, {
+      planCode: 'METER',
+      status: 'SUSPENDED',
+      trialEndsAt: '',
+    });
+    const refused = await book();
+    expect(refused.status).toBe(403);
+    expect(refused.body.message).toMatch(/suspended/);
+  });
+
+  it('ends trials that are over, and doesn’t charge a month spent on trial', async () => {
+    await owner.get('/platform/plans');
+    await owner.put(`/platform/tenants/${partnerId}/plan`, {
+      planCode: 'STARTER',
+      status: 'TRIAL',
+      trialEndsAt: `${thisMonth}-01`,
+    });
+    await prisma.tenant.update({ where: { id: partnerId }, data: { createdAt: inLastMonth } });
+    const billing = app.get(TenantBillingService);
+    // The trial ended this month, so last month was free; it is active from now on.
+    const yesterday = new Date(Date.now() - 24 * 3600_000).toLocaleDateString('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    });
+    await prisma.tenant.update({
+      where: { id: partnerId },
+      data: { trialEndsAt: new Date(yesterday) },
+    });
+    expect(await billing.endTrials()).toBe(1);
+    expect((await partnerOwner.get('/billing')).body.status).toBe('ACTIVE');
+    await prisma.tenant.update({
+      where: { id: partnerId },
+      data: { trialEndsAt: new Date(`${thisMonth}-01`) },
+    });
+    expect((await billing.chargeMonth(lastMonth, null)).charged).toBe(0);
   });
 });

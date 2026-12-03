@@ -6,6 +6,7 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
+import { TenantWalletStatement } from '@/components/tenant-wallet-statement';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDay } from '@/lib/dates';
@@ -105,6 +106,14 @@ export default async function BillingPage() {
           </p>
         ) : null}
       </Card>
+      <section className="space-y-2">
+        <h2 className="font-semibold text-slate-900">Your wallet with Railivo</h2>
+        <p className="text-sm text-slate-600">
+          Your plan is charged from here on the 1st for the month before. To add money, pay Railivo
+          and it will show here.
+        </p>
+        <TenantWalletStatement w={b.wallet} />
+      </section>
     </div>
   );
 }

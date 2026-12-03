@@ -96,7 +96,7 @@ export class PlansService {
   async tenants(user: CurrentUserContext): Promise<PlatformTenantDto[]> {
     await this.assertPlatform(user);
     const { start } = indiaMonth();
-    const [tenants, plans, users, branches, bilties] = await Promise.all([
+    const [tenants, plans, users, branches, bilties, wallets] = await Promise.all([
       this.prisma.tenant.findMany({ orderBy: { createdAt: 'asc' } }),
       this.plans(),
       this.prisma.user.groupBy({
@@ -114,6 +114,7 @@ export class PlansService {
         where: { createdAt: { gte: start }, status: { not: 'CANCELLED' } },
         _count: { _all: true },
       }),
+      this.prisma.tenantWallet.findMany(),
     ]);
     const n = (rows: { tenantId: string; _count: { _all: number } }[], id: string) =>
       rows.find((r) => r.tenantId === id)?._count._all ?? 0;
@@ -131,6 +132,11 @@ export class PlansService {
         users: n(users, t.id),
         branches: n(branches, t.id),
         biltiesThisMonth: n(bilties, t.id),
+        walletBalancePaise: wallets.find((w) => w.tenantId === t.id)?.balancePaise ?? 0,
+        overdue: (() => {
+          const w = wallets.find((x) => x.tenantId === t.id);
+          return w ? w.balancePaise < -(w.creditLimitPaise ?? 0) : false;
+        })(),
       };
     });
   }
@@ -179,7 +185,7 @@ export class PlansService {
   /* ---------- A company's own ---------- */
 
   /** The company's plan, status and use this month (Settings → Plan and billing). */
-  async billing(tenantId: string): Promise<BillingDto> {
+  async billing(tenantId: string): Promise<Omit<BillingDto, 'wallet'>> {
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const plan = tenant.planCode
       ? await this.prisma.plan.findUnique({ where: { code: tenant.planCode } })
@@ -221,6 +227,21 @@ export class PlansService {
     if (!withinLimit(limit, current)) {
       throw new BadRequestException(
         `Your ${plan.name} plan allows ${limit} ${what === 'users' ? 'logins' : 'branches'}. Ask us to move you to a bigger plan.`,
+      );
+    }
+  }
+
+  /** A suspended or closed company can't book new bilties (decision 0073). */
+  async assertCanBook(db: Db, tenantId: string): Promise<void> {
+    const t = await db.tenant.findUnique({
+      where: { id: tenantId },
+      select: { subscriptionStatus: true },
+    });
+    if (t?.subscriptionStatus === 'SUSPENDED' || t?.subscriptionStatus === 'CLOSED') {
+      throw new ForbiddenException(
+        t.subscriptionStatus === 'SUSPENDED'
+          ? 'Your Railivo account is suspended, so new bilties can’t be booked. Please contact Railivo.'
+          : 'Your Railivo account is closed.',
       );
     }
   }
