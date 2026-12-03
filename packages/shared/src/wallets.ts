@@ -83,6 +83,24 @@ export interface WalletSummaryDto {
 
 export interface WalletDto extends WalletSummaryDto {
   entries: WalletEntryDto[];
+  /**
+   * For agents (decision 0069): To Pay cash they hold (collected, not yet sent), and how much more
+   * they may collect before sending money in. Room is null when no limit is set.
+   */
+  agent?: { heldPaise: number; roomPaise: number | null };
+}
+
+/**
+ * How much more To Pay cash an agent may collect: their wallet balance plus their credit limit,
+ * less what they already hold. Null means no limit is set.
+ */
+export function agentRoom(
+  balancePaise: number,
+  creditLimitPaise: number | null,
+  heldPaise: number,
+): number | null {
+  if (creditLimitPaise === null) return null;
+  return balancePaise + creditLimitPaise - heldPaise;
 }
 
 /** What can still be spent from a wallet. */

@@ -27,6 +27,7 @@ import { nextReceiptNumber, refreshInvoiceStatus } from '../invoices/billing';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { type Actor, ShipmentEventsService } from '../shipments/shipment-events.service';
+import { WalletsService } from '../wallets/wallets.service';
 
 type Db = Prisma.TransactionClient;
 type Source = 'OFFICE' | 'AGENT';
@@ -99,6 +100,7 @@ export class DeliveriesService {
     private readonly postings: PostingsService,
     private readonly notifications: NotificationsService,
     private readonly commissions: CommissionsService,
+    private readonly wallets: WalletsService,
   ) {}
 
   /* ---------- Lists ---------- */
@@ -477,6 +479,10 @@ export class DeliveriesService {
         throw new ForbiddenException('Agents record what they collected themselves');
       }
       agentId = actor.agentId;
+      // An agent may hold only so much To Pay cash before sending money in (decision 0069).
+      if (agentId) {
+        await this.wallets.assertAgentRoom(tx, user.tenantId, agentId, agentDuePaise(input));
+      }
     } else if (input.collectedBy === 'AGENT') {
       agentId = input.agentId ?? (await this.onlyAgentAt(tx, bilty.destinationStationId));
       if (!agentId) throw new BadRequestException('Choose the agent who collected the money');
