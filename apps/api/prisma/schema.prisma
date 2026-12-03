@@ -25,12 +25,19 @@ enum Role {
 
 /// Railivo itself, or (later) a white-label partner running Railivo under their own brand.
 model Tenant {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  slug      String   @unique
-  name      String
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  slug               String    @unique
+  name               String
+  isActive           Boolean   @default(true)
+  /// The company that runs Railivo: its super admins manage every company (decision 0072).
+  isPlatform         Boolean   @default(false)
+  /// The plan it is on (Plan.code); empty means none (the platform itself, or not yet chosen).
+  planCode           String?
+  /// TRIAL, ACTIVE, SUSPENDED or CLOSED.
+  subscriptionStatus String    @default("ACTIVE")
+  trialEndsAt        DateTime? @db.Date
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   users        User[]
   auditLogs    AuditLog[]
@@ -2134,4 +2141,24 @@ model WalletEntry {
 
   @@index([walletId, createdAt])
   @@index([tenantId, biltyId])
+}
+
+/// A plan companies subscribe to (decision 0072). Set by the platform; not per company.
+model Plan {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  code            String   @unique
+  name            String
+  description     String?
+  monthlyFeePaise Int
+  includedBilties Int
+  extraBiltyPaise Int
+  /// Empty means no limit.
+  maxBranches     Int?
+  maxUsers        Int?
+  /// PlanFeature codes.
+  features        String[]
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }

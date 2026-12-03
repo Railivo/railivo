@@ -28,6 +28,7 @@ import type { CurrentUserContext } from '../auth/auth.types';
 import { hashPassword } from '../auth/password';
 import type { Prisma } from '../generated/prisma/client';
 import { rethrowUnique } from '../masters/mappers';
+import { PlansService } from '../platform/plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const userInclude = {
@@ -94,6 +95,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly access: AccessService,
+    private readonly plans: PlansService,
   ) {}
 
   async list(tenantId: string): Promise<UserDto[]> {
@@ -114,6 +116,8 @@ export class UsersService {
   async create(actor: CurrentUserContext, input: UserCreateInput): Promise<UserDto> {
     try {
       const user = await this.prisma.$transaction(async (tx) => {
+        // The company's plan may limit how many logins it has (decision 0072).
+        await this.plans.assertCanAdd(tx, actor.tenantId, 'users');
         const fields = await this.accessFields(tx, actor, input);
         const created = await tx.user.create({
           data: {

@@ -195,7 +195,7 @@ export function AdminShell({
   counts = {},
   children,
 }: {
-  user: { name: string; role: string; permissions: Permissions };
+  user: { name: string; role: string; permissions: Permissions; platform?: boolean };
   canCreateBilty: boolean;
   theme: 'light' | 'dark';
   /** Waiting work by page address, for the dock badges. */
@@ -204,7 +204,7 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const sections = visibleSections(user.permissions);
+  const sections = visibleSections(user.permissions, user.platform);
   const active = activeFor(sections, pathname, search);
 
   return (

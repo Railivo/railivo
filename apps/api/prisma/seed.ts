@@ -19,8 +19,13 @@ async function main() {
   try {
     const tenant = await prisma.tenant.upsert({
       where: { slug: required('SEED_TENANT_SLUG') },
-      update: {},
-      create: { slug: required('SEED_TENANT_SLUG'), name: required('SEED_TENANT_NAME') },
+      // The company that runs Railivo is the platform (decision 0072).
+      update: { isPlatform: true },
+      create: {
+        slug: required('SEED_TENANT_SLUG'),
+        name: required('SEED_TENANT_NAME'),
+        isPlatform: true,
+      },
     });
 
     const email = required('SEED_ADMIN_EMAIL').toLowerCase();
