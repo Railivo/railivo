@@ -1,3 +1,4 @@
+import type { BiltyWalletDto } from '@railivo/shared';
 import {
   BILTY_EDITABLE_STATUSES,
   type BiltyDto,
@@ -24,6 +25,7 @@ import { JourneyLine } from '@/components/journey-line';
 import { PhotoGrid, PhotoUploader } from '@/components/photos';
 import { SharePanel } from '@/components/share-panel';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
+import { WalletPay } from '@/components/wallet-pay';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
@@ -38,6 +40,7 @@ import { ExceptionActions } from './exception-actions';
 import { BiltyMessages } from './messages';
 import { DeliveryAndPayments } from './payments';
 import { SubSteps } from './sub-steps';
+import { payFromWalletAction, undoWalletPaymentAction } from './wallet-actions';
 
 export const metadata: Metadata = { title: 'Bilty' };
 
@@ -439,6 +442,14 @@ View, print or save the bilty:`}
 
       <DeliveryAndPayments bilty={bilty} user={user} />
 
+      {can(user.permissions, 'deliveries', 'VIEW') ? (
+        <BiltyWallet
+          biltyId={bilty.id}
+          canPay={can(user.permissions, 'deliveries', 'EDIT')}
+          canUndo={can(user.permissions, 'deliveries', 'FULL')}
+        />
+      ) : null}
+
       {can(user.permissions, 'bilties', 'EDIT') ? (
         <ExceptionActions
           biltyId={bilty.id}
@@ -530,5 +541,26 @@ View, print or save the bilty:`}
 
       {canCancel ? <CancelBiltyForm id={id} number={bilty.number} /> : null}
     </div>
+  );
+}
+
+/** The billed customer's wallet, to pay the bilty from it (decision 0068). */
+async function BiltyWallet({
+  biltyId,
+  canPay,
+  canUndo,
+}: {
+  biltyId: string;
+  canPay: boolean;
+  canUndo: boolean;
+}) {
+  const w = await adminFetch<BiltyWalletDto | null>(`/bilties/${biltyId}/wallet`).catch(() => null);
+  if (!w) return null;
+  return (
+    <WalletPay
+      w={w}
+      pay={canPay ? payFromWalletAction.bind(null, biltyId) : undefined}
+      undo={canUndo ? undoWalletPaymentAction.bind(null, biltyId) : undefined}
+    />
   );
 }

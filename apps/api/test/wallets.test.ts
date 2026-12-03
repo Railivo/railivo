@@ -81,7 +81,7 @@ describe('wallets', () => {
     });
     expect(
       (await add(admin, { kind: 'REFUND', amountPaise: 500_001, mode: 'CASH' })).body.message,
-    ).toMatch(/not that much/);
+    ).toMatch(/not enough/);
     const back = await add(admin, { kind: 'REFUND', amountPaise: 200_000, mode: 'CASH' });
     expect(back.body).toMatchObject({ balancePaise: 300_000, availablePaise: 400_000 });
     expect(await held({ agentId })).toBe(300_000);
@@ -150,5 +150,123 @@ describe('wallets', () => {
       .set('Authorization', `Bearer ${customer}`);
     expect(theirs.body).toMatchObject({ name: 'Shah Traders', balancePaise: 100_000 });
     expect((await ops.get('/portal/wallet')).status).toBe(403);
+  });
+
+  it('pays a bilty from its customer’s wallet within their credit, and can undo it', async () => {
+    const branchId = (
+      await admin.post('/branches', {
+        code: 'RJT',
+        name: 'Rajkot',
+        city: 'Rajkot',
+        stateCode: '24',
+      })
+    ).body.id;
+    const rjt = (await admin.post('/stations', { code: 'RJT', name: 'RJT', cityName: 'Rajkot' }))
+      .body.id;
+    const hwh = (await prisma.station.findFirstOrThrow({ where: { code: 'HWH' } })).id;
+    const book = async (consignor: Record<string, unknown>) => {
+      const res = await ops.post('/bilties', {
+        branchId,
+        mode: 'RAIL',
+        biltyDate: today,
+        originStationId: rjt,
+        destinationStationId: hwh,
+        consignor,
+        consignee: { name: 'Receiver' },
+        packages: 1,
+        actualWeightGrams: 10_000,
+        chargeableWeightGrams: 10_000,
+        rateBasis: 'FIXED',
+        fixedAmountPaise: 100_000,
+        paymentType: 'PAID',
+        deliveryType: 'STATION',
+        riskType: 'OWNER',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body as { id: string; number: string };
+    };
+    const b = await book({ partyId, name: 'Shah Traders' });
+    // ₹1,000 freight + 5% GST = ₹1,050 due.
+    let option = (await ops.get(`/bilties/${b.id}/wallet`)).body;
+    expect(option).toMatchObject({
+      partyId,
+      name: 'Shah Traders',
+      duePaise: 105_000,
+      availablePaise: 0,
+    });
+    // A bilty for a walk-in customer has no wallet.
+    const walkIn = await book({ name: 'Walk-in' });
+    const walkInParty = (await prisma.bilty.findUniqueOrThrow({ where: { id: walkIn.id } }))
+      .consignorPartyId;
+    expect(walkInParty).toBeTruthy();
+
+    // Empty wallet: refused; with ₹500 and ₹600 credit it can pay ₹1,050.
+    expect((await ops.post(`/bilties/${b.id}/wallet-payment`, {})).body.message).toMatch(
+      /not enough/,
+    );
+    await add(admin, { holder: 'PARTY', holderId: partyId, amountPaise: 50_000 });
+    await admin.put('/wallets/credit', {
+      holder: 'PARTY',
+      holderId: partyId,
+      creditLimitPaise: 60_000,
+    });
+    expect(
+      (await ops.post(`/bilties/${b.id}/wallet-payment`, { amountPaise: 105_001 })).body.message,
+    ).toMatch(/more than what is due/);
+    const paid = await ops.post(`/bilties/${b.id}/wallet-payment`, {});
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(paid.body).toMatchObject({ duePaise: 0, availablePaise: 5_000 });
+    expect((await ops.get(`/bilties/${b.id}`)).body.outstandingPaise).toBe(0);
+    expect((await admin.get(`/wallets/PARTY/${partyId}`)).body).toMatchObject({
+      balancePaise: -55_000,
+      entries: [
+        expect.objectContaining({
+          kind: 'SPEND',
+          amountPaise: -105_000,
+          bilty: { id: b.id, number: b.number },
+        }),
+        expect.objectContaining({ kind: 'TOPUP', amountPaise: 50_000 }),
+      ],
+    });
+    // No voucher for it: the customer's ledger already has the sale and the money added.
+    expect(await held({ partyId })).toBe(50_000 - 105_000);
+
+    // Undoing needs Deliveries: Full; it puts the money back and the bilty is due again.
+    option = paid.body;
+    const entryId = option.payments[0].id;
+    expect(
+      (await ops.post(`/bilties/wallet-payments/${entryId}/undo`, { reason: 'Wrong bilty' }))
+        .status,
+    ).toBe(403);
+    const undone = await admin.post(`/bilties/wallet-payments/${entryId}/undo`, {
+      reason: 'Wrong bilty',
+    });
+    expect(undone.status, JSON.stringify(undone.body)).toBe(200);
+    expect(undone.body).toMatchObject({ duePaise: 105_000, availablePaise: 110_000 });
+    expect(undone.body.payments[0].cancelledAt).toBeTruthy();
+
+    // The customer pays it themselves from their portal, only for bilties billed to them.
+    const made = await admin.post(`/parties/${partyId}/portal-users`, {
+      name: 'Asha',
+      email: 'asha@shah.test',
+    });
+    const token = (
+      await request(app.getHttpServer()).post('/auth/login').send({
+        tenantSlug: 'naad',
+        email: 'asha@shah.test',
+        password: made.body.temporaryPassword,
+      })
+    ).body.accessToken as string;
+    const portal = (path: string) =>
+      request(app.getHttpServer()).post(path).set('Authorization', `Bearer ${token}`).send({});
+    expect((await portal(`/portal/bilties/${walkIn.id}/wallet-payment`)).status).toBe(404);
+    const self = await portal(`/portal/bilties/${b.id}/wallet-payment`);
+    expect(self.status, JSON.stringify(self.body)).toBe(201);
+    expect(self.body.duePaise).toBe(0);
+    expect(
+      await prisma.auditLog.count({
+        where: { action: { in: ['wallet.spend', 'wallet.spend_undone'] } },
+      }),
+    ).toBe(3);
   });
 });

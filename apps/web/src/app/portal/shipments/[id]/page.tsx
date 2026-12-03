@@ -1,4 +1,5 @@
 import {
+  type BiltyWalletDto,
   CLAIM_KIND_LABELS,
   claimMessage,
   formatInr,
@@ -12,22 +13,26 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ClaimStatusBadge } from '@/components/claim-status-badge';
 import { Card, LinkButton, PageHeader } from '@/components/ui';
+import { WalletPay } from '@/components/wallet-pay';
 import { adminFetch } from '@/lib/admin';
 import { formatKg } from '@/lib/amounts';
 import { ApiError } from '@/lib/api';
 import { formatDateTime, formatDay } from '@/lib/dates';
 import { PortalClaimForm } from '../../claims/claim-form';
+import { portalPayFromWalletAction } from './wallet-actions';
 
 export const metadata: Metadata = { title: 'Shipment' };
 
 export default async function PortalShipment({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [b, allClaims] = await Promise.all([
+  const [b, allClaims, wallet] = await Promise.all([
     adminFetch<PortalBiltyDto>(`/portal/bilties/${id}`).catch((error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       throw error;
     }),
     adminFetch<PortalClaimDto[]>('/portal/claims').catch(() => [] as PortalClaimDto[]),
+    // Only bilties billed to this customer can be paid from their wallet (decision 0068).
+    adminFetch<BiltyWalletDto | null>(`/portal/bilties/${id}/wallet`).catch(() => null),
   ]);
   const claims = allClaims.filter((c) => c.bilty.id === b.id);
   const openClaim = claims.some((c) => c.status === 'OPEN' || c.status === 'INVESTIGATING');
@@ -95,6 +100,9 @@ export default async function PortalShipment({ params }: { params: Promise<{ id:
           </dl>
         </Card>
       </div>
+      {wallet ? (
+        <WalletPay w={wallet} who="customer" pay={portalPayFromWalletAction.bind(null, b.id)} />
+      ) : null}
       {claims.length ? (
         <Card className="p-5">
           <h2 className="mb-3 font-semibold text-ink">Your claims on this shipment</h2>
