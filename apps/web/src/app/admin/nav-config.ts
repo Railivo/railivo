@@ -230,6 +230,13 @@ export const SECTIONS: NavSection[] = [
         need: [['deliveries', 'VIEW']],
       },
       {
+        label: 'Wallets',
+        hint: 'Money agents and customers keep with you, and the credit you allow them',
+        href: '/admin/wallets',
+        icon: Wallet,
+        need: [['accounts', 'VIEW']],
+      },
+      {
         label: 'Commissions',
         hint: 'Commission agents and staff earned on delivered bilties: what is owed, and paying it',
         href: '/admin/commissions',

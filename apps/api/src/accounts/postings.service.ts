@@ -18,6 +18,7 @@ export const POSTING_SOURCES = [
   'LOAD_LEASE',
   'COMMISSION',
   'COMMISSION_PAYMENT',
+  'WALLET_ENTRY',
 ] as const;
 export type PostingSource = (typeof POSTING_SOURCES)[number];
 
@@ -192,6 +193,10 @@ export class PostingsService {
               select: { id: true },
             })
           ).map((r) => r.id);
+        case 'WALLET_ENTRY':
+          return (
+            await this.prisma.walletEntry.findMany({ where: { tenantId: t }, select: { id: true } })
+          ).map((r) => r.id);
       }
     };
     const counts = { posted: 0, reversed: 0, unchanged: 0 };
@@ -233,7 +238,40 @@ export class PostingsService {
         return this.commission(tx, tenantId, id);
       case 'COMMISSION_PAYMENT':
         return this.commissionPayment(tx, tenantId, id);
+      case 'WALLET_ENTRY':
+        return this.walletEntry(tx, tenantId, id);
     }
+  }
+
+  /**
+   * Money put into a wallet is held for the agent or customer, on their own ledger (decision
+   * 0067); money given back clears it. Paying a bilty from the wallet needs no voucher: the
+   * bilty's sale is already on the same ledger.
+   */
+  private async walletEntry(tx: Db, tenantId: string, id: string): Promise<Wanted | null> {
+    const e = await tx.walletEntry.findFirst({
+      where: { id, tenantId },
+      include: { wallet: true },
+    });
+    if (!e || e.cancelledAt || e.kind === 'SPEND' || !e.mode || e.amountPaise === 0) return null;
+    const holder = (
+      await this.accounts.ledgerFor(
+        tx,
+        tenantId,
+        e.wallet.partyId ? { partyId: e.wallet.partyId } : { agentId: e.wallet.agentId as string },
+      )
+    ).id;
+    const money = await this.money(tx, tenantId, e.mode);
+    const paise = Math.abs(e.amountPaise);
+    const into = e.amountPaise > 0;
+    return {
+      type: into ? 'RECEIPT' : 'PAYMENT',
+      date: isoDate(e.entryDate),
+      narration: `Wallet ${into ? 'top-up' : 'money given back'}${e.note ? `: ${e.note}` : ''}`,
+      reference: e.reference,
+      branchId: null,
+      lines: into ? [dr(money, paise), cr(holder, paise)] : [dr(holder, paise), cr(money, paise)],
+    };
   }
 
   /** Who a commission is owed to: the agent's own ledger, or what staff are owed together. */

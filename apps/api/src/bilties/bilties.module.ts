@@ -46,6 +46,12 @@ import { LoadsService } from '../shipments/loads.service';
 import { ShipmentEventsService } from '../shipments/shipment-events.service';
 import { TrackingController } from '../shipments/tracking.controller';
 import {
+  AgentWalletController,
+  PortalWalletController,
+  WalletsController,
+} from '../wallets/wallets.controller';
+import { WalletsService } from '../wallets/wallets.service';
+import {
   BiltyStepsController,
   WorkflowChecklistsController,
   WorkflowController,
@@ -93,6 +99,9 @@ import { ExceptionsService } from './exceptions.service';
     LeaseholderAreaController,
     ClaimsController,
     PortalClaimsController,
+    WalletsController,
+    PortalWalletController,
+    AgentWalletController,
     CommissionsController,
     AgentCommissionsController,
     CommissionPayoutsController,
@@ -117,6 +126,7 @@ import { ExceptionsService } from './exceptions.service';
     NotesService,
     QuotationsService,
     ClaimsService,
+    WalletsService,
     CommissionsService,
     ExceptionsService,
   ],

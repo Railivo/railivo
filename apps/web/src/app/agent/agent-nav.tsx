@@ -9,6 +9,7 @@ import {
   ScrollText,
   TrainFront,
   Wallet,
+  WalletCards,
   Warehouse,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -55,6 +56,12 @@ const LINKS = [
     label: 'Earnings',
     icon: BadgeIndianRupee,
     hint: 'Your commission on delivered bilties, month by month',
+  },
+  {
+    href: '/agent/wallet',
+    label: 'Wallet',
+    icon: WalletCards,
+    hint: 'Money you keep with the office, and your credit',
   },
 ];
 
