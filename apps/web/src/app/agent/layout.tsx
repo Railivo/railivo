@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logoutAction } from '@/app/admin/actions';
 import { BrandLogo, Splash } from '@/components/brand';
+import { EnterToNext } from '@/components/enter-to-next';
 import { PageTransition } from '@/components/motion';
 import { ThemeRoot, ThemeToggle } from '@/components/theme';
 import { adminFetch } from '@/lib/admin';
@@ -20,6 +21,7 @@ export default async function AgentLayout({ children }: { children: React.ReactN
   return (
     <ThemeRoot theme={theme}>
       <Splash />
+      <EnterToNext />
       <header className="sticky top-0 z-30 px-3 pt-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-full border border-white/70 bg-white/75 py-2 pr-2 pl-3 shadow-soft backdrop-blur-xl">
           <Link href="/agent" aria-label="Railivo agent home" className="flex items-center gap-2">
