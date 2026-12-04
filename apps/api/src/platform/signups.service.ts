@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   type PlanFeature,
   type PublicPlanDto,
@@ -11,6 +11,8 @@ import {
 import { AuditService, toJson } from '../audit/audit.service';
 import type { CurrentUserContext } from '../auth/auth.types';
 import { hashPassword } from '../auth/password';
+import { ENV, type Env } from '../config/env';
+import { EmailService } from '../email/email.service';
 import type { Prisma, SignupRequest } from '../generated/prisma/client';
 import { temporaryPassword } from '../portal/portal.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -30,6 +32,8 @@ export class SignupsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly plans: PlansService,
+    private readonly email: EmailService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /** The plans a company can choose: those offered, best first. */
@@ -140,9 +144,40 @@ export class SignupsService {
         },
         tx,
       );
-      return { companyCode: r.companyCode, email: r.email };
+      return {
+        companyCode: r.companyCode,
+        email: r.email,
+        contactName: r.contactName,
+        companyName: r.companyName,
+      };
     });
-    return { ...result, temporaryPassword: password, trialEndsAt };
+    const signIn = this.signInUrl();
+    const sent = await this.email.send({
+      to: { address: result.email, name: result.contactName },
+      subject: `${result.companyName} is on Railivo`,
+      text: [
+        `Hello ${result.contactName},`,
+        '',
+        `${result.companyName} is now on Railivo, on a free trial until ${trialEndsAt}.`,
+        '',
+        'Your first sign-in:',
+        `Company code: ${result.companyCode}`,
+        `Email: ${result.email}`,
+        `Temporary password: ${password}`,
+        ...(signIn ? [`Sign in at: ${signIn}`] : []),
+        '',
+        'You will choose your own password when you first sign in. Please do not share this email.',
+        '',
+        'Railivo',
+      ].join('\n'),
+    });
+    return {
+      companyCode: result.companyCode,
+      email: result.email,
+      temporaryPassword: password,
+      trialEndsAt,
+      emailed: sent.ok,
+    };
   }
 
   async reject(user: CurrentUserContext, id: string, reason: string): Promise<SignupDto> {
@@ -165,7 +200,27 @@ export class SignupsService {
       entityId: id,
       data: toJson({ reason }),
     });
-    return toDto(await this.prisma.signupRequest.findUniqueOrThrow({ where: { id } }));
+    const r = await this.prisma.signupRequest.findUniqueOrThrow({ where: { id } });
+    await this.email.send({
+      to: { address: r.email, name: r.contactName },
+      subject: 'Your Railivo request',
+      text: [
+        `Hello ${r.contactName},`,
+        '',
+        `Thank you for asking to use Railivo for ${r.companyName}. We can't start it now.`,
+        `Reason: ${reason}`,
+        '',
+        'You are welcome to reply or ask again.',
+        '',
+        'Railivo',
+      ].join('\n'),
+    });
+    return toDto(r);
+  }
+
+  /** Where companies sign in, for emails; none if the website address isn't set. */
+  private signInUrl() {
+    return this.env.PUBLIC_WEB_URL ? `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/login` : null;
   }
 
   /** A code used by a company, or asked for by another request still waiting, is taken. */

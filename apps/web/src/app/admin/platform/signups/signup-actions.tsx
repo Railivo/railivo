@@ -17,7 +17,11 @@ export function SignupActions({ id, company }: { id: string; company: string }) 
         <p className="font-semibold">
           {company} is on Railivo, on trial until {done.trialEndsAt}.
         </p>
-        <p>Send their first sign-in to {done.email}. This password is shown only now:</p>
+        <p>
+          {done.emailed
+            ? `Their first sign-in has been emailed to ${done.email}. In case it doesn't arrive, this password is shown only now:`
+            : `Send their first sign-in to ${done.email}. This password is shown only now:`}
+        </p>
         <p className="font-mono">
           Company code <strong>{done.companyCode}</strong> · email <strong>{done.email}</strong> ·
           temporary password <strong>{done.temporaryPassword}</strong>
@@ -33,7 +37,7 @@ export function SignupActions({ id, company }: { id: string; company: string }) 
       <button
         type="button"
         disabled={pending}
-        title="Makes the company on its chosen plan, on a free trial, with this person as its first super admin."
+        title="Makes the company on its chosen plan, on a free trial, with this person as its first super admin, and emails them their first sign-in."
         onClick={() =>
           start(async () => {
             const res = await approveSignupAction(id);

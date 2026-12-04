@@ -43,10 +43,30 @@ const envSchema = z
     RAZORPAY_KEY_SECRET: optional(z.string()),
     /** Checks the webhook Razorpay sends when a payment is captured. */
     RAZORPAY_WEBHOOK_SECRET: optional(z.string()),
+    /**
+     * Email (decision 0079): `none` sends nothing, `log` prints who and what (development),
+     * `zeptomail` sends through Zoho ZeptoMail with its Send Mail token.
+     */
+    EMAIL_DRIVER: z.enum(['none', 'log', 'zeptomail']).default('none'),
+    ZEPTOMAIL_TOKEN: optional(z.string()),
+    ZEPTOMAIL_URL: z.preprocess(blank, z.url().default('https://api.zeptomail.in/v1.1/email')),
+    /** The address emails come from, on a domain verified in ZeptoMail, e.g. noreply@railivo.com. */
+    EMAIL_FROM: optional(z.email()),
+    EMAIL_FROM_NAME: z.preprocess(blank, z.string().default('Railivo')),
     /** The public website, for tracking links in messages, e.g. https://railivo.com. */
     PUBLIC_WEB_URL: optional(z.url()),
   })
   .superRefine((env, ctx) => {
+    if (env.EMAIL_DRIVER === 'zeptomail') {
+      for (const key of ['ZEPTOMAIL_TOKEN', 'EMAIL_FROM'] as const) {
+        if (!env[key])
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is needed when EMAIL_DRIVER=zeptomail`,
+          });
+      }
+    }
     if (env.STORAGE_DRIVER === 's3') {
       for (const key of [
         'S3_ENDPOINT',

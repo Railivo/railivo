@@ -12,6 +12,7 @@ import { ENV, Env } from './config/env';
 import { EnvModule } from './config/env.module';
 import { CustomFieldsModule } from './custom-fields/custom-fields.module';
 import { DocumentsModule } from './documents/documents.module';
+import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -42,6 +43,7 @@ import { UsersModule } from './users/users.module';
     NotificationsModule,
     AuditModule,
     PlatformModule,
+    EmailModule,
     PaymentsModule,
     AccessModule,
     CustomFieldsModule,

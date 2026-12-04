@@ -2,6 +2,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { previousMonth } from '@railivo/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { EmailMessage } from '../src/email/email';
+import { EmailService } from '../src/email/email.service';
 import { TenantBillingService } from '../src/platform/tenant-billing.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp, loginAs, resetDatabase, roleIds } from './helpers';
@@ -14,6 +16,8 @@ let naadAdmin: Client;
 let partnerOwner: Client;
 let partnerId: string;
 let naadId: string;
+/** Emails "sent" in a test, through a stand-in for the provider. */
+let emails: EmailMessage[] = [];
 
 beforeAll(async () => {
   ({ app, prisma } = await createTestApp());
@@ -25,6 +29,15 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetDatabase(prisma);
+  emails = [];
+  app.get(EmailService).useDriver({
+    name: 'test',
+    connected: true,
+    send: async (m) => {
+      emails.push(m);
+      return { ok: true };
+    },
+  });
   const naad = await prisma.tenant.create({
     data: { slug: 'naad', name: 'Naad Logistics', isPlatform: true },
   });
@@ -387,7 +400,13 @@ describe('platform: companies signing up', () => {
       companyCode: 'shah-cargo',
       email: 'ravi@shah.test',
       temporaryPassword: expect.any(String),
+      emailed: true,
     });
+    // The first sign-in is emailed to them.
+    expect(emails).toHaveLength(1);
+    expect(emails[0]?.to.address).toBe('ravi@shah.test');
+    expect(emails[0]?.text).toContain('Company code: shah-cargo');
+    expect(emails[0]?.text).toContain(approved.body.temporaryPassword);
     expect((await owner.post(`/platform/signups/${waiting[0].id}/approve`)).status).toBe(400);
     const company = (await owner.get('/platform/tenants')).body.find(
       (t: { slug: string }) => t.slug === 'shah-cargo',
@@ -424,8 +443,21 @@ describe('platform: companies signing up', () => {
       reason: 'Not a logistics company',
     });
     expect(rejected.body).toMatchObject({ status: 'REJECTED', reason: 'Not a logistics company' });
+    expect(emails.map((m) => m.to.address)).toEqual(['ravi@shah.test']);
+    expect(emails[0]?.text).toContain('Reason: Not a logistics company');
+
+    // Email not set up: approving still works and the screen says to send the sign-in by hand.
+    app.get(EmailService).useDriver({
+      name: 'none',
+      connected: false,
+      send: async () => ({ ok: false }),
+    });
     // Its code is free again.
     expect((await server().post('/public/signups').send(asking)).body).toEqual({ received: true });
+    const again = (await owner.get('/platform/signups?status=PENDING')).body[0];
+    const approved = await owner.post(`/platform/signups/${again.id}/approve`);
+    expect(approved.status).toBe(200);
+    expect(approved.body.emailed).toBe(false);
   });
 });
 
