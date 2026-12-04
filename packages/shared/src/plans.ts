@@ -319,6 +319,8 @@ export interface SignupApprovedDto {
   email: string;
   temporaryPassword: string;
   trialEndsAt: string;
+  /** The sign-in was emailed to them (decision 0079); otherwise send it by hand. */
+  emailed: boolean;
 }
 
 /** The plans a company can choose when signing up: name, price and what is included. */
