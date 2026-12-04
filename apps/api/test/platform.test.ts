@@ -215,15 +215,40 @@ describe('platform: company wallets and the monthly charge', () => {
     // Again: nothing more.
     expect((await owner.post('/platform/charge', { month: lastMonth })).body.charged).toBe(0);
     let wallet = (await owner.get(`/platform/tenants/${partnerId}/wallet`)).body;
-    expect(wallet).toMatchObject({ balancePaise: -100_500, overdue: true });
+    // ₹1,005 for the month, plus 18% GST (₹180.90): ₹1,185.90.
+    expect(wallet).toMatchObject({ balancePaise: -118_590, overdue: true });
     expect(
       wallet.entries.map((e: { kind: string; amountPaise: number }) => [e.kind, e.amountPaise]),
     ).toEqual(
       expect.arrayContaining([
         ['FEE', -100_000],
         ['USAGE', -500],
+        ['GST', -18_090],
       ]),
     );
+    // One tax invoice: both companies in Gujarat (the partner's branch), so CGST and SGST.
+    const invoices = (await owner.get(`/platform/invoices?tenantId=${partnerId}`)).body;
+    expect(invoices).toHaveLength(1);
+    expect(invoices[0]).toMatchObject({
+      month: lastMonth,
+      number: expect.stringMatching(/\/SUB\/\d{2}-\d{2}\/0001$/),
+      taxablePaise: 100_500,
+      cgstPaise: 9_045,
+      sgstPaise: 9_045,
+      igstPaise: 0,
+      totalPaise: 118_590,
+      taxType: 'CGST_SGST',
+      lines: [
+        expect.objectContaining({ sac: '998314', taxablePaise: 100_000 }),
+        expect.objectContaining({ taxablePaise: 500 }),
+      ],
+    });
+    expect(wallet.entries[0].invoice).toEqual({ id: invoices[0].id, number: invoices[0].number });
+    // The company sees and opens its own invoices; another company can't open them.
+    expect((await partnerOwner.get('/billing/invoices')).body).toHaveLength(1);
+    expect((await partnerOwner.get(`/billing/invoices/${invoices[0].id}`)).status).toBe(200);
+    expect((await naadAdmin.get(`/billing/invoices/${invoices[0].id}`)).status).toBe(404);
+    expect((await owner.get(`/billing/invoices/${invoices[0].id}`)).status).toBe(200);
 
     // The company pays in; only the platform records it, and the company sees it.
     expect(
@@ -244,23 +269,35 @@ describe('platform: company wallets and the monthly charge', () => {
       reference: 'UTR9',
     });
     expect(paid.status, JSON.stringify(paid.body)).toBe(201);
-    expect(paid.body).toMatchObject({ balancePaise: 99_500, overdue: false });
+    expect(paid.body).toMatchObject({ balancePaise: 81_410, overdue: false });
     expect((await partnerOwner.get('/billing')).body.wallet).toMatchObject({
-      balancePaise: 99_500,
+      balancePaise: 81_410,
     });
     expect(
       (await owner.get('/platform/tenants')).body.find((t: { id: string }) => t.id === partnerId),
     ).toMatchObject({
-      walletBalancePaise: 99_500,
+      walletBalancePaise: 81_410,
       overdue: false,
     });
 
-    // Waiving last month's fee: cancel the charge.
+    // A monthly charge is waived by cancelling its invoice, not one entry.
     const fee = paid.body.entries.find((e: { kind: string }) => e.kind === 'FEE');
-    wallet = (
-      await owner.post(`/platform/wallet-entries/${fee.id}/cancel`, { reason: 'First month free' })
-    ).body;
-    expect(wallet.balancePaise).toBe(199_500);
+    expect(
+      (await owner.post(`/platform/wallet-entries/${fee.id}/cancel`, { reason: 'Free' })).body
+        .message,
+    ).toMatch(/cancel the invoice/);
+    const cancelled = await owner.post(`/platform/invoices/${invoices[0].id}/cancel`, {
+      reason: 'First month free',
+    });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect(cancelled.body).toMatchObject({ month: lastMonth, cancelReason: 'First month free' });
+    wallet = (await owner.get(`/platform/tenants/${partnerId}/wallet`)).body;
+    expect(wallet.balancePaise).toBe(200_000);
+    // The month can be charged again, with a new invoice number.
+    expect((await owner.post('/platform/charge', { month: lastMonth })).body.charged).toBe(1);
+    const again = (await owner.get(`/platform/invoices?tenantId=${partnerId}`)).body;
+    expect(again.map((i: { number: string }) => i.number.slice(-4))).toEqual(['0002', '0001']);
+    await owner.post(`/platform/invoices/${again[0].id}/cancel`, { reason: 'Waived' });
 
     // Suspended: no new bilties, with a reason.
     await owner.put(`/platform/tenants/${partnerId}/plan`, {

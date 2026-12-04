@@ -2187,7 +2187,7 @@ model TenantWalletEntry {
   /// Signed: plus adds to the wallet.
   amountPaise   Int
   entryDate     DateTime     @db.Date
-  /// For FEE and USAGE: the month charged, YYYY-MM. Each is charged once.
+  /// For FEE, USAGE and GST: the month charged, YYYY-MM. Each is charged once.
   periodMonth   String?
   mode          PaymentMode?
   reference     String?
@@ -2197,8 +2197,11 @@ model TenantWalletEntry {
   createdAt     DateTime     @default(now())
   cancelledAt   DateTime?
   cancelReason  String?
+  /// The tax invoice a monthly charge belongs to (decision 0077).
+  invoiceId     String?      @db.Uuid
 
-  wallet TenantWallet @relation(fields: [walletId], references: [id])
+  wallet  TenantWallet         @relation(fields: [walletId], references: [id])
+  invoice SubscriptionInvoice? @relation(fields: [invoiceId], references: [id])
 
   @@unique([walletId, kind, periodMonth])
   @@index([walletId, createdAt])
@@ -2226,4 +2229,36 @@ model SignupRequest {
   tenantId      String?   @db.Uuid
 
   @@index([status, createdAt])
+}
+
+/// A tax invoice from the platform to a company for one month of its plan, with GST (0077).
+model SubscriptionInvoice {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// The company billed.
+  tenantId      String    @db.Uuid
+  fy            String
+  seq           Int
+  number        String    @unique
+  /// The month billed, YYYY-MM; one invoice per company and month.
+  month         String
+  invoiceDate   DateTime  @db.Date
+  /// Supplier, recipient and lines as they were on the day: { supplier, recipient, lines }.
+  details       Json
+  taxablePaise  Int
+  cgstPaise     Int       @default(0)
+  sgstPaise     Int       @default(0)
+  utgstPaise    Int       @default(0)
+  igstPaise     Int       @default(0)
+  totalTaxPaise Int
+  totalPaise    Int
+  taxType       String
+  placeOfSupply String
+  createdAt     DateTime  @default(now())
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  entries TenantWalletEntry[]
+
+  @@unique([tenantId, month])
+  @@unique([fy, seq])
 }

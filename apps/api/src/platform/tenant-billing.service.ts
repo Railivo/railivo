@@ -6,8 +6,13 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  calculateGst,
+  financialYear,
   monthCharge,
   previousMonth,
+  SUBSCRIPTION_GST_BPS,
+  SUBSCRIPTION_SAC,
+  type SubscriptionInvoiceDto,
   type TenantEntryKind,
   type TenantWalletDto,
   type TenantWalletEntryInput,
@@ -73,6 +78,7 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
           where: { walletId: w.id },
           orderBy: { createdAt: 'desc' },
           take: 100,
+          include: { invoice: { select: { id: true, number: true } } },
         })
       : [];
     const balance = w?.balancePaise ?? 0;
@@ -87,6 +93,7 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
         amountPaise: e.amountPaise,
         entryDate: e.entryDate.toISOString().slice(0, 10),
         periodMonth: e.periodMonth,
+        invoice: e.invoice,
         mode: e.mode,
         reference: e.reference,
         note: e.note,
@@ -158,6 +165,11 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
         include: { wallet: true },
       });
       if (!e) throw new NotFoundException('Entry not found');
+      if (e.invoiceId) {
+        throw new BadRequestException(
+          'This is part of a monthly invoice: cancel the invoice to waive the month',
+        );
+      }
       const { count } = await tx.tenantWalletEntry.updateMany({
         where: { id: entryId, cancelledAt: null },
         data: { cancelledAt: new Date(), cancelReason: reason },
@@ -213,61 +225,295 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
         },
       });
       const c = monthCharge(plan, bilties);
-      const made = await this.prisma.$transaction(async (tx) => {
-        const wallet = await this.walletFor(tx, t.id);
-        const lines: { kind: 'FEE' | 'USAGE'; paise: number; note: string }[] = [
-          { kind: 'FEE', paise: c.feePaise, note: `${plan.name} plan, ${month}` },
-          {
-            kind: 'USAGE',
-            paise: c.usagePaise,
-            note: `${c.extraBilties} bilties beyond ${plan.includedBilties}, ${month}`,
-          },
-        ];
-        let any = false;
-        for (const l of lines) {
-          if (l.paise <= 0) continue;
-          const exists = await tx.tenantWalletEntry.findUnique({
-            where: {
-              walletId_kind_periodMonth: { walletId: wallet.id, kind: l.kind, periodMonth: month },
-            },
-          });
-          if (exists) continue;
-          await tx.tenantWalletEntry.create({
-            data: {
-              walletId: wallet.id,
-              kind: l.kind,
-              amountPaise: -l.paise,
-              entryDate: new Date(today()),
-              periodMonth: month,
-              note: l.note,
-              createdById: user?.userId ?? null,
-              createdByName: user ? await this.me(tx, user) : 'Monthly charge',
-            },
-          });
-          await tx.tenantWallet.update({
-            where: { id: wallet.id },
-            data: { balancePaise: { decrement: l.paise } },
-          });
-          any = true;
+      if (c.totalPaise <= 0) continue;
+      try {
+        await this.prisma.$transaction((tx) =>
+          this.invoiceMonth(tx, t, plan, month, bilties, c, user),
+        );
+        charged++;
+      } catch (error) {
+        // Already invoiced (a second run, or two at once): nothing more to do for this company.
+        if ((error as { code?: string }).code === 'P2002' || error instanceof AlreadyInvoiced) {
+          continue;
         }
-        if (any) {
-          await this.audit.record(
-            {
-              tenantId: t.id,
-              actorUserId: null,
-              action: 'tenant_wallet.charged',
-              entityType: 'TenantWallet',
-              entityId: wallet.id,
-              data: toJson({ month, plan: plan.code, bilties, ...c }),
-            },
-            tx,
-          );
-        }
-        return any;
-      });
-      if (made) charged++;
+        throw error;
+      }
     }
     return { month, charged };
+  }
+
+  /**
+   * One month's tax invoice for a company (decision 0077): the plan fee and extra bilties, with
+   * GST at 18%. The platform's first branch with a GSTIN is the supplier; the company's decides
+   * the place of supply (another state: IGST; the same: CGST and SGST). Its wallet is charged the
+   * total, as three entries linked to the invoice.
+   */
+  private async invoiceMonth(
+    tx: Prisma.TransactionClient,
+    t: { id: string; name: string },
+    plan: { name: string; includedBilties: number },
+    month: string,
+    bilties: number,
+    c: ReturnType<typeof monthCharge>,
+    user: CurrentUserContext | null,
+  ) {
+    if (
+      await tx.subscriptionInvoice.findUnique({
+        where: { tenantId_month: { tenantId: t.id, month } },
+      })
+    ) {
+      throw new AlreadyInvoiced();
+    }
+    const platform = await tx.tenant.findFirst({ where: { isPlatform: true } });
+    const [supplierBranch, recipientBranch, supplierProfile, recipientProfile] = await Promise.all([
+      platform ? this.gstBranch(tx, platform.id) : null,
+      this.gstBranch(tx, t.id),
+      platform ? tx.companyProfile.findUnique({ where: { tenantId: platform.id } }) : null,
+      tx.companyProfile.findUnique({ where: { tenantId: t.id } }),
+    ]);
+    const supplierState = supplierBranch?.stateCode ?? recipientBranch?.stateCode ?? '24';
+    const recipientState = recipientBranch?.stateCode ?? supplierState;
+    const lines = [
+      {
+        description: `${plan.name} plan, ${month}`,
+        sac: SUBSCRIPTION_SAC,
+        taxablePaise: c.feePaise,
+      },
+      ...(c.usagePaise > 0
+        ? [
+            {
+              description: `${c.extraBilties} bilties beyond ${plan.includedBilties}, ${month}`,
+              sac: SUBSCRIPTION_SAC,
+              taxablePaise: c.usagePaise,
+            },
+          ]
+        : []),
+    ].filter((l) => l.taxablePaise > 0);
+    const taxable = lines.reduce((sum, l) => sum + l.taxablePaise, 0);
+    const gst = calculateGst({
+      taxablePaise: taxable,
+      gstRateBps: SUBSCRIPTION_GST_BPS,
+      supplierStateCode: supplierState,
+      originStateCode: recipientState,
+      billedPartyGstin: recipientBranch?.gstin ?? null,
+    });
+    const day = today();
+    const fy = financialYear(day);
+    const last = await tx.subscriptionInvoice.findFirst({
+      where: { fy },
+      orderBy: { seq: 'desc' },
+      select: { seq: true },
+    });
+    const seq = (last?.seq ?? 0) + 1;
+    const number = `${supplierProfile?.tenantCode ?? 'RLV'}/SUB/${fy}/${String(seq).padStart(4, '0')}`;
+    const party = (
+      name: string,
+      branch: {
+        gstin: string | null;
+        stateCode: string;
+        address: string | null;
+        city: string;
+      } | null,
+      state: string,
+    ) => ({
+      name,
+      gstin: branch?.gstin ?? null,
+      stateCode: branch?.stateCode ?? state,
+      address: branch ? [branch.address, branch.city].filter(Boolean).join(', ') : null,
+    });
+    const invoice = await tx.subscriptionInvoice.create({
+      data: {
+        tenantId: t.id,
+        fy,
+        seq,
+        number,
+        month,
+        invoiceDate: new Date(day),
+        details: toJson({
+          supplier: party(
+            supplierProfile?.legalName ?? platform?.name ?? 'Railivo',
+            supplierBranch,
+            supplierState,
+          ),
+          recipient: party(recipientProfile?.legalName ?? t.name, recipientBranch, recipientState),
+          lines,
+        }),
+        taxablePaise: taxable,
+        cgstPaise: gst.cgstPaise,
+        sgstPaise: gst.sgstPaise,
+        utgstPaise: gst.utgstPaise,
+        igstPaise: gst.igstPaise,
+        totalTaxPaise: gst.totalTaxPaise,
+        totalPaise: taxable + gst.totalTaxPaise,
+        taxType: gst.taxType,
+        placeOfSupply: gst.placeOfSupply,
+      },
+    });
+    const wallet = await this.walletFor(tx, t.id);
+    const by = user ? await this.me(tx, user) : 'Monthly charge';
+    const charges: { kind: 'FEE' | 'USAGE' | 'GST'; paise: number; note: string }[] = [
+      { kind: 'FEE', paise: c.feePaise, note: `${plan.name} plan, ${month}, invoice ${number}` },
+      {
+        kind: 'USAGE',
+        paise: c.usagePaise,
+        note: `${c.extraBilties} bilties beyond ${plan.includedBilties}, ${month}, invoice ${number}`,
+      },
+      { kind: 'GST', paise: gst.totalTaxPaise, note: `GST 18%, invoice ${number}` },
+    ];
+    for (const l of charges) {
+      if (l.paise <= 0) continue;
+      await tx.tenantWalletEntry.create({
+        data: {
+          walletId: wallet.id,
+          kind: l.kind,
+          amountPaise: -l.paise,
+          entryDate: new Date(day),
+          periodMonth: month,
+          note: l.note,
+          invoiceId: invoice.id,
+          createdById: user?.userId ?? null,
+          createdByName: by,
+        },
+      });
+    }
+    await tx.tenantWallet.update({
+      where: { id: wallet.id },
+      data: { balancePaise: { decrement: taxable + gst.totalTaxPaise } },
+    });
+    await this.audit.record(
+      {
+        tenantId: t.id,
+        actorUserId: null,
+        action: 'tenant_wallet.charged',
+        entityType: 'SubscriptionInvoice',
+        entityId: invoice.id,
+        data: toJson({ month, number, bilties, ...c, taxPaise: gst.totalTaxPaise }),
+      },
+      tx,
+    );
+  }
+
+  /** The branch whose GSTIN goes on invoices: the first with one, else the first. */
+  private gstBranch(tx: Prisma.TransactionClient, tenantId: string) {
+    return tx.branch.findFirst({
+      where: { tenantId, isActive: true },
+      orderBy: [{ gstin: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+    });
+  }
+
+  /* ---------- Invoices (decision 0077) ---------- */
+
+  async invoices(where: { tenantId?: string }): Promise<SubscriptionInvoiceDto[]> {
+    const rows = await this.prisma.subscriptionInvoice.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return this.invoiceDtos(rows);
+  }
+
+  /** One invoice, for the platform or for the company it was issued to. */
+  async invoice(user: CurrentUserContext, id: string): Promise<SubscriptionInvoiceDto> {
+    const row = await this.prisma.subscriptionInvoice.findUnique({ where: { id } });
+    const mine = row?.tenantId === user.tenantId;
+    if (!row || (!mine && !(await this.isPlatform(user)))) {
+      throw new NotFoundException('Invoice not found');
+    }
+    return (await this.invoiceDtos([row]))[0] as SubscriptionInvoiceDto;
+  }
+
+  /**
+   * Cancels a month's invoice, to waive or correct it (platform only): its charges come off the
+   * wallet. It stays on record as cancelled, and the month can be charged again.
+   */
+  async cancelInvoice(user: CurrentUserContext, id: string, reason: string) {
+    await this.plans.assertPlatform(user);
+    await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.subscriptionInvoice.findUnique({ where: { id } });
+      if (!inv) throw new NotFoundException('Invoice not found');
+      if (inv.cancelledAt) throw new BadRequestException('This invoice is already cancelled');
+      const entries = await tx.tenantWalletEntry.findMany({
+        where: { invoiceId: id, cancelledAt: null },
+      });
+      const back = entries.reduce((sum, e) => sum - e.amountPaise, 0);
+      await tx.tenantWalletEntry.updateMany({
+        where: { invoiceId: id, cancelledAt: null },
+        data: { cancelledAt: new Date(), cancelReason: reason, periodMonth: null },
+      });
+      const wallet = entries[0]?.walletId;
+      if (wallet) {
+        await tx.tenantWallet.update({
+          where: { id: wallet },
+          data: { balancePaise: { increment: back } },
+        });
+      }
+      // Frees the month: a new invoice can be made for it.
+      await tx.subscriptionInvoice.update({
+        where: { id },
+        data: {
+          cancelledAt: new Date(),
+          cancelReason: reason,
+          month: `${inv.month}-x${Date.now()}`,
+        },
+      });
+      await this.audit.record(
+        {
+          tenantId: user.tenantId,
+          actorUserId: user.userId,
+          action: 'subscription_invoice.cancelled',
+          entityType: 'SubscriptionInvoice',
+          entityId: id,
+          data: toJson({ number: inv.number, company: inv.tenantId, month: inv.month, reason }),
+        },
+        tx,
+      );
+    });
+    return (await this.invoices({})).find((i) => i.id === id) as SubscriptionInvoiceDto;
+  }
+
+  private async invoiceDtos(
+    rows: Prisma.SubscriptionInvoiceGetPayload<object>[],
+  ): Promise<SubscriptionInvoiceDto[]> {
+    const tenants = await this.prisma.tenant.findMany({
+      where: { id: { in: rows.map((r) => r.tenantId) } },
+      select: { id: true, name: true },
+    });
+    return rows.map((r) => {
+      const d = r.details as unknown as Pick<
+        SubscriptionInvoiceDto,
+        'supplier' | 'recipient' | 'lines'
+      >;
+      return {
+        id: r.id,
+        number: r.number,
+        month: r.month.slice(0, 7),
+        invoiceDate: r.invoiceDate.toISOString().slice(0, 10),
+        tenant: tenants.find((x) => x.id === r.tenantId) ?? { id: r.tenantId, name: '' },
+        supplier: d.supplier,
+        recipient: d.recipient,
+        lines: d.lines,
+        taxablePaise: r.taxablePaise,
+        cgstPaise: r.cgstPaise,
+        sgstPaise: r.sgstPaise,
+        utgstPaise: r.utgstPaise,
+        igstPaise: r.igstPaise,
+        totalTaxPaise: r.totalTaxPaise,
+        totalPaise: r.totalPaise,
+        taxType: r.taxType,
+        placeOfSupply: r.placeOfSupply,
+        cancelledAt: r.cancelledAt?.toISOString() ?? null,
+        cancelReason: r.cancelReason,
+      };
+    });
+  }
+
+  private async isPlatform(user: CurrentUserContext) {
+    try {
+      await this.plans.assertPlatform(user);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Trials that are over become active; the plan is charged from the month after. */
@@ -327,3 +573,6 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
     );
   }
 }
+
+/** A company's month already has its invoice. */
+class AlreadyInvoiced extends Error {}

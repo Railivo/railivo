@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ActionForm, ConfirmSubmit, inputClass } from '@/components/action-forms';
 import { SubmitButton } from '@/components/form';
 import {
+  cancelInvoiceAction,
   cancelTenantEntryAction,
   chargeMonthAction,
   tenantCreditAction,
@@ -185,6 +186,33 @@ export function ChargeMonthForm({ lastMonth }: { lastMonth: string }) {
             Charge now
           </SubmitButton>
           {state.success ? <span className="text-sm text-rail">{state.success}</span> : null}
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+export function CancelInvoiceForm({ tenantId, id }: { tenantId: string; id: string }) {
+  return (
+    <ActionForm action={cancelInvoiceAction.bind(null, tenantId, id)} className="flex gap-2">
+      {() => (
+        <>
+          <input
+            name="reason"
+            required
+            minLength={3}
+            maxLength={300}
+            placeholder="Why cancel?"
+            aria-label="Reason for cancelling the invoice"
+            className={`${inputClass} mt-0`}
+          />
+          <ConfirmSubmit
+            variant="danger"
+            confirm="Cancel this invoice? Its charges come off the wallet, and the month can be charged again."
+            hint="Waives or redoes a month: the invoice stays on record as cancelled, its fee, extra bilties and GST come off the wallet."
+          >
+            Cancel invoice
+          </ConfirmSubmit>
         </>
       )}
     </ActionForm>

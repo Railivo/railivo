@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   ADMIN_PANEL_ROLES,
   type BillingDto,
@@ -8,6 +18,7 @@ import {
   type PlanInput,
   type PlatformTenantDto,
   planInputSchema,
+  type SubscriptionInvoiceDto,
   type TenantPlanInput,
   type TenantWalletDto,
   type TenantWalletEntryInput,
@@ -112,6 +123,27 @@ export class PlatformController {
     return this.billing.cancelEntry(user, id, body.reason);
   }
 
+  /* ----- Subscription invoices (decision 0077) ----- */
+
+  @Get('invoices')
+  async invoices(
+    @CurrentUser() user: CurrentUserContext,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<SubscriptionInvoiceDto[]> {
+    await this.plans.assertPlatform(user);
+    return this.billing.invoices(tenantId ? { tenantId } : {});
+  }
+
+  @Post('invoices/:id/cancel')
+  @HttpCode(200)
+  cancelInvoice(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(walletEntryCancelSchema)) body: { reason: string },
+  ): Promise<SubscriptionInvoiceDto> {
+    return this.billing.cancelInvoice(user, id, body.reason);
+  }
+
   /** Charges a month now, rather than waiting for the hourly check. Safe to repeat. */
   @Post('charge')
   @HttpCode(200)
@@ -140,5 +172,20 @@ export class BillingController {
       this.wallets.wallet(user.tenantId),
     ]);
     return { ...b, wallet };
+  }
+
+  /** The company's own invoices from Railivo (decision 0077). */
+  @Get('invoices')
+  invoices(@CurrentUser() user: CurrentUserContext): Promise<SubscriptionInvoiceDto[]> {
+    return this.wallets.invoices({ tenantId: user.tenantId });
+  }
+
+  /** One invoice: the company's own, or any for the platform. */
+  @Get('invoices/:id')
+  invoice(
+    @CurrentUser() user: CurrentUserContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<SubscriptionInvoiceDto> {
+    return this.wallets.invoice(user, id);
   }
 }

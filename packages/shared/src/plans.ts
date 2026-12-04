@@ -185,13 +185,14 @@ export function withinLimit(limit: number | null | undefined, current: number): 
 
 /* ---------- Company wallets and the monthly charge (decision 0073) ---------- */
 
-export const TENANT_ENTRY_KINDS = ['TOPUP', 'REFUND', 'FEE', 'USAGE', 'ADJUSTMENT'] as const;
+export const TENANT_ENTRY_KINDS = ['TOPUP', 'REFUND', 'FEE', 'USAGE', 'GST', 'ADJUSTMENT'] as const;
 export type TenantEntryKind = (typeof TENANT_ENTRY_KINDS)[number];
 export const TENANT_ENTRY_KIND_LABELS: Record<TenantEntryKind, string> = {
   TOPUP: 'Money added',
   REFUND: 'Money given back',
   FEE: 'Monthly plan fee',
   USAGE: 'Extra bilties',
+  GST: 'GST on the month',
   ADJUSTMENT: 'Adjustment',
 };
 
@@ -248,6 +249,8 @@ export interface TenantWalletDto {
     entryDate: string;
     /** For charges: the month charged, YYYY-MM. */
     periodMonth: string | null;
+    /** The tax invoice a monthly charge belongs to (decision 0077). */
+    invoice: { id: string; number: string } | null;
     mode: string | null;
     reference: string | null;
     note: string | null;
@@ -363,3 +366,41 @@ export const customDomainSchema = z.object({
       .nullable(),
   ),
 });
+
+/* ---------- GST on subscriptions (decision 0077) ---------- */
+
+/** GST on Railivo's subscription charges: 18% (owner, 2026-12-04). */
+export const SUBSCRIPTION_GST_BPS = 1_800;
+/** The service code printed on subscription invoices; to be confirmed by the CA. */
+export const SUBSCRIPTION_SAC = '998314';
+
+export interface InvoiceParty {
+  name: string;
+  gstin: string | null;
+  stateCode: string;
+  address: string | null;
+}
+
+/** A tax invoice from the platform to a company for one month of its plan. */
+export interface SubscriptionInvoiceDto {
+  id: string;
+  number: string;
+  /** The month billed, YYYY-MM. */
+  month: string;
+  invoiceDate: string;
+  tenant: { id: string; name: string };
+  supplier: InvoiceParty;
+  recipient: InvoiceParty;
+  lines: { description: string; sac: string; taxablePaise: number }[];
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  utgstPaise: number;
+  igstPaise: number;
+  totalTaxPaise: number;
+  totalPaise: number;
+  taxType: string;
+  placeOfSupply: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+}

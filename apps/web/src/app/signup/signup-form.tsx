@@ -50,7 +50,7 @@ export function SignupForm({ plans }: { plans: PublicPlanDto[] }) {
             <span className="block text-lg font-semibold text-ink">{p.name}</span>
             <span className="mt-1 block text-2xl font-bold text-ink">
               {formatInr(p.monthlyFeePaise)}
-              <span className="text-sm font-normal text-slate-500"> a month + GST</span>
+              <span className="text-sm font-normal text-slate-500"> a month + 18% GST</span>
             </span>
             {p.description ? (
               <span className="mt-2 block text-sm text-slate-600">{p.description}</span>
