@@ -1834,12 +1834,17 @@ export function BiltyForm({
                 editing
                   ? 'Saves your corrections. The bilty number stays the same.'
                   : quick
-                    ? 'Saves the bilty with the next number and opens the print dialog. Press Enter in any box to do this.'
+                    ? 'Saves the bilty with the next number and opens the print dialog. Press Ctrl+Enter in any box to do this.'
                     : 'Saves the bilty and gives it the next number for this branch and mode. You can print it straight away.'
               }
             >
               {editing ? 'Save changes' : quick ? 'Create and print' : 'Create bilty'}
             </SubmitButton>
+            <p className="text-center text-xs text-slate-500">
+              <kbd className="font-sans font-semibold">Enter</kbd> next box ·{' '}
+              <kbd className="font-sans font-semibold">Shift+Enter</kbd> back ·{' '}
+              <kbd className="font-sans font-semibold">Ctrl+Enter</kbd> save
+            </p>
             <Link
               href={bilty ? `/admin/bilties/${bilty.id}` : '/admin/bilties'}
               className={buttonClass('secondary')}

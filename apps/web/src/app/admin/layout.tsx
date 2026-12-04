@@ -2,6 +2,7 @@ import { can } from '@railivo/shared';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Splash } from '@/components/brand';
+import { EnterToNext } from '@/components/enter-to-next';
 import { ThemeRoot } from '@/components/theme';
 import { adminFetch } from '@/lib/admin';
 import { requireAdminUser } from '@/lib/session';
@@ -32,6 +33,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <ThemeRoot theme={theme}>
       <Splash />
+      <EnterToNext />
       <Suspense>
         <AdminShell
           user={{

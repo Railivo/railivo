@@ -3,6 +3,7 @@
 import type { StationRef } from '@railivo/shared';
 import { Plus } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { moveFrom } from '@/components/enter-to-next';
 
 const CODE = /^[A-Z]{1,8}$/;
 
@@ -177,8 +178,12 @@ export function StationCombobox({
           } else if (e.key === 'Enter' && open) {
             e.preventDefault();
             const m = matches[active];
-            if (m) pick(m);
-            else if (offerAdd) startAdd();
+            if (m) {
+              pick(m);
+              // Fast booking: picking with Enter goes straight on to the next box.
+              const field = e.currentTarget;
+              requestAnimationFrame(() => moveFrom(field));
+            } else if (offerAdd) startAdd();
           } else if (e.key === 'Escape') {
             setOpen(false);
           }

@@ -607,3 +607,11 @@ html[data-theme="dark"] body {
     transition: none;
   }
 }
+
+/* Fields moved to with Tab or Enter stay clear of the sticky header. */
+input,
+select,
+textarea,
+button {
+  scroll-margin-block: 7rem;
+}
