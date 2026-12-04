@@ -4,8 +4,10 @@ import {
   PLAN_FEATURE_LABELS,
   PLAN_FEATURES,
   SUBSCRIPTION_STATUS_LABELS,
+  type SubscriptionInvoiceDto,
 } from '@railivo/shared';
 import type { Metadata } from 'next';
+import { SubscriptionInvoices } from '@/components/subscription-invoices';
 import { TenantWalletStatement } from '@/components/tenant-wallet-statement';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
@@ -24,7 +26,12 @@ const limit = (n: number | null) => (n === null ? 'No limit' : String(n));
 
 /** The company's Railivo plan, what it includes and this month's use (decision 0072). */
 export default async function BillingPage() {
-  const b = await adminFetch<BillingDto>('/billing');
+  const [b, invoices] = await Promise.all([
+    adminFetch<BillingDto>('/billing'),
+    adminFetch<SubscriptionInvoiceDto[]>('/billing/invoices').catch(
+      () => [] as SubscriptionInvoiceDto[],
+    ),
+  ]);
   const p = b.plan;
   return (
     <div className="max-w-4xl space-y-6">
@@ -102,7 +109,7 @@ export default async function BillingPage() {
             {b.estimate.extraBilties
               ? ` + ${b.estimate.extraBilties} extra bilties ${formatInr(b.estimate.usagePaise)}`
               : ''}{' '}
-            = <strong>{formatInr(b.estimate.totalPaise)}</strong>.
+            = <strong>{formatInr(b.estimate.totalPaise)}</strong>, plus 18% GST.
           </p>
         ) : null}
       </Card>
@@ -113,6 +120,7 @@ export default async function BillingPage() {
           and it will show here.
         </p>
         <TenantWalletStatement w={b.wallet} />
+        <SubscriptionInvoices invoices={invoices} />
       </section>
     </div>
   );

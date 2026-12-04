@@ -105,3 +105,21 @@ export async function chargeMonthAction(_prev: FormState, form: FormData): Promi
     return errorState(error);
   }
 }
+
+/** Cancels a month's tax invoice, to waive or redo it (decision 0077). */
+export async function cancelInvoiceAction(
+  tenantId: string,
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = walletEntryCancelSchema.safeParse({ reason: text(form, 'reason') });
+  if (!parsed.success) return { error: 'Give a reason.' };
+  try {
+    await adminSend(`/platform/invoices/${id}/cancel`, 'POST', parsed.data);
+  } catch (error) {
+    return errorState(error);
+  }
+  revalidatePath(`/admin/platform/${tenantId}`);
+  return { success: 'Invoice cancelled.' };
+}

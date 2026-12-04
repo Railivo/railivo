@@ -60,6 +60,7 @@ export function TenantWalletStatement({
                     {formatDay(e.entryDate)}
                     {e.mode ? ` · ${PAYMENT_MODE_LABELS[e.mode as PaymentMode]}` : ''}
                     {e.reference ? ` · ${e.reference}` : ''}
+                    {e.invoice ? ` · invoice ${e.invoice.number}` : ''}
                     {e.note ? ` · ${e.note}` : ''}
                     {e.cancelledAt ? ' · Cancelled' : ''}
                   </span>
