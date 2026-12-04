@@ -38,6 +38,11 @@ const envSchema = z
      * until a WhatsApp/SMS provider is connected; `log` prints them, for development.
      */
     NOTIFY_DRIVER: z.enum(['none', 'log']).default('none'),
+    /** Razorpay (decision 0078): online payments are off until both keys are set. */
+    RAZORPAY_KEY_ID: optional(z.string()),
+    RAZORPAY_KEY_SECRET: optional(z.string()),
+    /** Checks the webhook Razorpay sends when a payment is captured. */
+    RAZORPAY_WEBHOOK_SECRET: optional(z.string()),
     /** The public website, for tracking links in messages, e.g. https://railivo.com. */
     PUBLIC_WEB_URL: optional(z.url()),
   })

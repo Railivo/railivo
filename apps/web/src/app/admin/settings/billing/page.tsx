@@ -1,6 +1,8 @@
 import {
   type BillingDto,
+  can,
   formatInr,
+  type OnlinePaymentsStatusDto,
   PLAN_FEATURE_LABELS,
   PLAN_FEATURES,
   SUBSCRIPTION_STATUS_LABELS,
@@ -12,6 +14,8 @@ import { TenantWalletStatement } from '@/components/tenant-wallet-statement';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { adminFetch } from '@/lib/admin';
 import { formatDay } from '@/lib/dates';
+import { requireAdminUser } from '@/lib/session';
+import { PayOnline } from './pay-online';
 
 export const metadata: Metadata = { title: 'Plan and billing' };
 
@@ -26,8 +30,10 @@ const limit = (n: number | null) => (n === null ? 'No limit' : String(n));
 
 /** The company's Railivo plan, what it includes and this month's use (decision 0072). */
 export default async function BillingPage() {
-  const [b, invoices] = await Promise.all([
+  const [b, online, { user }, invoices] = await Promise.all([
     adminFetch<BillingDto>('/billing'),
+    adminFetch<OnlinePaymentsStatusDto>('/billing/online').catch(() => ({ enabled: false })),
+    requireAdminUser(),
     adminFetch<SubscriptionInvoiceDto[]>('/billing/invoices').catch(
       () => [] as SubscriptionInvoiceDto[],
     ),
@@ -119,6 +125,9 @@ export default async function BillingPage() {
           Your plan is charged from here on the 1st for the month before. To add money, pay Railivo
           and it will show here.
         </p>
+        {online.enabled && !user.platform && can(user.permissions, 'settings', 'EDIT') ? (
+          <PayOnline />
+        ) : null}
         <TenantWalletStatement w={b.wallet} />
         <SubscriptionInvoices invoices={invoices} />
       </section>

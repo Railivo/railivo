@@ -190,6 +190,32 @@ export class TenantBillingService implements OnModuleInit, OnModuleDestroy {
     return this.wallet(tenantId);
   }
 
+  /** Money a company paid online (decision 0078): a top-up, inside the payment's transaction. */
+  async creditOnline(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    amountPaise: number,
+    paymentId: string,
+  ) {
+    const wallet = await this.walletFor(tx, tenantId);
+    await tx.tenantWallet.update({
+      where: { id: wallet.id },
+      data: { balancePaise: { increment: amountPaise } },
+    });
+    await tx.tenantWalletEntry.create({
+      data: {
+        walletId: wallet.id,
+        kind: 'TOPUP',
+        amountPaise,
+        entryDate: new Date(today()),
+        mode: 'OTHER',
+        reference: paymentId,
+        note: 'Paid online (Razorpay)',
+        createdByName: 'Razorpay',
+      },
+    });
+  }
+
   /* ---------- The monthly charge ---------- */
 
   /**

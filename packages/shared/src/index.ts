@@ -23,6 +23,7 @@ export * from './money';
 export * from './notes';
 export * from './notifications';
 export * from './numbering';
+export * from './payments';
 export * from './permissions';
 export * from './photos';
 export * from './plans';
