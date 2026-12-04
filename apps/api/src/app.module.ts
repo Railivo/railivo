@@ -15,6 +15,7 @@ import { DocumentsModule } from './documents/documents.module';
 import { HealthController } from './health/health.controller';
 import { MastersModule } from './masters/masters.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PlatformModule } from './platform/platform.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReportsModule } from './reports/reports.module';
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module';
     NotificationsModule,
     AuditModule,
     PlatformModule,
+    PaymentsModule,
     AccessModule,
     CustomFieldsModule,
     AuthModule,

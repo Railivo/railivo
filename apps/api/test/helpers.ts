@@ -9,7 +9,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 export async function createTestApp() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true });
   configureApp(app);
   await app.init();
   return { app, prisma: app.get(PrismaService) };
@@ -19,7 +19,7 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE "AuditLog", "Session", "Collection", "Remittance", "BiltyEvent", "Load", "LoadSequence", "BiltyCharge", "Bilty", "BiltySequence", "Party",
       "ChargeType", "ModeSetting", "Branch", "CompanyProfile", "Rate", "Lease", "Leaseholder",
-      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "WorkflowRule", "WorkflowStep", "SavedReport", "NotificationMessage", "ApprovalRequest", "PartyAddress", "WalletEntry", "Wallet", "Plan", "SignupRequest", "TenantWalletEntry", "SubscriptionInvoice", "TenantWallet", "Commission", "CommissionPayment", "CommissionRule", "Claim", "ClaimSequence", "Requirement", "RequirementSequence", "VoucherLine", "Voucher", "VoucherSequence", "Ledger", "Document", "Photo", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
+      "AgentStation", "Agent", "Station", "City", "Task", "TaskRule", "CustomField", "WorkflowRule", "WorkflowStep", "SavedReport", "NotificationMessage", "ApprovalRequest", "PartyAddress", "WalletEntry", "Wallet", "Plan", "OnlinePayment", "SignupRequest", "TenantWalletEntry", "SubscriptionInvoice", "TenantWallet", "Commission", "CommissionPayment", "CommissionRule", "Claim", "ClaimSequence", "Requirement", "RequirementSequence", "VoucherLine", "Voucher", "VoucherSequence", "Ledger", "Document", "Photo", "BiltyNote", "BiltyNoteSequence", "QuotationLine", "Quotation", "QuotationSequence", "InvoiceLine", "Invoice", "InvoiceSequence", "ReceiptSequence", "ShareLink", "BiltyGoodsLine", "LoadingPaymentAllocation", "LoadingPayment", "LoadingCharge", "HubDispatchItem", "HubDispatch", "HubDispatchSequence", "Hub", "User", "AccessRole", "Tenant" RESTART IDENTITY CASCADE`,
   );
 }
 

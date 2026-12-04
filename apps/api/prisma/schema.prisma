@@ -2262,3 +2262,24 @@ model SubscriptionInvoice {
   @@unique([tenantId, month])
   @@unique([fy, seq])
 }
+
+/// A payment made online through Razorpay (decision 0078). Credited once its signature checks out.
+model OnlinePayment {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// The company paying.
+  tenantId      String    @db.Uuid
+  /// TENANT_WALLET: a company adding money to its wallet with the platform.
+  purpose       String
+  amountPaise   Int
+  gateway       String    @default("RAZORPAY")
+  orderId       String    @unique
+  paymentId     String?   @unique
+  /// CREATED, PAID or FAILED.
+  status        String    @default("CREATED")
+  createdById   String?   @db.Uuid
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  paidAt        DateTime?
+
+  @@index([tenantId, createdAt])
+}
